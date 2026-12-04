@@ -84,6 +84,27 @@ function openChest(state: GameState, upgradeAbility: (a: any) => any, applyPassi
   return rewards;
 }
 
+/**
+ * Bottino doppio (pubblicita' con premio facoltativa): di nuovo le monete dello scrigno
+ * e un potenziamento in piu' per un'abilita' non ancora al massimo.
+ */
+export function doubleChestRewards(state: GameState, upgradeAbility: (a: any) => any, applyPassives: () => void): ChestReward[] {
+  const p = state.player;
+  const rewards: ChestReward[] = [];
+  const upgradable = p.abilities.filter(a => a.level < a.maxLevel).sort(() => Math.random() - 0.5);
+  const a = upgradable[0];
+  if (a) {
+    const idx = p.abilities.indexOf(a);
+    p.abilities[idx] = upgradeAbility(a);
+    rewards.push({ kind: 'upgrade', abilityType: a.type, level: a.level + 1 });
+    applyPassives();
+  }
+  const coins = 100 + 50 * (state.bossesDefeated || 0);
+  state.coinsEarned += coins;
+  rewards.push({ kind: 'coins', amount: coins });
+  return rewards;
+}
+
 /** Raccolta degli oggetti a terra (chiamata ogni frame). */
 export function updatePickups(state: GameState, dt: number, upgradeAbility: (a: any) => any, applyPassives: () => void, onSfx: (t: string) => void): void {
   const list = state.pickups;

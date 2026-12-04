@@ -427,7 +427,14 @@ export default function App() {
   const syncGameUi = (state: any): void => {
     if (state.chestPending && !chestShownRef.current) {
       chestShownRef.current = true;
-      setChestRewards([...state.chestPending]);
+      // Boss sconfitto: pausa naturale della partita (il gioco e' gia' fermo sullo scrigno).
+      // Prima la pubblicita' a schermo intero, poi lo scrigno: cosi' la partita non riparte mai sotto la pubblicita'.
+      adGuardUntilRef.current = Number.POSITIVE_INFINITY;
+      void playgama.showInterstitialAndWait('boss_defeated').finally(() => {
+        adGuardUntilRef.current = performance.now() + 1500;
+        const pending = gameStateRef.current?.chestPending;
+        if (pending) setChestRewards([...pending]);
+      });
     }
 
     if (state.levelUpPending && !levelUpShownRef.current) {
@@ -639,7 +646,33 @@ export default function App() {
     if (state) state.chestPending = null;
     chestShownRef.current = false;
     setChestRewards(null);
+    setChestDoubled(false);
   }, []);
+
+  // Bottino doppio: pubblicita' con premio facoltativa sullo scrigno, il premio arriva solo se vista fino in fondo
+  const [chestDoubled, setChestDoubled] = useState(false);
+  const [chestAdBusy, setChestAdBusy] = useState(false);
+  const doubleChest = useCallback(async () => {
+    const state = gameStateRef.current;
+    const engine = gameEngineRef.current;
+    if (!state || !engine || chestAdBusy) return;
+    setChestAdBusy(true);
+    adGuardUntilRef.current = Number.POSITIVE_INFINITY;
+    try {
+      const ok = await playgama.showRewarded('double_chest');
+      if (ok && state.chestPending) {
+        const extra = engine.grantDoubleChest(state);
+        state.chestPending = [...state.chestPending, ...extra];
+        setChestRewards([...state.chestPending]);
+        setChestDoubled(true);
+      }
+    } catch (error) {
+      console.warn('[Scrigno] pubblicita\' con premio non riuscita:', error);
+    } finally {
+      adGuardUntilRef.current = performance.now() + 1500;
+      setChestAdBusy(false);
+    }
+  }, [chestAdBusy]);
 
   // Pilota automatico: sceglie da solo il potenziamento e chiude lo scrigno (dopo una breve pausa per vederli)
   const autoPlay = !!store.settings.autoPlay;
@@ -654,12 +687,12 @@ export default function App() {
       }, 900);
       return () => window.clearTimeout(id);
     }
-    if (chestRewards) {
+    if (chestRewards && !chestAdBusy) { // mai mentre e' aperta la pubblicita' del bottino doppio
       const id = window.setTimeout(closeChest, 2200);
       return () => window.clearTimeout(id);
     }
     return undefined;
-  }, [autoPlay, screen, paused, showTutorial, levelUpPending, levelUpChoices, chestRewards, handleLevelUpChoice, closeChest]);
+  }, [autoPlay, screen, paused, showTutorial, levelUpPending, levelUpChoices, chestRewards, chestAdBusy, handleLevelUpChoice, closeChest]);
 
   const toggleAutoPlay = useCallback(() => {
     const c = storeRef.current;
@@ -1571,7 +1604,14 @@ export default function App() {
                   );
                 })}
               </div>
+              <div className="vs-chest-actions">
+              {!chestDoubled && playgama.isRewardedSupported() && (
+                <button type="button" className="vs-btn vs-btn--gold vs-btn--lg" disabled={chestAdBusy} onClick={doubleChest}>
+                  <Clapperboard size={18} />{L(lang, 'Guarda una pubblicità: bottino doppio', 'Watch an ad: double loot', 'Ver un anuncio: botín doble', 'Regarder une pub : butin doublé', '观看广告：双倍战利品')}
+                </button>
+              )}
               <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={closeChest}><Play size={18} />{L(lang, 'Continua', 'Continue', 'Continuar', 'Continuer', '继续')}</button>
+              </div>
             </div>
           </div>
         )}
