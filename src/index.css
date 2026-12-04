@@ -1171,6 +1171,13 @@ svg { flex-shrink: 0; }
 @keyframes vs-chest-shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-10deg) scale(1.05); } 40% { transform: rotate(9deg); } 60% { transform: rotate(-6deg) scale(1.08); } 80% { transform: rotate(4deg); } }
 .vs-choice-evo { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; color: #fde68a; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35); }
 .vs-evo-recipe { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 0.72rem; font-weight: 700; color: #fde68a; }
+/* pulsanti dello scrigno affiancati; la lista dei premi scorre se non entra (bottino doppio = 7 premi) */
+.vs-chest-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
+.vs-chest-rewards { max-height: min(52vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+@media (min-width: 760px) {
+  .vs-chest { max-width: 760px; }
+  .vs-chest-rewards { display: grid; grid-template-columns: 1fr 1fr; }
+}
 @media (orientation: landscape) and (max-height: 560px) {
   .vs-chest { gap: 8px; }
   .vs-chest-burst { width: 56px; height: 56px; border-radius: 18px; }

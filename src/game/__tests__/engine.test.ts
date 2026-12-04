@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createInitialState, updateGame, spawnEnemy, applyLevelUpChoice, applyShopStats } from '../engine';
+import { createInitialState, updateGame, spawnEnemy, applyLevelUpChoice, applyShopStats, createAbility, grantDoubleChest } from '../engine';
 import type { GameState, Projectile } from '../types';
 
 const DT = 1 / 60;
@@ -106,5 +106,18 @@ describe('potenziamenti del negozio', () => {
     expect(e1.damage).toBeCloseTo(e0.damage);
     expect(e1.speed).toBeCloseTo(e0.speed);
     expect(e1.maxHp).toBeCloseTo(e0.maxHp);
+  });
+});
+
+describe('bottino doppio dello scrigno', () => {
+  it('da\' di nuovo le monete e un potenziamento in piu\'', () => {
+    const s = createInitialState('starter', 'normal');
+    s.player.abilities = [createAbility('photon_gun')];
+    s.bossesDefeated = 2;
+    const coins0 = s.coinsEarned;
+    const rewards = grantDoubleChest(s);
+    expect(s.coinsEarned - coins0).toBe(200);
+    expect(s.player.abilities[0].level).toBe(2);
+    expect(rewards.map(r => r.kind)).toEqual(['upgrade', 'coins']);
   });
 });

@@ -115,6 +115,27 @@ class PlaygamaSDK {
     }
   }
 
+  /**
+   * Interstitial che si puo' aspettare: risolve quando la pubblicita' e' chiusa, fallita o non mostrata
+   * (ad esempio perche' ne e' passata un'altra da meno di un minuto). Usato nelle pause naturali della partita.
+   */
+  showInterstitialAndWait(placement: string): Promise<void> {
+    if (!isItch && isNativeApp()) return import('./nativeAds').then(m => m.showNativeInterstitial()).catch(() => {});
+    const ad = this.isInitialized() ? this.bridge?.advertisement : null;
+    if (!ad || !ad.isInterstitialSupported) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let done = false; let opened = false;
+      const evt = this.bridge.EVENT_NAME?.INTERSTITIAL_STATE_CHANGED || 'interstitial_state_changed';
+      const finish = () => { if (done) return; done = true; try { ad.off?.(evt, onState); } catch { /* ignora */ } resolve(); };
+      const onState = (st: string) => { if (st === 'opened' || st === 'loading') opened = true; if (st === 'closed' || st === 'failed') finish(); };
+      try { ad.on?.(evt, onState); } catch { /* ignora */ }
+      try { ad.showInterstitial(placement); } catch { finish(); return; }
+      // se entro 2 s non parte nessuna pubblicita' (limite di frequenza, nessun annuncio) si prosegue; tetto di 60 s
+      setTimeout(() => { if (!opened) finish(); }, 2000);
+      setTimeout(finish, 60000);
+    });
+  }
+
   async showRewarded(placement: string = 'extra_life'): Promise<boolean> {
     if (!isItch && isNativeApp()) { const m = await import('./nativeAds'); return m.showNativeRewarded(); }
     if (!this.isInitialized() || !this.bridge.advertisement) return false;

@@ -9,6 +9,9 @@
       "placements": [
         {
           "id": "game_over"
+        },
+        {
+          "id": "boss_defeated"
         }
       ]
     },
@@ -34,6 +37,9 @@
         },
         {
           "id": "shop_diamonds"
+        },
+        {
+          "id": "double_chest"
         }
       ]
     },

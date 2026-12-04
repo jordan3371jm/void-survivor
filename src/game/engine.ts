@@ -2,11 +2,12 @@ import { appBossName } from './appNames';
 import { plFromEn } from './pl';
 import type { NebulaPool } from './types';
 import { drawEvolvedProjectile, drawEvolvedOverlays } from './evoFx';
+import type { ChestReward } from './types';
 import { GameState, Player, Enemy, Projectile, Particle, ExpOrb, Star, Nebula, Ability, AbilityType, LevelUpChoice, Vector2, EnemyType, ShipType, DamageNumber, GameMode } from './types';
 import { playShoot, playPassiveSound, playHit } from './audio';
 import { getAbilityInfo } from './abilityInfo';
 import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura } from './bosses';
-import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop } from './progression';
+import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
 export { getAbilityInfo } from './abilityInfo';
@@ -1289,6 +1290,11 @@ export function applyLevelUpChoice(state: GameState, choice: LevelUpChoice): voi
   else if (choice.type === 'stat') state.coinsEarned += 100;
   applyPassiveAbilities(state.player);
   state.levelUpPending = false; state.levelUpChoices = [];
+}
+
+/** Bottino doppio dello scrigno (dopo una pubblicita' con premio guardata fino in fondo). */
+export function grantDoubleChest(state: GameState): ChestReward[] {
+  return doubleChestRewards(state, upgradeAbility, () => applyPassiveAbilities(state.player));
 }
 
 export function revivePlayer(state: GameState): void {
