@@ -337,6 +337,22 @@ export default function App() {
     else window.setTimeout(load, 1500);
   }, []);
 
+  // Su telefono il browser puo' svuotare i canvas (poca memoria, app in secondo piano): si rifanno le
+  // copie in cache di sfondo, nave e icone, altrimenti restano vuote (nave sparita, icone vuote, scie).
+  // contextlost/contextrestored non risalgono il DOM: si ascoltano in fase di cattura.
+  useEffect(() => {
+    const reset = () => { gameEngineRef.current?.resetRenderCaches?.(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') reset(); };
+    window.addEventListener('contextlost', reset, true);
+    window.addEventListener('contextrestored', reset, true);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('contextlost', reset, true);
+      window.removeEventListener('contextrestored', reset, true);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   /** Accredita premi e statistiche della partita corrente (una sola volta per partita). */
   const finalizeRun = useCallback(() => {
     const state = gameStateRef.current;

@@ -123,7 +123,7 @@ export function getBossIcon(type: string): HTMLImageElement | null {
 // dimezzate (256, 128, 64, 32 px...), e a ogni frame si usa la copia piu' vicina alla misura sullo schermo.
 // ---------------------------------------------------------------------------
 type Drawable = HTMLImageElement | HTMLCanvasElement;
-const mipCache = new WeakMap<HTMLImageElement, HTMLCanvasElement[]>();
+let mipCache = new WeakMap<HTMLImageElement, HTMLCanvasElement[]>();
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
@@ -139,8 +139,27 @@ function deviceScale(ctx: CanvasRenderingContext2D): number {
 }
 
 /** La copia dell'immagine piu' piccola che sia ancora almeno grande quanto `px` pixel reali. */
+/**
+ * Su Android (e a volte su iOS) il browser puo' buttare via il contenuto dei canvas quando manca memoria
+ * o l'app va in secondo piano ("context lost"): le copie in cache restano canvas vuoti e trasparenti.
+ * Senza questo controllo la nave e le icone delle abilita' sparivano e lo sfondo smetteva di coprire il
+ * frame precedente (scie e schermo bianco). Qui si riconosce la copia persa e la si rifa'.
+ */
+const cacheCtx = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
+function isLost(c: HTMLCanvasElement): boolean {
+  const cx = cacheCtx.get(c) as (CanvasRenderingContext2D & { isContextLost?: () => boolean }) | undefined;
+  return !!cx && typeof cx.isContextLost === 'function' && cx.isContextLost();
+}
+
+/** Svuota le cache delle immagini ridotte (da chiamare quando il canvas principale perde o riprende il contesto). */
+export function resetRenderCaches(): void {
+  mipCache = new WeakMap();
+  bgTile = null;
+}
+
 function mipFor(img: HTMLImageElement, px: number): Drawable {
   let levels = mipCache.get(img);
+  if (levels && levels.some(isLost)) levels = undefined;
   if (!levels) {
     levels = [];
     let src: Drawable = img, w = img.naturalWidth, h = img.naturalHeight;
@@ -150,6 +169,7 @@ function mipFor(img: HTMLImageElement, px: number): Drawable {
       if (!c || !cx) break;
       cx.imageSmoothingQuality = 'high';
       cx.drawImage(src, 0, 0, c.width, c.height);
+      cacheCtx.set(c, cx);
       levels.push(c); src = c; w = c.width; h = c.height;
     }
     mipCache.set(img, levels);
@@ -168,7 +188,7 @@ function drawSprite(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: num
 let bgTile: { img: HTMLImageElement; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
 function nebulaTile(bg: HTMLImageElement, w: number, h: number): Drawable | null {
   const pw = Math.round(w), ph = Math.round(h);
-  if (bgTile && bgTile.img === bg && bgTile.w === pw && bgTile.h === ph) return bgTile.canvas;
+  if (bgTile && bgTile.img === bg && bgTile.w === pw && bgTile.h === ph && !isLost(bgTile.canvas)) return bgTile.canvas;
   const c = makeCanvas(pw, ph);
   const cx = c?.getContext('2d');
   if (!c || !cx) return null;
@@ -177,6 +197,7 @@ function nebulaTile(bg: HTMLImageElement, w: number, h: number): Drawable | null
   // velo scuro: lo sfondo resta bello ma non compete con nemici e proiettili
   cx.fillStyle = 'rgba(4, 5, 14, 0.28)';
   cx.fillRect(0, 0, pw, ph);
+  cacheCtx.set(c, cx);
   bgTile = { img: bg, w: pw, h: ph, canvas: c };
   return c;
 }
@@ -1327,8 +1348,13 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.save(); ctx.translate(shakeX, shakeY);
-  // il fondo pieno serve solo finche' l'immagine dello sfondo non e' pronta (poi la copre tutta)
-  if (!drawNebulaBackground(ctx, camera, width, height)) { ctx.fillStyle = '#0a0a1a'; ctx.fillRect(0, 0, width, height); }
+  // Stato pulito a ogni frame: se un frame precedente si e' interrotto a meta' (o il contesto e' stato
+  // ripristinato), niente fusione "lighter", trasparenze o ombre rimaste attive.
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  // Fondo pieno sempre (costa pochissimo): anche se lo sfondo in cache fosse vuoto, il frame precedente
+  // viene coperto e non si accumulano scie fino allo schermo bianco.
+  ctx.fillStyle = '#0a0a1a'; ctx.fillRect(-20, -20, width + 40, height + 40);
+  drawNebulaBackground(ctx, camera, width, height);
   // stelle vicine in primo piano (parallasse piu' veloce dello sfondo = profondita')
   for (let i = 0; i < state.stars.length; i += 2) {
     const star = state.stars[i];
