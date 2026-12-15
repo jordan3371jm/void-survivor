@@ -1,6 +1,6 @@
 import { storageSetItem } from './game/storage';
 import React, { useState, useEffect } from 'react';
-import { Check, Coins, Crown, Eye, Gamepad2, Gem, Gift, Lock, Skull, Star, Target, Trophy, Waves, Zap } from 'lucide-react';
+import { Check, Coins, X, Crown, Eye, Gamepad2, Gem, Gift, Lock, Skull, Star, Target, Trophy, Waves, Zap } from 'lucide-react';
 import { GameStore } from './game/store';
 import { t, Language } from './game/i18n';
 import { achievements, AchievementStats, CompletedAchievement, getDifficultyColor, getDifficultyName } from './game/achievements';
@@ -142,12 +142,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
     <div className="vs-legacy-backdrop">
       <div className="vs-legacy-modal max-w-4xl" style={{ ['--accent' as any]: '#fb923c' }}>
         {/* Header */}
-        <div className="flex justify-between items-center mb-4 sm:mb-6">
-          <h2 className="text-xl sm:text-3xl font-bold text-white flex items-center gap-2"><Trophy size={26} /> {t(lang, 'achievements')}</h2>
-          <button onClick={onClose} className="text-white text-2xl sm:text-3xl w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center hover:scale-110 transition-transform">×</button>
+        <div className="vs-modal-head" style={{ marginBottom: 14 }}>
+          <h2><Trophy size={20} />{t(lang, 'achievements')}</h2>
+          <button type="button" className="vs-icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>
         </div>
 
-        {/* Statistiche generali */}
         <div className="bg-black/30 rounded-xl p-2 sm:p-4 mb-4 sm:mb-6">
           <div className="grid grid-cols-5 gap-1 sm:gap-3 text-center">
             {(['S', 'A', 'B', 'C', 'D'] as const).map(difficulty => (
@@ -167,45 +166,30 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
         </div>
 
         {/* Filtri */}
-        <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4 sm:mb-6">
+        <div className="flex flex-wrap gap-1 sm:gap-2 mb-4 sm:mb-6">
           <button
             onClick={() => setFilter('all')}
-            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg font-bold transition-all text-xs sm:text-sm ${
-              filter === 'all' 
-                ? 'bg-purple-600 text-white' 
-                : 'bg-black/40 text-gray-300 hover:bg-black/60'
-            }`}
+            className={`vs-ach-chip ${filter === 'all' ? 'is-on' : ''}`}
+            style={{ ['--chip' as any]: '#a78bfa' }}
           >
-            {getCompletedCount()}/{getTotalCount()}
+            <Trophy size={13} />{getCompletedCount()}/{getTotalCount()}
           </button>
           {(['S', 'A', 'B', 'C', 'D'] as const).map(difficulty => (
             <button
               key={difficulty}
               onClick={() => setFilter(difficulty)}
-              className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg font-bold transition-all text-xs sm:text-sm ${
-                filter === difficulty 
-                  ? 'text-white' 
-                  : 'bg-black/40 text-gray-300 hover:bg-black/60'
-              }`}
-              style={{ 
-                backgroundColor: filter === difficulty ? getDifficultyColor(difficulty) : undefined,
-                borderColor: getDifficultyColor(difficulty),
-                borderWidth: '2px',
-                borderStyle: 'solid'
-              }}
+              className={`vs-ach-chip ${filter === difficulty ? 'is-on' : ''}`}
+              style={{ ['--chip' as any]: getDifficultyColor(difficulty) }}
             >
-              {difficulty} ({getCompletedCount(difficulty)})
+              <b>{difficulty}</b>{getCompletedCount(difficulty)}
             </button>
           ))}
           <button
             onClick={() => setShowCompletedOnly(!showCompletedOnly)}
-            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg font-bold transition-all text-xs sm:text-sm ml-auto ${
-              showCompletedOnly 
-                ? 'bg-green-600 text-white' 
-                : 'bg-black/40 text-gray-300 hover:bg-black/60'
-            }`}
+            className={`vs-ach-chip ml-auto ${showCompletedOnly ? 'is-on' : ''}`}
+            style={{ ['--chip' as any]: '#4ade80' }}
           >
-            {showCompletedOnly ? <Check size={18} /> : <Eye size={18} />}
+            {showCompletedOnly ? <Check size={15} /> : <Eye size={15} />}
           </button>
         </div>
 

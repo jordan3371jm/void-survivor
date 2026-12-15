@@ -20,6 +20,7 @@ export function packTitle(lang: Language, id: string): string {
     diamonds_medium: ['Diamanti medio', 'Medium diamonds', 'Diamantes mediano', 'Lot moyen de diamants', '中钻石包'],
     diamonds_large: ['Diamanti grande', 'Large diamonds', 'Diamantes grande', 'Grand lot de diamants', '大钻石包'],
     diamonds_huge: ['Diamanti enorme', 'Huge diamonds', 'Diamantes enorme', 'Lot énorme de diamants', '巨型钻石包'],
+    christmas_pack: ['Pacchetto di Natale', 'Christmas pack', 'Paquete de Navidad', 'Pack de Noël', '圣诞礼包'],
     starter_pack: ['Pacchetto iniziale', 'Starter pack', 'Paquete inicial', 'Pack de départ', '新手礼包'],
     mega_pack: ['Mega pacchetto', 'Mega pack', 'Mega paquete', 'Méga pack', '超级礼包'],
     speed_x2: ['Velocità x2 per sempre', 'Permanent x2 speed', 'Velocidad x2 para siempre', 'Vitesse x2 pour toujours', '永久x2速度'],

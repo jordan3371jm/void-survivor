@@ -125,8 +125,11 @@ export interface GameStore {
     tie_fighter_ship: boolean;
     viper_ship: boolean;
     federation_ship: boolean;
+    sleigh_ship: boolean;
   };
-  currentShip: 'starter' | 'fire_ship' | 'laser_ship' | 'electric_ship' | 'nuclear_ship' | 'shadow_ship' | 'mechanical_ship' | 'bio_ship' | 'photon_ship' | 'ion_ship' | 'drone_ship' | 'gravity_ship' | 'void_ship' | 'cryo_ship' | 'shield_ship' | 'asteroid_ship' | 'kinetic_ship' | 'meteor_ship' | 'boomerang_ship' | 'quantum_ship' | 'blackhole_ship' | 'probe_x_ship' | 'probe_y_ship' | 'tie_fighter_ship' | 'viper_ship' | 'federation_ship';
+  currentShip: 'starter' | 'fire_ship' | 'laser_ship' | 'electric_ship' | 'nuclear_ship' | 'shadow_ship' | 'mechanical_ship' | 'bio_ship' | 'photon_ship' | 'ion_ship' | 'drone_ship' | 'gravity_ship' | 'void_ship' | 'cryo_ship' | 'shield_ship' | 'asteroid_ship' | 'kinetic_ship' | 'meteor_ship' | 'boomerang_ship' | 'quantum_ship' | 'blackhole_ship' | 'probe_x_ship' | 'probe_y_ship' | 'tie_fighter_ship' | 'viper_ship' | 'federation_ship' | 'sleigh_ship';
+  /** evento di Natale: premio della prima vittoria gia' consegnato */
+  christmasWinRewarded?: boolean;
   userProfile: UserProfile | null;
   globalLeaderboard: GlobalHighScore[];
 }
@@ -164,7 +167,8 @@ const DEFAULT_STORE: GameStore = {
     probe_y_ship: false,
     tie_fighter_ship: false,
     viper_ship: false,
-    federation_ship: false
+    federation_ship: false,
+    sleigh_ship: false
   },
   currentShip: 'starter',
   settings: { sfxVolume: 0.7, musicVolume: 0.5, effectsQuality: 'high', language: 'en', customMusicUrl: '', showDamageNumbers: true, useJoystick: false, speedMultiplier: 1.0, speedBoostTimer: 0, adsWatchedForSpeed: 0, speedBoostPaused: false },

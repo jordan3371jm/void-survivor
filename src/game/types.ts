@@ -102,6 +102,33 @@ export interface Projectile extends Entity {
   returning?: boolean;
   color: string;
   trail?: Vector2[];
+  /** aspetto disegnato a mano (proiettili dei boss di Natale) */
+  shape?: ProjShape;
+  /** comportamento speciale (proiettili dei boss di Natale) */
+  fx?: ProjFx;
+}
+
+export type ProjShape =
+  | 'snowball' | 'icicle' | 'shard' | 'snowflake' | 'cork' | 'nut' | 'ribbon' | 'bulb'
+  | 'ornament' | 'gift' | 'candycane' | 'coal' | 'reindeer';
+
+export interface ProjFx {
+  /** secondi di vita trascorsi */
+  t: number;
+  /** rotazione del disegno (rad/s) */
+  spin?: number;
+  /** boomerang: dopo `turnAt` secondi torna verso il boss `homeId` (o verso il punto di partenza) */
+  turnAt?: number; homeId?: string; homeX?: number; homeY?: number; speed?: number;
+  /** il raggio cresce di `grow` px/s fino a `growMax` */
+  grow?: number; growMax?: number;
+  /** attrito: la velocita' cala del `drag` per secondo */
+  drag?: number;
+  /** sospeso per `hold` secondi, poi parte a `holdSpeed` (verso il giocatore se holdAim, altrimenti lungo holdAngle) */
+  hold?: number; holdSpeed?: number; holdAim?: boolean; holdAngle?: number;
+  /** serpeggia: ampiezza (rad) e frequenza dell'oscillazione intorno alla direzione iniziale */
+  waveAmp?: number; waveFreq?: number; baseAngle?: number;
+  /** quando scade si rompe in frammenti */
+  split?: { count: number; speed: number; damage: number; color: string; shape?: ProjShape; drag?: number };
 }
 
 export interface Particle {
@@ -286,7 +313,11 @@ export type EnemyType =
   | 'imperial_probe' | 'kamikaze' | 'parasite' | 'guardian' | 'swarm'
   | 'boss_death_star' | 'boss_xenomorph' | 'boss_cthulhu' | 'boss_borg_cube'
   | 'boss_space_kraken' | 'boss_galaxy_devourer' | 'boss_void_emperor' | 'boss_cosmic_horror'
-  | 'mini_sentinel' | 'mini_hunter' | 'mini_warden' | 'mini_reaper';
+  | 'mini_sentinel' | 'mini_hunter' | 'mini_warden' | 'mini_reaper'
+  // evento di Natale
+  | 'xmas_snowman' | 'xmas_gingerbread' | 'xmas_bauble' | 'xmas_elf_fighter' | 'xmas_candy_swarm' | 'xmas_reindeer'
+  | 'mini_nutcracker' | 'mini_gift_mimic' | 'mini_dark_tree'
+  | 'boss_frost_titan' | 'boss_krampus' | 'boss_santa';
 
 export type ShipType = 
   | 'starter' | 'fire_ship' | 'laser_ship' | 'electric_ship'
@@ -295,7 +326,8 @@ export type ShipType =
   | 'void_ship' | 'cryo_ship' | 'shield_ship' | 'asteroid_ship'
   | 'kinetic_ship' | 'meteor_ship' | 'boomerang_ship' | 'quantum_ship'
   | 'blackhole_ship' | 'probe_x_ship' | 'probe_y_ship'
-  | 'tie_fighter_ship' | 'viper_ship' | 'federation_ship';
+  | 'tie_fighter_ship' | 'viper_ship' | 'federation_ship'
+  | 'sleigh_ship';
 
 export interface Ship {
   type: ShipType;
@@ -326,7 +358,7 @@ export interface LevelUpChoice {
   color: string;
 }
 
-export type GameMode = 'normal' | 'endless' | 'boss_rush';
+export type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas';
 
 export interface GameState {
   player: Player;

@@ -196,7 +196,7 @@ svg { flex-shrink: 0; }
   gap: 10px;
   margin: calc(-12px - var(--safe-t)) calc(-14px - var(--safe-r)) 8px calc(-14px - var(--safe-l));
   padding: calc(12px + var(--safe-t)) calc(14px + var(--safe-r)) 12px calc(14px + var(--safe-l));
-  background: linear-gradient(rgba(var(--scrim-rgb), 0.92), rgba(var(--scrim-rgb), 0.7));
+  background: linear-gradient(rgb(var(--scrim-rgb)), rgba(var(--scrim-rgb), 0.97));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -1348,4 +1348,112 @@ svg { flex-shrink: 0; }
   background: linear-gradient(135deg, #62f5cf, #22d3ee);
   border-color: transparent;
   box-shadow: 0 0 14px rgba(98, 245, 207, 0.45);
+}
+
+/* --------------------------------------------------------------------------
+   EVENTO DI NATALE (fino al 10 gennaio 2027)
+   -------------------------------------------------------------------------- */
+.vs-accent-xmas { --accent: #ff4d5e; }
+.vs-mode-card.vs-accent-xmas {
+  background:
+    radial-gradient(90% 60% at 20% 0%, rgba(255, 77, 94, 0.28), transparent 70%),
+    radial-gradient(90% 60% at 80% 100%, rgba(61, 255, 122, 0.16), transparent 70%),
+    var(--glass-strong);
+  border-color: rgba(255, 215, 107, 0.55);
+}
+.vs-mode-bosses--xmas { grid-template-columns: repeat(3, 48px); }
+.vs-mode-bosses--xmas img { width: 48px; height: 48px; filter: drop-shadow(0 0 8px rgba(255, 215, 107, 0.55)); }
+.vs-mode-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1240px; }
+@media (max-width: 1060px) and (min-width: 761px) { .vs-mode-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; } }
+@media (max-width: 760px) { .vs-mode-grid--4 { grid-template-columns: 1fr; } .vs-mode-bosses--xmas { grid-template-columns: repeat(3, 30px); } .vs-mode-bosses--xmas img { width: 30px; height: 30px; display: block !important; } }
+/* telefono in orizzontale con 4 modalita' (evento di Natale attivo): schede compatte, cosi' "GIOCA" resta nello schermo */
+@media (orientation: landscape) and (max-height: 560px) {
+  .vs-mode-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .vs-screen--mode:has(.vs-mode-grid--4) .vs-eyebrow { display: none; }
+  .vs-mode-grid--4 .vs-mode-card { padding: 8px 8px 10px; gap: 4px; border-radius: 16px; }
+  .vs-mode-grid--4 .vs-mode-art { height: 44px; }
+  .vs-mode-grid--4 .vs-mode-ship { width: 44px; height: 44px; }
+  .vs-mode-grid--4 .vs-mode-glyph { width: 42px; height: 42px; border-radius: 14px; }
+  .vs-mode-grid--4 .vs-mode-glyph svg { width: 26px; height: 26px; }
+  .vs-mode-grid--4 .vs-mode-bosses img, .vs-mode-grid--4 .vs-mode-bosses--xmas img { width: 22px; height: 22px; }
+  .vs-mode-grid--4 .vs-mode-bosses, .vs-mode-grid--4 .vs-mode-bosses--xmas { grid-template-columns: repeat(3, 22px); }
+  .vs-mode-grid--4 .vs-mode-bosses img:nth-child(n + 4) { display: none !important; }
+  .vs-mode-grid--4 .vs-mode-lock { width: 34px; height: 34px; }
+  .vs-mode-grid--4 .vs-mode-lock svg { width: 16px; height: 16px; }
+  .vs-mode-grid--4 .vs-mode-title { font-size: 0.82rem; }
+  .vs-mode-grid--4 .vs-mode-desc { font-size: 0.66rem; line-height: 1.3; }
+  .vs-mode-grid--4 .vs-mode-badge, .vs-mode-grid--4 .vs-mode-progress { font-size: 0.66rem; }
+  .vs-mode-grid--4 .vs-mode-cta { min-height: 32px; margin-top: auto; }
+}
+
+.vs-xmas-banner {
+  display: flex; align-items: center; gap: 12px; width: min(100%, 420px);
+  padding: 8px 14px; border-radius: 16px; text-align: left; color: #fff; cursor: pointer;
+  background: linear-gradient(100deg, rgba(190, 20, 40, 0.85), rgba(120, 10, 30, 0.85) 55%, rgba(10, 110, 50, 0.85));
+  border: 1px solid rgba(255, 215, 107, 0.7);
+  box-shadow: 0 0 22px rgba(255, 77, 94, 0.3);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+.vs-xmas-banner:hover { transform: translateY(-2px); box-shadow: 0 0 30px rgba(255, 215, 107, 0.4); }
+.vs-xmas-banner img { width: 44px; height: 44px; object-fit: contain; flex: none; filter: drop-shadow(0 0 6px rgba(255, 215, 107, 0.6)); }
+.vs-xmas-banner-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.vs-xmas-banner-text b { font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: #ffd76b; }
+.vs-xmas-banner-text small { font-size: 0.78rem; opacity: 0.9; }
+.vs-text-xmas { color: #ff6b7a; }
+
+.vs-xmas-pack {
+  display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: center; padding: 16px; margin-bottom: 8px;
+  background:
+    radial-gradient(80% 90% at 0% 50%, rgba(255, 77, 94, 0.25), transparent 70%),
+    radial-gradient(60% 80% at 100% 100%, rgba(61, 255, 122, 0.12), transparent 70%),
+    var(--glass-strong);
+  border: 1px solid rgba(255, 215, 107, 0.6);
+  box-shadow: 0 0 24px rgba(255, 77, 94, 0.18);
+}
+.vs-xmas-pack-art { display: grid; place-items: center; }
+.vs-xmas-pack-art img { width: 170px; height: 170px; object-fit: contain; animation: vs-float 4s ease-in-out infinite; }
+.vs-xmas-pack-body { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.vs-xmas-pack-body .vs-pack-items { justify-content: flex-start; }
+.vs-xmas-pack-body .vs-shop-note { margin: 0; text-align: left; }
+.vs-xmas-pack-until { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: #ffd76b; }
+@media (max-width: 560px) {
+  .vs-xmas-pack { grid-template-columns: 1fr; text-align: center; }
+  .vs-xmas-pack-art img { width: 130px; height: 130px; }
+  .vs-xmas-pack-body { align-items: center; }
+  .vs-xmas-pack-body .vs-pack-items { justify-content: center; }
+  .vs-xmas-pack-body .vs-shop-note { text-align: center; }
+}
+.vs-xmas-reward { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border-radius: 14px; font-weight: 800; color: #ffd76b; background: rgba(255, 77, 94, 0.14); border: 1px solid rgba(255, 215, 107, 0.5); }
+
+/* Banner di Natale nel menu: su schermi bassi lo si compatta, cosi' la barra in basso resta visibile */
+@media (max-height: 720px) {
+  .vs-xmas-banner { padding: 5px 12px; }
+  .vs-xmas-banner img { width: 34px; height: 34px; }
+  .vs-xmas-banner-text small { font-size: 0.7rem; }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .vs-screen--home:has(.vs-xmas-banner) .vs-hero-ship { width: clamp(96px, 17vh, 170px); }
+  .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 70px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .vs-xmas-banner { padding: 3px 12px; }
+  .vs-xmas-banner img { width: 28px; height: 28px; }
+  .vs-xmas-banner-text small { display: none; }
+  .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 46px; }
+  .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 56px; }
+}
+
+/* Obiettivi: filtri a pillola colorati per difficolta' */
+.vs-ach-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 999px; font-size: 0.8rem; font-weight: 800; color: color-mix(in srgb, var(--chip) 80%, #fff);
+  background: color-mix(in srgb, var(--chip) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chip) 45%, transparent);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.vs-ach-chip b { font-family: var(--font-display); }
+.vs-ach-chip:hover { background: color-mix(in srgb, var(--chip) 22%, transparent); }
+.vs-ach-chip.is-on { color: #0b0d1c; background: var(--chip); box-shadow: 0 0 14px color-mix(in srgb, var(--chip) 45%, transparent); }
+@media (max-width: 560px) {
+  .vs-ach-chip { height: 28px; padding: 0 8px; gap: 4px; font-size: 0.72rem; }
 }

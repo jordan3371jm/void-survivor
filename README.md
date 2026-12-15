@@ -71,6 +71,30 @@ Ogni boss successivo nella stessa partita è più forte.
 | Imperatore del Vuoto | lance del vuoto, nova oscura, giudizio a croce, teletrasporto |
 | Orrore Cosmico | sguardi della follia, squarci nella realtà, tempesta di occhi, evocazioni, abisso (fase 2) |
 
+## Evento di Natale (1 dicembre 2026 - 10 gennaio 2027)
+
+Durante l'evento compare la modalità **Natale** nella scelta della partita e un banner nella home.
+Nevica, e tutti i nemici sono natalizi: pupazzi di neve, omini di pan di zenzero, palline
+esplosive, caccia degli elfi (sparano), sciami di bastoncini di zucchero e renne cyborg.
+
+Le mosse dei boss di Natale sono tutte diverse da quelle degli altri boss e hanno animazioni proprie:
+i boss saltano, girano come trottole, spariscono nel camino, ridono sobbalzando; gli oggetti vengono
+lanciati a parabola o cadono dall'alto con l'ombra che si stringe.
+
+| Ondata | Avversario | Mosse |
+|---|---|---|
+| 3 | Mini boss: Schiaccianoci Corazzato | fila di soldatini (tappi in parallelo con un varco), salto schiaccianoci (gusci di noce), trottola di sciabole |
+| 5 | Boss: Colosso di Ghiaccio | crepe di spuntoni, palla di neve gigante che cresce ed esplode, scia di ghiaccioli che cadono, gabbia di ghiaccio che si chiude, bufera con vento, pupazzi di neve; fase 2: salto del titano |
+| 8 | Mini boss: Regalo Mimic | morso con il coperchio, scatole a sorpresa con pupazzo a molla, nastri boomerang |
+| 10 | Boss: Krampus | catena uncinata che tira, frustate di betulla a ventaglio, mortaio di carbone (pozze di fuoco), colonne infernali a raggiera, sacco dei cattivi che risucchia, elfi di pan di zenzero; fase 2: gabbia di catene |
+| 13 | Mini boss: Albero Corrotto | serpenti di luci colorate, palline che cadono e si frantumano, radici di aghi |
+| 15 | Boss finale: Babbo Natale Oscuro | pioggia di regali, bastoncini boomerang, volo della slitta, agguato dal camino, «HO HO HO» con onde a strisce, lista dei cattivi che si srotola, elfi; fase 2: sacco dei giocattoli, carica delle renne, palla di neve di vetro che intrappola |
+
+Battere Babbo Natale vince la partita; la prima vittoria regala 50.000 monete e 100 diamanti.
+Nel negozio c'è il **Pacchetto di Natale** con la nave **Slitta Cometa** (parte con Zero Assoluto e
+Bomba di Antimateria). Si compra con soldi veri se nel catalogo Playgama esiste il prodotto
+`christmas_pack`, altrimenti con 300 diamanti. La slitta resta del giocatore anche dopo l'evento.
+
 ## Progressione in partita
 
 - **Scrigno del tesoro**: ogni boss sconfitto lascia uno scrigno. Aprendolo si potenziano fino a
@@ -80,4 +104,4 @@ Ogni boss successivo nella stessa partita è più forte.
   (scheda Attive) e nelle carte del level up.
 - **Oggetti a terra**: cuori (curano il 25%) e magneti (raccolgono tutta l'esperienza).
 - **Rigenera**: nel level up si possono cambiare le 3 scelte (2 volte per partita, +1 per ogni boss; tasto R su PC).
-- **Boss Rush**: si parte con 300 di vita, senza potenziamenti del negozio e senza Buco Nero.
+- **Boss Rush**: si parte con 300 di vita, senza potenziamenti del negozio e senza Buco Nero. I boss diventano un po' piu' forti e piu' resistenti uno dopo l'altro.

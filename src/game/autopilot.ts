@@ -125,6 +125,13 @@ export function autopilotDir(state: GameState, dt: number): Vector2 | null {
   // Senza un bersaglio gira intorno ai nemici (a distanza), cosi' le armi colpiscono e la nave non resta chiusa
   let cx = 0, cy = 0, cn = 0;
   for (const e of enemies) { cx += e.pos.x; cy += e.pos.y; cn++; }
+  // Nessun nemico vicino (es. Boss Rush con il boss comparso lontano): si va verso il nemico piu' vicino.
+  // Prima la nave tirava dritto nella stessa direzione per sempre e non incontrava mai il boss.
+  let seek: Vector2 | null = null;
+  if (!cn) {
+    let bd = Infinity;
+    for (const e of state.enemies) { const d = Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y); if (d < bd) { bd = d; seek = e.pos; } }
+  }
 
   // Nemici gia' a contatto (o quasi): se ne esce subito nella direzione opposta. Prima, con uno sciame
   // incollato alla nave, tutte le direzioni sembravano ugualmente pericolose e il pilota restava li' a subire colpi.
@@ -170,6 +177,10 @@ export function autopilotDir(state: GameState, dt: number): Vector2 | null {
       const radial = (dir.x * ax + dir.y * ay) / ad;
       const tangent = (dir.x * -ay + dir.y * ax) / ad;
       cost -= 0.6 * tangent + (ad < 280 ? -0.8 * radial : 0.4 * radial);
+    } else if (seek && moving) {
+      const sx = seek.x - p.pos.x, sy = seek.y - p.pos.y;
+      const sd = Math.hypot(sx, sy) || 1;
+      cost -= 1.2 * (dir.x * sx + dir.y * sy) / sd;
     }
     if (escape) cost -= escape.w * (dir.x * escape.x + dir.y * escape.y);
     if (!moving) cost += 0.4; // stare fermi va bene solo se tutto il resto e' peggio

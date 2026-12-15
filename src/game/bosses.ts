@@ -6,14 +6,21 @@
 import type { Enemy, EnemyType, GameState, Vector2 } from './types';
 import { newId, spawnEnemy, spawnParticles, shieldPulse } from './engine';
 import { playShoot } from './audio';
+import type { ProjShape } from './types';
+import { xmasBullet } from './xmasFx';
 
 export type HazardStyle =
   | 'superlaser' | 'turbolaser' | 'acid' | 'dash' | 'tail' | 'screech' | 'tentacle' | 'eldritch' | 'eye'
-  | 'tractor' | 'grid' | 'ink' | 'whirlpool' | 'blackhole' | 'cosmic' | 'star' | 'void' | 'nova' | 'rift' | 'gaze';
+  | 'tractor' | 'grid' | 'ink' | 'whirlpool' | 'blackhole' | 'cosmic' | 'star' | 'void' | 'nova' | 'rift' | 'gaze'
+  // evento di Natale
+  | 'frost' | 'hellfire' | 'gift' | 'chain' | 'candy' | 'snowglobe'
+  | 'icespike' | 'needles' | 'firepillar' | 'jackbox' | 'smoke' | 'icicle' | 'ornament' | 'coal' | 'land'
+  | 'saber' | 'bite' | 'birch' | 'scroll' | 'hook' | 'sack' | 'wind' | 'lane';
 
 export interface BossHazard {
   id: string;
-  kind: 'beam' | 'circle' | 'ring' | 'well';
+  /** cone = fendente a ventaglio dal boss; wind = vento che spinge il giocatore; dome = cupola che lo intrappola */
+  kind: 'beam' | 'circle' | 'ring' | 'well' | 'cone' | 'wind' | 'dome';
   style: HazardStyle;
   color: string;
   x: number; y: number;
@@ -26,6 +33,18 @@ export interface BossHazard {
   /** numero di varchi dell'anello, alla stessa distanza tra loro */
   gapCount: number;
   pull: number;
+  /** ampiezza del ventaglio (rad) per i fendenti */
+  spread: number;
+  /** il raggio si allunga in `growTime` secondi (catena che si srotola, pergamena...) */
+  growTime: number;
+  /** spostamento durante il colpo (muri che si chiudono) */
+  vx: number; vy: number;
+  /** oggetto lanciato: parte da qui e cade sulla zona con una parabola */
+  fromX?: number; fromY?: number;
+  /** boss che ha creato la zona: se muore, i suoi attacchi in arrivo spariscono */
+  owner?: string;
+  /** cupola: il giocatore era dentro quando si e' chiusa */
+  trapped?: boolean;
   telegraph: number; active: number; t: number;
   damage: number; continuous: boolean; hit: boolean; harmless: boolean;
 }
@@ -41,7 +60,13 @@ interface BossAI {
   lastHp: number;
   steps: { at: number; fn: () => void }[];
   time: number;
+  /** animazione del corpo del boss (salto, giravolta, sparizione, risata...) */
+  pose?: { kind: PoseKind; t: number; dur: number; dir: number } | null;
+  /** salto: il boss vola da (fx, fy) a (tx, ty) */
+  leap?: { fx: number; fy: number; tx: number; ty: number; t: number; dur: number } | null;
 }
+
+type PoseKind = 'jump' | 'squash' | 'spin' | 'shake' | 'swell' | 'vanish' | 'appear' | 'hidden' | 'laugh' | 'swing' | 'chomp';
 
 type Move = { id: string; weight: number; phase2Only?: boolean; run: (c: MoveCtx) => number };
 interface MoveCtx {
@@ -55,6 +80,9 @@ const dist = (a: Vector2, b: Vector2) => Math.hypot(a.x - b.x, a.y - b.y);
 const ang = (a: Vector2, b: Vector2) => Math.atan2(b.y - a.y, b.x - a.x);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+/** Boss di cui si stanno eseguendo le mosse (per collegare le zone a chi le ha create). */
+let hazardOwner: string | undefined;
+
 function hazards(state: GameState): BossHazard[] {
   if (!state.bossHazards) state.bossHazards = [];
   return state.bossHazards as BossHazard[];
@@ -64,7 +92,8 @@ function addHazard(state: GameState, h: Partial<BossHazard> & Pick<BossHazard, '
   const full: BossHazard = {
     id: newId(), angle: 0, length: 0, width: 0, sweep: 0, trackTelegraph: false, trackActive: 0,
     radius: 0, ringSpeed: 0, gapAngle: 0, gapSize: 0, gapCount: 1, maxRadius: 1600, pull: 0, t: 0,
-    continuous: false, hit: false, harmless: false, ...h,
+    spread: 0, growTime: 0, vx: 0, vy: 0,
+    continuous: false, hit: false, harmless: false, owner: hazardOwner, ...h,
   };
   hazards(state).push(full);
   return full;
@@ -104,6 +133,12 @@ function hurtPlayer(state: GameState, amount: number, continuous: boolean, dt = 
   if (p.hp <= 0 && p.hasRevive) { p.hp = p.maxHp * 0.5; p.hasRevive = false; p.dustReviveUsed = true; p.invincibleTimer = 2; spawnParticles(state, p.pos, '#ffffff', 14); }
 }
 
+/** Lunghezza attuale di un raggio (le catene e le pergamene si srotolano). */
+function beamLength(h: BossHazard): number {
+  if (!h.growTime) return h.length;
+  return h.length * Math.max(0.02, Math.min(1, (h.t - h.telegraph) / h.growTime));
+}
+
 function segDist(px: number, py: number, x1: number, y1: number, a: number, len: number): number {
   const dx = Math.cos(a), dy = Math.sin(a);
   const t = Math.max(0, Math.min(len, (px - x1) * dx + (py - y1) * dy));
@@ -113,11 +148,11 @@ function segDist(px: number, py: number, x1: number, y1: number, a: number, len:
 // ---------------------------------------------------------------------------
 // Mosse condivise (costruttori)
 // ---------------------------------------------------------------------------
-function beamFromBoss(c: MoveCtx, o: { angle: number; telegraph: number; active: number; width: number; length?: number; dps?: number; burst?: number; style: HazardStyle; color: string; sweep?: number; trackTelegraph?: boolean; trackActive?: number; pull?: number }) {
+function beamFromBoss(c: MoveCtx, o: { angle: number; telegraph: number; active: number; width: number; length?: number; dps?: number; burst?: number; style: HazardStyle; color: string; sweep?: number; trackTelegraph?: boolean; trackActive?: number; pull?: number; grow?: number }) {
   return addHazard(c.state, {
     kind: 'beam', style: o.style, color: o.color, x: c.boss.pos.x, y: c.boss.pos.y, followBoss: c.boss.id,
     angle: o.angle, length: o.length ?? 1700, width: o.width, sweep: o.sweep ?? 0,
-    trackTelegraph: o.trackTelegraph ?? false, trackActive: o.trackActive ?? 0, pull: o.pull ?? 0,
+    trackTelegraph: o.trackTelegraph ?? false, trackActive: o.trackActive ?? 0, pull: o.pull ?? 0, growTime: o.grow ?? 0,
     telegraph: o.telegraph * c.tele, active: o.active,
     damage: o.dps ?? o.burst ?? 0, continuous: o.dps !== undefined,
   });
@@ -234,6 +269,57 @@ function gappedRings(c: MoveCtx, waves: number, count: number, speed: number, co
     gapA += turn; playShoot('boss_bolt');
   });
   return waves * 0.55 + 0.4;
+}
+
+// ---------------------------------------------------------------------------
+// Strumenti delle mosse di Natale: pose del corpo, salti, fendenti, lanci ed eruzioni
+// ---------------------------------------------------------------------------
+function pose(c: MoveCtx, kind: PoseKind, dur: number, dir = 1) {
+  c.ai.pose = { kind, t: 0, dur: Math.max(0.05, dur), dir };
+}
+
+/** Salto: il boss vola sul punto (tx, ty); l'ombra a terra segna dove atterra. */
+function leap(c: MoveCtx, tx: number, ty: number, dur: number, onLand: () => void) {
+  c.ai.leap = { fx: c.boss.pos.x, fy: c.boss.pos.y, tx, ty, t: 0, dur };
+  pose(c, 'jump', dur);
+  addHazard(c.state, { kind: 'circle', style: 'land', color: '#ffffff', x: tx, y: ty, radius: c.boss.radius + 60, telegraph: dur, active: 0.4, damage: c.dmg * 1.2 });
+  c.at(dur, () => {
+    c.ai.leap = null; c.boss.pos.x = tx; c.boss.pos.y = ty;
+    pose(c, 'squash', 0.45);
+    c.state.screenShake = Math.max(c.state.screenShake, 0.55);
+    spawnParticles(c.state, c.boss.pos, '#ffffff', 16);
+    playShoot('boss_slam');
+    onLand();
+  });
+}
+
+/** Fendente a ventaglio davanti al boss (si schiva uscendo dal ventaglio o allontanandosi). */
+function cone(c: MoveCtx, angle: number, radius: number, spread: number, telegraph: number, style: HazardStyle, color: string, damage: number) {
+  return addHazard(c.state, {
+    kind: 'cone', style, color, x: c.boss.pos.x, y: c.boss.pos.y, followBoss: c.boss.id,
+    angle, radius, spread, telegraph: telegraph * c.tele, active: 0.32, damage,
+  });
+}
+
+/** Oggetto lanciato dal boss che cade sulla zona seguendo una parabola. */
+function lob(c: MoveCtx, x: number, y: number, r: number, flight: number, style: HazardStyle, color: string, burst?: number) {
+  return addHazard(c.state, {
+    kind: 'circle', style, color, x, y, radius: r, fromX: c.boss.pos.x, fromY: c.boss.pos.y,
+    telegraph: flight * c.tele, active: 0.3, damage: burst ?? c.dmg,
+  });
+}
+
+/** Eruzione che corre lungo una linea: spuntoni o colonne che escono dal terreno uno dopo l'altro. */
+function eruptLine(c: MoveCtx, ox: number, oy: number, a: number, n: number, spacing: number, step: number, r: number, style: HazardStyle, color: string, start = 0) {
+  for (let i = 0; i < n; i++) {
+    const x = ox + Math.cos(a) * spacing * (i + 1), y = oy + Math.sin(a) * spacing * (i + 1);
+    c.at(start + i * step, () => strikeZone(c, x, y, r, 0.55, style, color, { burst: c.dmg, linger: 0.5 }));
+  }
+}
+
+/** Proiettile natalizio con forma ed effetti, con la velocita' e il danno del boss. */
+function xb(c: MoveCtx, x: number, y: number, a: number, speed: number, dmgK: number, color: string, shape: ProjShape, opts: Parameters<typeof xmasBullet>[8] = {}) {
+  return xmasBullet(c.state, x, y, a, speed * c.speedMul, c.dmg * dmgK, color, shape, opts);
 }
 
 // ---------------------------------------------------------------------------
@@ -562,6 +648,360 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'abyss_grid', weight: 2.5, run: c => checkerboard(c, 'rift', '#ffef7a', 140) },
     { id: 'eye_rings', weight: 2, run: c => gappedRings(c, c.enraged ? 7 : 5, 26, 200, '#ffd23d') },
   ],
+  // =====================================================================
+  // EVENTO DI NATALE: mosse tutte diverse da quelle degli altri boss, con animazioni proprie
+  // =====================================================================
+  // Schiaccianoci Corazzato (mini, ondata 3): fila di soldatini, salto schiaccianoci, trottola di sciabole.
+  mini_nutcracker: [
+    { id: 'toy_volley', weight: 3, run: c => {
+      // tre file di tappi sparati in parallelo, come un plotone di soldatini: in ogni fila manca un pezzo
+      for (let v = 0; v < 3; v++) c.at(v * 0.6, () => {
+        const a = c.aim(); const nx = -Math.sin(a), ny = Math.cos(a);
+        const gap = Math.floor(rnd(-3, 3));
+        for (let k = -4; k <= 4; k++) {
+          if (k === gap || k === gap + 1) continue;
+          xb(c, c.boss.pos.x + nx * k * 34, c.boss.pos.y + ny * k * 34, a, 250, 0.55, '#ffd76b', 'cork', { radius: 8, life: 4 });
+        }
+        pose(c, 'squash', 0.25); playShoot('boss_bolt');
+      });
+      return 2.4;
+    } },
+    { id: 'nut_leap', weight: 2.5, run: c => {
+      // salta sul giocatore e schiaccia: i gusci di noce schizzano intorno e rallentano
+      const p = predicted(c.state, 0.9);
+      leap(c, p.x, p.y, 1.0, () => {
+        for (let i = 0; i < 10; i++) xb(c, c.boss.pos.x, c.boss.pos.y, (i / 10) * TAU, 330, 0.45, '#8a5a2b', 'nut', { radius: 8, life: 1.6, fx: { spin: 10, drag: 1.6 } });
+      });
+      return 1.9;
+    } },
+    { id: 'saber_whirl', weight: 2, run: c => {
+      // gira su se stesso come una trottola con due sciabole e avanza lentamente
+      const dur = 2.6; const a = c.aim();
+      c.ai.anchor = 0.7 * c.tele; pose(c, 'shake', 0.7 * c.tele);
+      for (let i = 0; i < 2; i++) beamFromBoss(c, { angle: a + i * Math.PI, telegraph: 0.7, active: dur, width: 24, length: 210, dps: c.dmg * 1.4, style: 'saber', color: '#ffd76b', sweep: 4.2 });
+      c.at(0.7 * c.tele, () => {
+        pose(c, 'spin', dur);
+        const s = 150 * c.speedMul, aa = c.aim();
+        c.ai.dash = { vx: Math.cos(aa) * s, vy: Math.sin(aa) * s, t: dur };
+        playShoot('boss_beam');
+      });
+      return 0.7 + dur + 0.2;
+    } },
+  ],
+  // Regalo Mimic (mini, ondata 8): morso con il coperchio, scatole a sorpresa, nastri boomerang.
+  mini_gift_mimic: [
+    { id: 'lid_chomp', weight: 2.5, run: c => {
+      pose(c, 'chomp', 0.8 * c.tele);
+      dashAt(c, 0.8, 760);
+      c.at(0.8 * c.tele + 0.4, () => { cone(c, c.aim(), 230, 1.5, 0.35, 'bite', '#d58cff', c.dmg * 1.2); pose(c, 'chomp', 0.6); });
+      return 2.3;
+    } },
+    { id: 'jack_in_the_box', weight: 2.5, run: c => {
+      // quattro scatole a molla tremano intorno al giocatore, poi saltano fuori e sparano palline
+      const p = { ...c.state.player.pos }; const base = Math.random() * TAU;
+      for (let i = 0; i < 4; i++) {
+        const x = p.x + Math.cos(base + (i / 4) * TAU) * 170, y = p.y + Math.sin(base + (i / 4) * TAU) * 170;
+        strikeZone(c, x, y, 50, 1.3, 'jackbox', i % 2 ? '#ff2d3d' : '#3dff7a', { burst: c.dmg, linger: 0.8 });
+        c.at(1.3 * c.tele, () => { for (let k = 0; k < 6; k++) xb(c, x, y, (k / 6) * TAU + i * 0.3, 210, 0.5, '#ffd76b', 'ornament', { radius: 7, life: 2.5 }); });
+      }
+      pose(c, 'laugh', 1.0);
+      c.at(1.3 * c.tele, () => playShoot('boss_slam'));
+      return 2.2;
+    } },
+    { id: 'ribbon_boomerang', weight: 2, run: c => {
+      const a = c.aim(); const n = 5;
+      for (let i = 0; i < n; i++) xb(c, c.boss.pos.x, c.boss.pos.y, a + (i - (n - 1) / 2) * 0.32, 330, 0.5, i % 2 ? '#ff4d8a' : '#c45cff', 'ribbon', { radius: 10, life: 4, fx: { spin: 9, turnAt: 0.95, homeId: c.boss.id, speed: 380 } });
+      pose(c, 'squash', 0.3); playShoot('neutronium_boomerang');
+      return 2.4;
+    } },
+  ],
+  // Albero Corrotto (mini, ondata 13): serpenti di luci, palline che cadono e si frantumano, radici di aghi.
+  mini_dark_tree: [
+    { id: 'light_snake', weight: 2.5, run: c => {
+      // due fili di lampadine colorate che serpeggiano verso il giocatore
+      const a0 = c.aim();
+      for (let arm = 0; arm < 2; arm++) for (let k = 0; k < 10; k++) c.at(k * 0.08, () => {
+        xb(c, c.boss.pos.x, c.boss.pos.y, a0 + (arm ? 0.5 : -0.5), 230, 0.45, '#ffd23d', 'bulb', { radius: 7, life: 3.6, fx: { waveAmp: 0.6, waveFreq: 5 } });
+      });
+      pose(c, 'shake', 0.9); playShoot('boss_bolt');
+      return 1.6;
+    } },
+    { id: 'ornament_shatter', weight: 2.5, run: c => {
+      for (let i = 0; i < 6; i++) c.at(i * 0.16, () => {
+        const p = predicted(c.state, 0.5); const x = p.x + rnd(-200, 200), y = p.y + rnd(-200, 200);
+        const col = ['#ff3b3b', '#ffd23d', '#4dabff', '#ff6bd6'][i % 4];
+        strikeZone(c, x, y, 58, 1.0, 'ornament', col, { burst: c.dmg });
+        c.at(1.0 * c.tele, () => { for (let k = 0; k < 5; k++) xb(c, x, y, (k / 5) * TAU + Math.random(), 260, 0.4, col, 'shard', { radius: 6, life: 1.2, fx: { spin: 8, drag: 1.4 } }); });
+      });
+      pose(c, 'shake', 0.6);
+      c.at(1.0 * c.tele, () => playShoot('boss_slam'));
+      return 2.2;
+    } },
+    { id: 'root_spikes', weight: 2, run: c => {
+      const a = c.aim(); const o = { ...c.boss.pos };
+      pose(c, 'squash', 0.4);
+      for (let l = -1; l <= 1; l++) eruptLine(c, o.x, o.y, a + l * 0.38, 9, 70, 0.08, 44, 'needles', '#3dff9a');
+      playShoot('boss_slam');
+      return 1.9;
+    } },
+  ],
+
+  // COLOSSO DI GHIACCIO (boss, ondata 5): crepe di spuntoni, palla di neve gigante, scia di ghiaccioli,
+  // gabbia di ghiaccio, bufera con vento, pupazzi di neve; fase 2: salto del titano
+  boss_frost_titan: [
+    { id: 'ice_spikes', weight: 3, run: c => {
+      const lines = c.enraged ? 5 : 3; const a = c.aim(); const o = { ...c.boss.pos };
+      pose(c, 'squash', 0.45); c.state.screenShake = Math.max(c.state.screenShake, 0.4); playShoot('boss_slam');
+      for (let l = 0; l < lines; l++) eruptLine(c, o.x, o.y, a + (l - (lines - 1) / 2) * 0.42, 12, 68, 0.07, 46, 'icespike', '#9fe8ff');
+      return 2.1;
+    } },
+    { id: 'giant_snowball', weight: 2.5, run: c => {
+      // gonfia il petto, poi lancia una palla di neve che rotola, cresce e alla fine esplode in palline
+      c.ai.anchor = 1.0 * c.tele; pose(c, 'swell', 0.9 * c.tele);
+      c.at(0.9 * c.tele, () => {
+        const n = c.enraged ? 2 : 1; const a = c.aim();
+        for (let i = 0; i < n; i++) xb(c, c.boss.pos.x, c.boss.pos.y, a + (n > 1 ? (i ? 0.35 : -0.35) : 0), 175, 1.0, '#dff6ff', 'snowball', {
+          radius: 24, life: 3.0, fx: { spin: 4, grow: 16, growMax: 70, split: { count: 10, speed: 220, damage: c.dmg * 0.4, color: '#dff6ff', shape: 'snowball' } },
+        });
+        pose(c, 'squash', 0.35); playShoot('boss_roar');
+      });
+      return 2.0;
+    } },
+    { id: 'icicle_trail', weight: 2.5, run: c => {
+      // ghiaccioli che cadono dove stai andando: bisogna continuare a muoversi
+      // (bilanciamento: era la mossa che faceva piu' danni di tutto l'evento, ~1/3 della vita a ogni uso)
+      const n = 7 + Math.min(3, c.tier) + (c.enraged ? 3 : 0);
+      for (let i = 0; i < n; i++) c.at(i * 0.25, () => { const p = predicted(c.state, 0.45); strikeZone(c, p.x, p.y, 54, 0.9, 'icicle', '#9fe8ff', { burst: c.dmg * 0.6 }); });
+      for (let i = 0; i < n; i += 3) c.at(i * 0.25 + 0.9 * c.tele, () => playShoot('cryo_lance'));
+      pose(c, 'shake', 0.6);
+      return n * 0.25 + 1.0;
+    } },
+    { id: 'glacier_prison', weight: 2, run: c => {
+      // un cerchio di schegge si materializza intorno al giocatore e si chiude verso il centro (c'e' un varco)
+      const p = { ...c.state.player.pos }; const n = 18; const gap = Math.floor(Math.random() * n);
+      for (let i = 0; i < n; i++) {
+        if (i === gap || i === (gap + 1) % n || i === (gap + 2) % n) continue;
+        const a = (i / n) * TAU; const x = p.x + Math.cos(a) * 340, y = p.y + Math.sin(a) * 340;
+        xb(c, x, y, a + Math.PI, 0, 0.6, '#9fe8ff', 'icicle', { radius: 10, life: 3.2, fx: { hold: 1.1 * c.tele, holdSpeed: 320 * c.speedMul, holdAngle: a + Math.PI } });
+      }
+      pose(c, 'swell', 1.0); playShoot('cryo_lance');
+      return 2.6;
+    } },
+    { id: 'blizzard', weight: 2, run: c => {
+      // il vento ti spinge e porta con se' file di fiocchi di neve, con un corridoio libero
+      const a = Math.random() * TAU; const dur = 3.4;
+      addHazard(c.state, { kind: 'wind', style: 'wind', color: '#dff6ff', x: 0, y: 0, angle: a, pull: 120, telegraph: 0.8 * c.tele, active: dur, damage: 0, harmless: true });
+      const nx = -Math.sin(a), ny = Math.cos(a);
+      for (let w = 0; w < 6; w++) c.at(0.8 * c.tele + w * 0.5, () => {
+        const p = c.state.player.pos; const gap = rnd(-2, 2);
+        for (let k = -6; k <= 6; k++) {
+          if (Math.abs(k - gap) < 1.2) continue;
+          xb(c, p.x - Math.cos(a) * 620 + nx * k * 95, p.y - Math.sin(a) * 620 + ny * k * 95, a, 260, 0.45, '#dff6ff', 'snowflake', { radius: 9, life: 4.5, fx: { waveAmp: 0.25, waveFreq: 3 } });
+        }
+      });
+      pose(c, 'swell', 0.8); playShoot('gravity_waves');
+      return 0.8 + dur;
+    } },
+    { id: 'snowmen', weight: 1.2, run: c => { summon(c.state, c.boss, 'xmas_snowman', 4 + Math.floor(c.tier / 2)); pose(c, 'squash', 0.4); playShoot('boss_roar'); return 0.8; } },
+    { id: 'titan_stomp', weight: 2.5, phase2Only: true, run: c => {
+      // salta altissimo e ricade sul giocatore: onda di gelo e spuntoni a raggiera
+      const p = predicted(c.state, 1.0);
+      leap(c, p.x, p.y, 1.15, () => {
+        shockRing(c, 260, 26, 0.95, '#bff0ff', 'frost');
+        const o = { ...c.boss.pos }; const b = Math.random() * TAU;
+        for (let l = 0; l < 6; l++) eruptLine(c, o.x, o.y, b + (l / 6) * TAU, 6, 70, 0.07, 42, 'icespike', '#9fe8ff', 0.15);
+      });
+      return 2.6;
+    } },
+  ],
+
+  // KRAMPUS (boss, ondata 10): catena uncinata, frustate di betulla, mortaio di carbone, colonne infernali,
+  // sacco dei cattivi, elfi di pan di zenzero; fase 2: gabbia di catene
+  boss_krampus: [
+    { id: 'hook_chain', weight: 3, run: c => {
+      // lancia una catena con l'uncino che si srotola e ti tira verso di lui, poi frusta da vicino
+      const n = c.enraged ? 2 : 1;
+      c.ai.anchor = 1.9 * c.tele; pose(c, 'swing', 0.8 * c.tele, 1);
+      for (let i = 0; i < n; i++) beamFromBoss(c, { angle: c.aim() + (i ? 0.5 : 0), telegraph: 0.8, active: 0.9, width: 34, length: 700, dps: c.dmg * 1.2, style: 'hook', color: '#c9b08a', trackTelegraph: i === 0, pull: 300, grow: 0.3 });
+      c.at(0.8 * c.tele, () => playShoot('boss_slam'));
+      c.at(0.8 * c.tele + 0.9, () => { cone(c, c.aim(), 260, 1.8, 0.4, 'birch', '#ff6a1f', c.dmg * 1.2); pose(c, 'swing', 0.5, -1); });
+      return 2.6;
+    } },
+    { id: 'birch_slash', weight: 3, run: c => {
+      // frustate a ventaglio alternate a destra e a sinistra, con un passo avanti a ogni colpo
+      const n = c.enraged ? 4 : 3;
+      for (let k = 0; k < n; k++) c.at(k * 0.6, () => {
+        const a = c.aim() + (k % 2 ? 0.45 : -0.45);
+        cone(c, a, 300, 1.7, 0.65, 'birch', '#ff6a1f', c.dmg * 0.9);
+        c.at(0.65 * c.tele, () => {
+          pose(c, 'swing', 0.35, k % 2 ? 1 : -1);
+          c.ai.dash = { vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, t: 0.14 };
+          playShoot('plasma_flamethrower');
+        });
+      });
+      return n * 0.6 + 0.6;
+    } },
+    { id: 'coal_mortar', weight: 2.5, run: c => {
+      // carbone lanciato a parabola: dove cade resta una pozza di fuoco
+      const n = c.enraged ? 7 : 5;
+      for (let i = 0; i < n; i++) c.at(i * 0.18, () => {
+        const p = predicted(c.state, 1.0); const x = p.x + rnd(-150, 150), y = p.y + rnd(-150, 150);
+        lob(c, x, y, 70, 1.05, 'coal', '#ff6a1f');
+        c.at(1.05 * c.tele, () => strikeZone(c, x, y, 66, 0, 'hellfire', '#ff5a1f', { linger: 2.4, dps: c.dmg * 0.8 }));
+        playShoot('meteor');
+      });
+      pose(c, 'swing', 0.5, 1);
+      return n * 0.18 + 1.3;
+    } },
+    { id: 'hellfire_pillars', weight: 2.5, run: c => {
+      // colonne di fuoco che escono dal terreno e corrono a raggiera dal boss
+      const o = { ...c.boss.pos }; const b = Math.random() * TAU; const arms = 6;
+      c.ai.anchor = 1.6; pose(c, 'shake', 0.6);
+      for (let l = 0; l < arms; l++) eruptLine(c, o.x, o.y, b + (l / arms) * TAU, 9, 80, 0.09, 48, 'firepillar', '#ff5a1f', 0.3);
+      if (c.enraged) for (let l = 0; l < arms; l++) eruptLine(c, o.x, o.y, b + ((l + 0.5) / arms) * TAU, 9, 80, 0.09, 48, 'firepillar', '#ff5a1f', 1.2);
+      playShoot('boss_roar');
+      return c.enraged ? 2.8 : 2.0;
+    } },
+    { id: 'sack_vortex', weight: 2, run: c => {
+      // apre il sacco: risucchia il giocatore mentre ne escono spirali di carbone
+      c.ai.anchor = 3.0 * c.tele; pose(c, 'shake', 3.0);
+      addHazard(c.state, { kind: 'well', style: 'sack', color: '#c9b08a', x: c.boss.pos.x, y: c.boss.pos.y, followBoss: c.boss.id, radius: 420, pull: 130, telegraph: 0.6, active: 2.6, damage: c.dmg * 1.2, continuous: true });
+      const base = Math.random() * TAU;
+      for (let k = 0; k < 16; k++) c.at(0.6 + k * 0.15, () => { for (let arm = 0; arm < 3; arm++) xb(c, c.boss.pos.x, c.boss.pos.y, base + (arm / 3) * TAU + k * 0.32, 200, 0.5, '#ff8a3d', 'coal', { radius: 8, life: 3, fx: { spin: 5 } }); });
+      playShoot('stellar_blackhole');
+      return 3.3;
+    } },
+    { id: 'naughty_elves', weight: 1.2, run: c => { summon(c.state, c.boss, 'xmas_gingerbread', 4 + Math.floor(c.tier / 2)); pose(c, 'laugh', 0.8); playShoot('boss_roar'); return 0.8; } },
+    { id: 'chain_cage', weight: 2.5, phase2Only: true, run: c => {
+      // tre muri di catene si chiudono intorno al giocatore; il quarto lato e' aperto
+      const p = { ...c.state.player.pos }; const open = Math.floor(Math.random() * 4); const D = 380, speed = 180;
+      for (let s = 0; s < 4; s++) {
+        if (s === open) continue;
+        const a = s * Math.PI / 2; const along = a + Math.PI / 2;
+        const cx = p.x + Math.cos(a) * D, cy = p.y + Math.sin(a) * D;
+        addHazard(c.state, {
+          kind: 'beam', style: 'chain', color: '#c9b08a', x: cx - Math.cos(along) * D, y: cy - Math.sin(along) * D, angle: along, length: 2 * D, width: 30,
+          telegraph: 0.9 * c.tele, active: 1.7, damage: c.dmg * 1.3, continuous: true, vx: -Math.cos(a) * speed, vy: -Math.sin(a) * speed,
+        });
+      }
+      c.at(0.9 * c.tele, () => playShoot('boss_slam'));
+      pose(c, 'laugh', 0.9);
+      return 2.8;
+    } },
+  ],
+
+  // BABBO NATALE OSCURO (boss finale, ondata 15): pioggia di regali, bastoncini boomerang, volo della slitta,
+  // agguato dal camino, HO HO HO, lista dei cattivi, elfi; fase 2: sacco dei giocattoli, carica delle renne, palla di neve
+  boss_santa: [
+    { id: 'gift_mortar', weight: 3, run: c => {
+      const n = 6 + Math.min(3, c.tier) + (c.enraged ? 3 : 0);
+      for (let i = 0; i < n; i++) c.at(i * 0.14, () => {
+        const p = predicted(c.state, 1.0); const a = Math.random() * TAU, r = Math.random() < 0.3 ? 0 : rnd(60, 260);
+        const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r; const col = ['#3dff7a', '#ff2d3d', '#ffd76b', '#4dabff'][i % 4];
+        lob(c, x, y, 66, 1.1, 'gift', col);
+        c.at(1.1 * c.tele, () => { for (let k = 0; k < 4; k++) xb(c, x, y, (k / 4) * TAU + Math.PI / 4, 200, 0.4, col, 'candycane', { radius: 7, life: 1.4, fx: { spin: 9 } }); });
+      });
+      pose(c, 'swing', 0.6, 1); c.at(1.1 * c.tele, () => playShoot('antimatter_bomb'));
+      return n * 0.14 + 1.3;
+    } },
+    { id: 'candy_boomerangs', weight: 3, run: c => {
+      const n = c.enraged ? 7 : 5;
+      for (let w = 0; w < 2; w++) c.at(w * 0.5, () => {
+        for (let i = 0; i < n; i++) xb(c, c.boss.pos.x, c.boss.pos.y, c.aim() + (i - (n - 1) / 2) * 0.3 + w * 0.15, 380, 0.5, '#ff2d3d', 'candycane', { radius: 14, life: 4.5, fx: { spin: 12, turnAt: 0.9, homeId: c.boss.id, speed: 460 } });
+        pose(c, 'swing', 0.35, w ? -1 : 1); playShoot('neutronium_boomerang');
+      });
+      return 2.6;
+    } },
+    { id: 'sleigh_flyby', weight: 2.5, run: c => {
+      // sparisce, ricompare a lato e attraversa lo schermo con la slitta sganciando regali-bomba
+      pose(c, 'vanish', 0.4); c.ai.anchor = 0.5;
+      const a = Math.random() * TAU; const L = 1500;
+      c.at(0.4, () => {
+        const p = c.state.player.pos;
+        const sx = p.x - Math.cos(a) * L / 2, sy = p.y - Math.sin(a) * L / 2;
+        c.boss.pos = { x: sx, y: sy }; pose(c, 'appear', 0.3);
+        addHazard(c.state, { kind: 'beam', style: 'lane', color: '#ff2d3d', x: sx, y: sy, angle: a, length: L, width: c.boss.radius * 1.5, telegraph: 0.9 * c.tele, active: L / (1300 * c.speedMul), damage: 0, harmless: true });
+        c.ai.anchor = 0.9 * c.tele + 0.1;
+        c.at(0.9 * c.tele, () => {
+          const s = 1300 * c.speedMul;
+          c.ai.dash = { vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: L / s };
+          playShoot('boss_roar');
+          const steps = Math.floor(L / s / 0.1);
+          for (let k = 1; k < steps; k++) c.at(k * 0.1, () => strikeZone(c, c.boss.pos.x, c.boss.pos.y, 60, 0.65, 'gift', ['#3dff7a', '#ff2d3d', '#ffd76b'][k % 3], { burst: c.dmg * 0.9 }));
+        });
+      });
+      return 2.8;
+    } },
+    { id: 'chimney_ambush', weight: 2, run: c => {
+      // scende nel camino e riemerge sotto il giocatore (segnalato dal fumo)
+      pose(c, 'vanish', 0.45); c.ai.anchor = 1.9;
+      c.at(0.45, () => {
+        pose(c, 'hidden', 1.1 * c.tele);
+        const p = predicted(c.state, 0.8);
+        strikeZone(c, p.x, p.y, 120, 1.1, 'smoke', '#cfcfcf', { burst: c.dmg * 1.3, linger: 0.4 });
+        c.boss.pos = { x: p.x, y: p.y };
+        c.at(1.1 * c.tele, () => {
+          pose(c, 'appear', 0.35);
+          for (let k = 0; k < 14; k++) xb(c, c.boss.pos.x, c.boss.pos.y, (k / 14) * TAU, 240, 0.45, k % 2 ? '#ff2d3d' : '#3dff7a', 'ornament', { radius: 8, life: 3 });
+          c.state.screenShake = Math.max(c.state.screenShake, 0.5); playShoot('boss_slam');
+        });
+      });
+      return 2.2;
+    } },
+    { id: 'ho_ho_quake', weight: 2.5, run: c => {
+      // tre risate, tre sobbalzi della pancia: ognuno manda un'onda a strisce di zucchero
+      c.ai.anchor = 2.3 * c.tele; pose(c, 'laugh', 2.0);
+      const base = Math.random() * TAU; const turn = Math.random() < 0.5 ? 0.3 : -0.3;
+      // (bilanciamento: ogni anello toglie meno vita, i varchi ruotano meno tra un'onda e l'altra)
+      for (let k = 0; k < 3; k++) c.at(0.3 + k * 0.62, () => { const r = shockRing(c, 290, 28, 1.1, '#ff2d3d', 'candy', base + k * turn); if (r) r.damage = c.dmg * 0.7; c.state.screenShake = Math.max(c.state.screenShake, 0.4); playShoot('gravity_waves'); });
+      playShoot('boss_roar');
+      return 2.4;
+    } },
+    { id: 'naughty_scroll', weight: 2.5, run: c => {
+      // srotola la lista dei cattivi e la usa come una frusta che spazza l'area
+      const n = c.enraged ? 2 : 1; const dir = Math.random() < 0.5 ? 1 : -1;
+      c.ai.anchor = 3.2 * c.tele; pose(c, 'shake', 0.9 * c.tele);
+      for (let i = 0; i < n; i++) beamFromBoss(c, { angle: c.aim() - dir * 0.7 + i * Math.PI, telegraph: 0.9, active: 2.3, width: 54, length: 760, dps: c.dmg * 1.0, style: 'scroll', color: '#f3e2b5', sweep: dir * 0.55, grow: 0.6 });
+      c.at(0.9 * c.tele, () => playShoot('boss_beam'));
+      return 3.3;
+    } },
+    { id: 'elf_army', weight: 1, run: c => { summon(c.state, c.boss, 'xmas_elf_fighter', 2 + Math.floor(c.tier / 3)); summon(c.state, c.boss, 'xmas_bauble', 3); pose(c, 'laugh', 0.8); playShoot('boss_roar'); return 1.0; } },
+    { id: 'toy_fountain', weight: 2.5, phase2Only: true, run: c => {
+      // svuota il sacco: i giocattoli si spargono, si fermano a mezz'aria e poi ti puntano uno alla volta
+      c.ai.anchor = 1.6; pose(c, 'shake', 1.2);
+      const shapes: ProjShape[] = ['gift', 'bulb', 'ornament', 'candycane']; const cols = ['#3dff7a', '#ffd23d', '#ff2d3d', '#ff2d3d'];
+      const n = 16;
+      for (let i = 0; i < n; i++) c.at(i * 0.05, () => {
+        xb(c, c.boss.pos.x, c.boss.pos.y, (i / n) * TAU + rnd(-0.2, 0.2), rnd(440, 540), 0.5, cols[i % 4], shapes[i % 4], { radius: 11, life: 5, fx: { spin: 6, drag: 1.8, hold: 1.3 + i * 0.06, holdSpeed: 300 * c.speedMul, holdAim: true } });
+      });
+      c.at(1.3, () => playShoot('boss_bolt'));
+      return 2.4;
+    } },
+    { id: 'reindeer_stampede', weight: 2.5, phase2Only: true, run: c => {
+      // le renne caricano in corsie parallele: due corsie vicine restano libere
+      const p = { ...c.state.player.pos }; const a = (Math.random() < 0.5 ? 0 : Math.PI / 2) + (Math.random() < 0.5 ? Math.PI : 0);
+      const nx = -Math.sin(a), ny = Math.cos(a); const lanes = 7, spacing = 120; const free = Math.floor(rnd(1, lanes - 2));
+      for (let k = 0; k < lanes; k++) {
+        if (k === free || k === free + 1) continue;
+        const off = (k - (lanes - 1) / 2) * spacing; const sx = p.x + nx * off - Math.cos(a) * 760, sy = p.y + ny * off - Math.sin(a) * 760;
+        addHazard(c.state, { kind: 'beam', style: 'lane', color: '#c98b4a', x: sx, y: sy, angle: a, length: 1600, width: 70, telegraph: 1.0 * c.tele, active: 1.4, damage: 0, harmless: true });
+        c.at(1.0 * c.tele + (k % 2) * 0.15, () => xb(c, sx, sy, a, 950, 1.0, '#c98b4a', 'reindeer', { radius: 32, life: 2.2 }));
+      }
+      pose(c, 'laugh', 1.0); c.at(1.0 * c.tele, () => playShoot('boss_roar'));
+      return 2.4;
+    } },
+    { id: 'snow_globe', weight: 2, phase2Only: true, run: c => {
+      // una palla di vetro si chiude intorno al giocatore (si puo' uscire prima che si chiuda); dentro nevica
+      const p = { ...c.state.player.pos }; const R = 230; const sp = 115 * c.speedMul;
+      addHazard(c.state, { kind: 'dome', style: 'snowglobe', color: '#bff0ff', x: p.x, y: p.y, radius: R, telegraph: 1.0 * c.tele, active: 3.4, damage: 0, harmless: true });
+      const base = Math.random() * TAU;
+      for (let k = 0; k < 14; k++) c.at(1.0 * c.tele + 0.2 + k * 0.2, () => {
+        for (let arm = 0; arm < 2; arm++) xmasBullet(c.state, p.x, p.y, base + arm * Math.PI + k * 0.42, sp, c.dmg * 0.45, '#ffffff', 'snowflake', { radius: 9, life: R / sp });
+      });
+      pose(c, 'laugh', 1.0); playShoot('stellar_blackhole');
+      return 4.6;
+    } },
+  ],
 };
 
 function getAI(state: GameState, boss: Enemy): BossAI {
@@ -573,8 +1013,32 @@ function getAI(state: GameState, boss: Enemy): BossAI {
   return e.ai as BossAI;
 }
 
+/** Elenco delle mosse di un boss (per i test e le anteprime). */
+export function bossMoveIds(type: EnemyType): string[] {
+  return (BOSS_MOVES[type] || []).map(m => m.id);
+}
+
+/** Fa usare al boss una mossa precisa appena e' libero (per i test e le anteprime). */
+export function forceBossMove(boss: Enemy, id: string): void {
+  (boss as any).__forceMove = id;
+  const ai = (boss as any).ai as BossAI | undefined;
+  if (ai) ai.cooldown = 0;
+}
+
+function isIntangible(ai: BossAI): boolean {
+  const p = ai.pose; if (!p) return false;
+  const k = p.t / p.dur;
+  return p.kind === 'hidden' || (p.kind === 'vanish' && k > 0.55) || (p.kind === 'appear' && k < 0.35) || (p.kind === 'jump' && k > 0.15 && k < 0.85);
+}
+
 /** Aggiorna movimento e attacchi di un boss (chiamata ogni frame dal motore). */
 export function updateBoss(state: GameState, boss: Enemy, dt: number, toPlayer: Vector2): void {
+  // le zone create durante le mosse di questo boss ricordano chi le ha create
+  hazardOwner = boss.id;
+  try { updateBossInner(state, boss, dt, toPlayer); } finally { hazardOwner = undefined; }
+}
+
+function updateBossInner(state: GameState, boss: Enemy, dt: number, toPlayer: Vector2): void {
   const ai = getAI(state, boss);
   ai.time += dt;
 
@@ -600,9 +1064,18 @@ export function updateBoss(state: GameState, boss: Enemy, dt: number, toPlayer: 
     if (ai.time >= ai.steps[i].at) { const s = ai.steps[i]; ai.steps.splice(i, 1); try { s.fn(); } catch (err) { console.warn('[Boss]', err); } }
   }
 
+  // Animazione del corpo: avanza la posa; durante salti e sparizioni il boss non si puo' toccare
+  if (ai.pose) { ai.pose.t += dt; if (ai.pose.t >= ai.pose.dur) ai.pose = null; }
+  (boss as any).__intangible = isIntangible(ai);
+
   // Movimento
   const d = dist(state.player.pos, boss.pos);
-  if (ai.dash) {
+  if (ai.leap) {
+    const L = ai.leap; L.t = Math.min(L.dur, L.t + dt);
+    const k = L.t / L.dur; const e = k * k * (3 - 2 * k);
+    boss.pos.x = L.fx + (L.tx - L.fx) * e; boss.pos.y = L.fy + (L.ty - L.fy) * e;
+    boss.vel.x = 0; boss.vel.y = 0;
+  } else if (ai.dash) {
     boss.vel.x = ai.dash.vx; boss.vel.y = ai.dash.vy;
     ai.dash.t -= dt;
     if (Math.random() < 0.6) spawnParticles(state, boss.pos, boss.color === '#222222' ? '#8cff3a' : '#ff3b5c', 1);
@@ -623,7 +1096,9 @@ export function updateBoss(state: GameState, boss: Enemy, dt: number, toPlayer: 
   ai.cooldown -= dt;
   if (ai.cooldown <= 0 && !ai.dash) {
     const all = BOSS_MOVES[boss.type] || [];
-    const pool = all.filter(m => (!m.phase2Only || ai.enraged) && m.id !== ai.lastMove);
+    const forced = (boss as any).__forceMove as string | undefined;
+    const pool = forced ? all.filter(m => m.id === forced) : all.filter(m => (!m.phase2Only || ai.enraged) && m.id !== ai.lastMove);
+    if (forced) (boss as any).__forceMove = undefined;
     if (pool.length === 0) { ai.cooldown = 2; return; }
     let r = Math.random() * pool.reduce((s, m) => s + m.weight, 0);
     let move = pool[0];
@@ -662,15 +1137,17 @@ export function updateBossHazards(state: GameState, dt: number): void {
       continue;
     }
     if (activeT > h.active) { list.splice(i, 1); continue; }
+    if ((h.vx || h.vy) && !h.followBoss) { h.x += h.vx * dt; h.y += h.vy * dt; }
     if (h.kind === 'beam') {
+      const len = beamLength(h);
       h.angle += h.sweep * dt;
       if (h.trackActive) {
         const want = ang({ x: h.x, y: h.y }, p.pos);
         const diff = Math.atan2(Math.sin(want - h.angle), Math.cos(want - h.angle));
         h.angle += Math.max(-h.trackActive * dt, Math.min(h.trackActive * dt, diff));
       }
-      const inBeam = segDist(p.pos.x, p.pos.y, h.x, h.y, h.angle, h.length) < h.width / 2 + p.radius * 0.6;
-      if (h.pull && segDist(p.pos.x, p.pos.y, h.x, h.y, h.angle, h.length) < h.width * 1.2) {
+      const inBeam = segDist(p.pos.x, p.pos.y, h.x, h.y, h.angle, len) < h.width / 2 + p.radius * 0.6;
+      if (h.pull && segDist(p.pos.x, p.pos.y, h.x, h.y, h.angle, len) < h.width * 1.2) {
         const a = ang(p.pos, { x: h.x, y: h.y }); const k = Math.min(h.pull, p.speed * 0.7); p.pos.x += Math.cos(a) * k * dt; p.pos.y += Math.sin(a) * k * dt;
       }
       if (!h.harmless && inBeam) {
@@ -698,6 +1175,25 @@ export function updateBossHazards(state: GameState, dt: number): void {
         }
         if (!inGap) { h.hit = true; hurtPlayer(state, h.damage, false); }
       }
+    } else if (h.kind === 'cone') {
+      // fendente: conta solo il primo istante del colpo
+      if (!h.hit) {
+        h.hit = true;
+        const dd = dist(p.pos, { x: h.x, y: h.y }); const a = ang({ x: h.x, y: h.y }, p.pos);
+        const da = Math.abs(Math.atan2(Math.sin(a - h.angle), Math.cos(a - h.angle)));
+        if (!h.harmless && dd < h.radius + p.radius * 0.5 && (da < h.spread / 2 || dd < p.radius + 30)) hurtPlayer(state, h.damage, false);
+      }
+    } else if (h.kind === 'wind') {
+      // il vento spinge sempre meno della velocita' del giocatore: si puo' resistere
+      const k = Math.min(h.pull, p.speed * 0.6);
+      p.pos.x += Math.cos(h.angle) * k * dt; p.pos.y += Math.sin(h.angle) * k * dt;
+    } else if (h.kind === 'dome') {
+      // si chiude: intrappola il giocatore solo se era gia' dentro
+      if (!h.hit) { h.hit = true; h.trapped = dist(p.pos, { x: h.x, y: h.y }) < h.radius - p.radius * 0.5; }
+      if (h.trapped) {
+        const dx = p.pos.x - h.x, dy = p.pos.y - h.y; const dd = Math.hypot(dx, dy); const max = h.radius - p.radius - 4;
+        if (dd > max && dd > 0) { p.pos.x = h.x + dx / dd * max; p.pos.y = h.y + dy / dd * max; }
+      }
     } else if (h.kind === 'well') {
       const dd = dist(p.pos, { x: h.x, y: h.y });
       if (dd < h.radius && dd > 1) {
@@ -713,7 +1209,10 @@ export function updateBossHazards(state: GameState, dt: number): void {
 /** Rimuove tutte le zone di un boss (quando muore). */
 export function clearBossHazards(state: GameState, bossId?: string, onlyOwn = false): void {
   const list = hazards(state);
-  for (let i = list.length - 1; i >= 0; i--) if (!bossId || list[i].followBoss === bossId || (!onlyOwn && list[i].followBoss === undefined)) list.splice(i, 1);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const h = list[i];
+    if (!bossId || h.followBoss === bossId || h.owner === bossId || (!onlyOwn && h.followBoss === undefined && h.owner === undefined)) list.splice(i, 1);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -735,6 +1234,11 @@ function drawBeam(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
     ctx.strokeStyle = h.color; ctx.lineWidth = 2; ctx.setLineDash([14, 10]);
     ctx.beginPath(); ctx.moveTo(0, -h.width / 2); ctx.lineTo(h.length, -h.width / 2); ctx.moveTo(0, h.width / 2); ctx.lineTo(h.length, h.width / 2); ctx.stroke();
     ctx.setLineDash([]);
+    if (h.style === 'lane') { // corsia: frecce che scorrono nella direzione della corsa
+      ctx.fillStyle = h.color; ctx.globalAlpha = 0.55;
+      const off = (time * 420) % 120;
+      for (let x = off; x < h.length; x += 120) { ctx.beginPath(); ctx.moveTo(x + 26, 0); ctx.lineTo(x - 4, -h.width * 0.32); ctx.lineTo(x + 4, 0); ctx.lineTo(x - 4, h.width * 0.32); ctx.closePath(); ctx.fill(); }
+    }
     if (h.style === 'dash') { // freccia del balzo
       ctx.fillStyle = h.color; ctx.globalAlpha = 0.6;
       const ax = h.length - 10; ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax - 40, -h.width * 0.4); ctx.lineTo(ax - 40, h.width * 0.4); ctx.closePath(); ctx.fill();
@@ -742,11 +1246,20 @@ function drawBeam(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
     ctx.restore();
     return;
   }
+  if (h.harmless && h.style === 'lane') {
+    // la corsia resta segnata, sempre piu' tenue, mentre passano le renne o la slitta
+    const k = (h.t - h.telegraph) / Math.max(0.01, h.active);
+    ctx.globalAlpha = 0.16 * (1 - k); ctx.fillStyle = h.color; ctx.fillRect(0, -h.width / 2, h.length, h.width);
+    ctx.restore(); return;
+  }
   if (h.harmless && h.style === 'dash') { ctx.restore(); return; }
+  const L = beamLength(h);
   const fade = h.active > 0.4 ? Math.min(1, (h.telegraph + h.active - h.t) / 0.15) : 1 - (h.t - h.telegraph) / Math.max(0.01, h.active);
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = Math.max(0, fade);
-  if (h.style === 'tentacle') {
+  if (h.style === 'scroll' || h.style === 'hook' || h.style === 'saber' || h.style === 'chain') {
+    drawXmasBeam(ctx, h, L, Math.max(0, fade), time);
+  } else if (h.style === 'tentacle') {
     // tentacolo: forma affusolata ondulata
     const segs = 18;
     ctx.fillStyle = h.color;
@@ -759,10 +1272,15 @@ function drawBeam(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   } else {
     const flick = h.style === 'superlaser' || h.style === 'cosmic' ? 0.85 + 0.15 * Math.sin(time * 60) : 1;
     ctx.fillStyle = h.color;
-    ctx.globalAlpha = Math.max(0, fade) * 0.28; ctx.fillRect(0, -h.width * 0.9, h.length, h.width * 1.8);
-    ctx.globalAlpha = Math.max(0, fade) * 0.85 * flick; ctx.fillRect(0, -h.width / 2, h.length, h.width);
+    ctx.globalAlpha = Math.max(0, fade) * 0.28; ctx.fillRect(0, -h.width * 0.9, L, h.width * 1.8);
+    ctx.globalAlpha = Math.max(0, fade) * 0.85 * flick; ctx.fillRect(0, -h.width / 2, L, h.width);
     ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = Math.max(0, fade) * 0.9; ctx.fillRect(0, -h.width * 0.16, h.length, h.width * 0.32);
+    ctx.globalAlpha = Math.max(0, fade) * 0.9; ctx.fillRect(0, -h.width * 0.16, L, h.width * 0.32);
+    if (h.style === 'candy') { // strisce bianche diagonali come un bastoncino di zucchero
+      ctx.fillStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, fade) * 0.75;
+      const off = (time * 120) % 36;
+      for (let x = -off; x < L; x += 36) { ctx.beginPath(); ctx.moveTo(x, -h.width / 2); ctx.lineTo(x + 14, -h.width / 2); ctx.lineTo(x + 14 + h.width * 0.6, h.width / 2); ctx.lineTo(x + h.width * 0.6, h.width / 2); ctx.closePath(); ctx.fill(); }
+    }
     if (h.style === 'tractor') {
       ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.35; ctx.lineWidth = 2;
       for (let k = 0; k < 8; k++) { const x = ((time * -260 + k * 140) % h.length + h.length) % h.length; ctx.beginPath(); ctx.moveTo(x, -h.width / 2); ctx.lineTo(x - 20, 0); ctx.lineTo(x, h.width / 2); ctx.stroke(); }
@@ -771,6 +1289,62 @@ function drawBeam(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
     ctx.globalAlpha = Math.max(0, fade) * 0.7; ctx.fillStyle = h.color;
     ctx.beginPath(); ctx.arc(0, 0, h.width * 0.9, 0, TAU); ctx.fill();
   }
+  ctx.restore();
+}
+
+/** Raggi speciali di Natale: sciabola dorata, pergamena della lista dei cattivi, catena con uncino. */
+function drawXmasBeam(ctx: CanvasRenderingContext2D, h: BossHazard, L: number, fade: number, time: number) {
+  ctx.globalCompositeOperation = 'source-over';
+  if (h.style === 'saber') {
+    ctx.globalAlpha = fade;
+    ctx.shadowColor = h.color; ctx.shadowBlur = 16;
+    const g = ctx.createLinearGradient(0, -h.width / 2, 0, h.width / 2);
+    g.addColorStop(0, '#fff6c8'); g.addColorStop(0.5, h.color); g.addColorStop(1, '#a8741a');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(20, -h.width * 0.35); ctx.lineTo(L - h.width, -h.width * 0.35); ctx.lineTo(L, 0); ctx.lineTo(L - h.width, h.width * 0.35); ctx.lineTo(20, h.width * 0.35); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = fade * 0.8; ctx.fillRect(20, -h.width * 0.08, L - h.width - 20, h.width * 0.16);
+    ctx.fillStyle = '#8a1020'; ctx.globalAlpha = fade; ctx.fillRect(4, -h.width * 0.7, 14, h.width * 1.4); // elsa
+    // scia del movimento
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade * 0.25; ctx.fillStyle = h.color;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, L, -0.5 * Math.sign(h.sweep || 1), 0, h.sweep < 0); ctx.closePath(); ctx.fill();
+    return;
+  }
+  if (h.style === 'scroll') {
+    // pergamena che si srotola con le righe dei nomi dei cattivi
+    ctx.globalAlpha = fade;
+    ctx.shadowColor = '#ff2d3d'; ctx.shadowBlur = 14;
+    ctx.fillStyle = h.color; ctx.fillRect(0, -h.width / 2, L, h.width);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#b8924a'; ctx.lineWidth = 2; ctx.strokeRect(0, -h.width / 2, L, h.width);
+    ctx.fillStyle = '#5a1a1a';
+    for (let x = 30, row = 0; x < L - 30; x += 46, row++) {
+      for (let r = 0; r < 3; r++) { const w = 18 + ((row * 7 + r * 13) % 20); ctx.fillRect(x, -h.width * 0.32 + r * h.width * 0.26, w, 3); }
+    }
+    ctx.strokeStyle = '#c4102a'; ctx.lineWidth = 2.5; // croci rosse sui nomi
+    for (let x = 60; x < L - 40; x += 138) { ctx.beginPath(); ctx.moveTo(x - 8, -8); ctx.lineTo(x + 8, 8); ctx.moveTo(x + 8, -8); ctx.lineTo(x - 8, 8); ctx.stroke(); }
+    // rotolo alla punta
+    const g = ctx.createLinearGradient(L - 14, 0, L + 14, 0); g.addColorStop(0, '#c9a868'); g.addColorStop(0.5, '#fff0c8'); g.addColorStop(1, '#a07a3a');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(L, 0, 14, h.width * 0.62, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#8a5a2b'; ctx.beginPath(); ctx.arc(L, 0, 5 + Math.sin(time * 20) * 1, 0, TAU); ctx.fill();
+    return;
+  }
+  // catena (con l'uncino in punta per la catena lanciata); arroventata se e' un muro
+  ctx.globalAlpha = fade;
+  if (h.style === 'chain') {
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff5a1f'; ctx.globalAlpha = fade * (0.25 + 0.1 * Math.sin(time * 12));
+    ctx.fillRect(0, -h.width * 0.8, L, h.width * 1.6); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
+  }
+  ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 7;
+  const end = h.style === 'chain' ? L : L - 30;
+  for (let x = 8; x < end; x += 24) { ctx.beginPath(); ctx.ellipse(x, 0, 11, (x / 24) % 2 < 1 ? h.width * 0.3 : 4, 0, 0, TAU); ctx.stroke(); }
+  ctx.strokeStyle = h.color; ctx.lineWidth = 3.5;
+  for (let x = 8; x < end; x += 24) { ctx.beginPath(); ctx.ellipse(x, 0, 11, (x / 24) % 2 < 1 ? h.width * 0.3 : 4, 0, 0, TAU); ctx.stroke(); }
+  if (h.style === 'chain') return;
+  ctx.save(); ctx.translate(L, 0);
+  ctx.shadowColor = '#ff6a1f'; ctx.shadowBlur = 12;
+  ctx.strokeStyle = '#d8d0c0'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(0, 0); ctx.arc(-10, 14, 17, -0.6, Math.PI * 0.95); ctx.stroke();
+  ctx.fillStyle = '#d8d0c0'; ctx.beginPath(); ctx.moveTo(-28, 14); ctx.lineTo(-34, 4); ctx.lineTo(-20, 8); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 
@@ -783,6 +1357,14 @@ function drawCircle(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) 
     ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.fill();
     ctx.globalAlpha = 0.32; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * prog, 0, TAU); ctx.fill();
     ctx.globalAlpha = 0.9; ctx.strokeStyle = h.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.stroke();
+    if (h.style === 'gift' && h.fromX === undefined) { // pacco regalo che cade: scatola con nastro dorato che si ingrandisce
+      const s = h.radius * (0.35 + 0.25 * prog); ctx.globalAlpha = 0.85;
+      ctx.fillStyle = h.color; ctx.fillRect(h.x - s / 2, h.y - s / 2, s, s);
+      ctx.fillStyle = '#ffe9a0'; ctx.fillRect(h.x - s * 0.08, h.y - s / 2, s * 0.16, s); ctx.fillRect(h.x - s / 2, h.y - s * 0.08, s, s * 0.16);
+      ctx.beginPath(); ctx.ellipse(h.x - s * 0.15, h.y - s / 2, s * 0.16, s * 0.1, -0.5, 0, TAU); ctx.ellipse(h.x + s * 0.15, h.y - s / 2, s * 0.16, s * 0.1, 0.5, 0, TAU); ctx.fill();
+    }
+    if (h.style === 'frost') { ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.7 * prog; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; const r = h.radius * 0.45; ctx.beginPath(); ctx.moveTo(h.x - Math.cos(a) * r, h.y - Math.sin(a) * r); ctx.lineTo(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r); ctx.stroke(); } }
+    drawXmasTelegraph(ctx, h, time, prog);
     if (h.style === 'eye') { ctx.fillStyle = '#ffe66b'; ctx.globalAlpha = 0.6 * prog; ctx.beginPath(); ctx.ellipse(h.x, h.y, h.radius * 0.5, h.radius * 0.22 * prog, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.12 * prog, 0, TAU); ctx.fill(); }
     ctx.restore(); return;
   }
@@ -792,10 +1374,15 @@ function drawCircle(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) 
     const life = Math.min(1, (h.active - at) / 0.4, at / 0.2);
     const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.radius);
     if (h.style === 'ink') { g.addColorStop(0, 'rgba(10,4,24,0.92)'); g.addColorStop(0.7, 'rgba(40,16,70,0.75)'); g.addColorStop(1, 'rgba(40,16,70,0)'); }
+    else if (h.style === 'frost') { g.addColorStop(0, 'rgba(220,250,255,0.6)'); g.addColorStop(0.7, 'rgba(110,200,255,0.42)'); g.addColorStop(1, 'rgba(110,200,255,0)'); }
+    else if (h.style === 'hellfire') { g.addColorStop(0, 'rgba(255,200,80,0.6)'); g.addColorStop(0.6, 'rgba(255,80,20,0.45)'); g.addColorStop(1, 'rgba(160,20,0,0)'); }
     else { g.addColorStop(0, 'rgba(160,255,80,0.55)'); g.addColorStop(0.7, 'rgba(90,200,40,0.4)'); g.addColorStop(1, 'rgba(90,200,40,0)'); }
     ctx.globalAlpha = Math.max(0, life);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * (1 + 0.04 * Math.sin(time * 4)), 0, TAU); ctx.fill();
+    if (h.style === 'frost' || h.style === 'hellfire') { ctx.fillStyle = h.style === 'frost' ? 'rgba(255,255,255,0.8)' : 'rgba(255,230,120,0.8)'; for (let k = 0; k < 6; k++) { const a = k * 1.05 + (h.style === 'frost' ? time * 0.4 : 0); const r = h.radius * (0.15 + 0.6 * ((k * 0.29 + (h.style === 'hellfire' ? time * 0.6 : 0)) % 1)); ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r - (h.style === 'hellfire' ? (time * 30 + k * 9) % 14 : 0), 2 + (k % 3), 0, TAU); ctx.fill(); } }
     if (h.style === 'acid') { ctx.fillStyle = 'rgba(220,255,160,0.7)'; for (let k = 0; k < 5; k++) { const a = time * 1.5 + k * 1.3; const r = h.radius * (0.2 + 0.5 * ((k * 0.37 + time * 0.3) % 1)); ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, 3 + (k % 3), 0, TAU); ctx.fill(); } }
+  } else if (drawXmasImpact(ctx, h, time, Math.min(1, at / Math.max(0.01, h.active)))) {
+    // impatto disegnato a mano (spuntoni, colonne di fuoco, scatole a sorpresa...)
   } else {
     // esplosione istantanea
     const k = Math.min(1, at / Math.max(0.01, h.active));
@@ -803,6 +1390,273 @@ function drawCircle(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) 
     ctx.globalAlpha = 1 - k;
     ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * (0.9 + 0.3 * k), 0, TAU); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.globalAlpha = (1 - k) * 0.8; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.45 * (1 - k * 0.5), 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Preavviso animato delle zone di Natale: oggetti che cadono o vengono lanciati, crepe, scatole che tremano. */
+function drawXmasTelegraph(ctx: CanvasRenderingContext2D, h: BossHazard, time: number, prog: number) {
+  const x = h.x, y = h.y, r = h.radius;
+  if (h.fromX !== undefined && h.fromY !== undefined) {
+    // lancio a parabola: l'oggetto vola dal boss alla zona, con l'ombra che cresce a terra
+    const px = h.fromX + (x - h.fromX) * prog, py = h.fromY + (y - h.fromY) * prog;
+    const height = 4 * prog * (1 - prog) * (160 + Math.hypot(x - h.fromX, y - h.fromY) * 0.25);
+    ctx.globalAlpha = 0.35 * prog; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.45 * prog, r * 0.22 * prog, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    drawThrownObject(ctx, h.style, h.color, px, py - height, 14 + 6 * Math.sin(prog * Math.PI), time * 8);
+    return;
+  }
+  if (h.style === 'icicle' || h.style === 'ornament') {
+    // cade dall'alto: piu' si avvicina, piu' l'ombra si stringe e si scurisce
+    const fall = (1 - prog) * (1 - prog) * 520;
+    ctx.globalAlpha = 0.2 + 0.4 * prog; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y, r * (0.25 + 0.3 * prog), r * (0.12 + 0.15 * prog), 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = Math.min(1, prog * 3);
+    drawThrownObject(ctx, h.style, h.color, x, y - fall - 10, h.style === 'icicle' ? 22 : 18, 0);
+    return;
+  }
+  if (h.style === 'icespike' || h.style === 'needles' || h.style === 'firepillar') {
+    // crepe nel terreno che si allargano
+    ctx.globalAlpha = 0.85 * prog; ctx.strokeStyle = h.style === 'firepillar' ? '#ffb347' : '#ffffff'; ctx.lineWidth = 2;
+    for (let k = 0; k < 5; k++) {
+      const a = k * 1.256 + x * 0.01; ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * r * 0.5 * prog, y + Math.sin(a) * r * 0.5 * prog);
+      ctx.lineTo(x + Math.cos(a + 0.4) * r * 0.85 * prog, y + Math.sin(a + 0.4) * r * 0.85 * prog); ctx.stroke();
+    }
+    if (h.style === 'firepillar') { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 * prog; ctx.fillStyle = '#ff6a1f'; ctx.beginPath(); ctx.arc(x, y, r * 0.35 * (1 + 0.2 * Math.sin(time * 30)), 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+    return;
+  }
+  if (h.style === 'jackbox') {
+    // scatola a sorpresa che trema sempre di piu' prima di aprirsi
+    const shake = Math.sin(time * 50) * 0.25 * prog; const sz = r * 1.1;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(shake); ctx.globalAlpha = 1;
+    ctx.fillStyle = h.color; ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+    ctx.fillStyle = '#ffd76b'; ctx.fillRect(-sz / 2, -sz / 2, sz, sz * 0.18); ctx.fillRect(-sz * 0.08, -sz / 2, sz * 0.16, sz);
+    ctx.fillStyle = '#ffffff'; ctx.font = `bold ${Math.round(sz * 0.5)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', 0, sz * 0.08);
+    // manovella che gira
+    ctx.strokeStyle = '#c0c0c0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sz / 2, 0); ctx.lineTo(sz / 2 + 10 + Math.cos(time * 14) * 8, Math.sin(time * 14) * 8); ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (h.style === 'smoke') {
+    // fumo che esce dal camino: sbuffi grigi che girano e si addensano
+    ctx.fillStyle = '#d8d8d8';
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * TAU + time * 2; const rr = r * (0.3 + 0.5 * ((k * 0.37 + time * 0.5) % 1));
+      ctx.globalAlpha = 0.25 + 0.35 * prog; ctx.beginPath(); ctx.arc(x + Math.cos(a) * rr, y + Math.sin(a) * rr - prog * 10, 12 + 10 * prog, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 0.9; ctx.fillStyle = '#7a2a1a'; ctx.strokeStyle = '#3a1208'; ctx.lineWidth = 2;
+    const w = 34 * prog; ctx.fillRect(x - w, y - w * 0.5, w * 2, w); ctx.strokeRect(x - w, y - w * 0.5, w * 2, w);
+    return;
+  }
+  if (h.style === 'land') {
+    // ombra del boss in arrivo dal cielo
+    ctx.globalAlpha = 0.25 + 0.45 * prog; ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(x, y, r * (0.3 + 0.6 * prog), r * (0.18 + 0.36 * prog), 0, 0, TAU); ctx.fill();
+  }
+}
+
+/** Oggetto in volo (lanciato o in caduta). */
+function drawThrownObject(ctx: CanvasRenderingContext2D, style: HazardStyle, color: string, x: number, y: number, size: number, rot: number) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  if (style === 'icicle') {
+    ctx.rotate(-rot + Math.PI / 2);
+    ctx.shadowColor = color; ctx.shadowBlur = 12;
+    const g = ctx.createLinearGradient(-size, 0, size, 0); g.addColorStop(0, 'rgba(190,240,255,0.6)'); g.addColorStop(1, '#ffffff');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(size * 1.6, 0); ctx.lineTo(-size, -size * 0.45); ctx.lineTo(-size * 1.2, 0); ctx.lineTo(-size, size * 0.45); ctx.closePath(); ctx.fill();
+  } else if (style === 'ornament') {
+    const g = ctx.createRadialGradient(-size * 0.3, -size * 0.3, 2, 0, 0, size); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, color); g.addColorStop(1, '#2a0a14');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, size, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffd76b'; ctx.fillRect(-size * 0.3, -size * 1.2, size * 0.6, size * 0.35);
+  } else if (style === 'coal') {
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff6a1f'; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(0, 0, size * 1.6, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#1e1a1a';
+    ctx.beginPath(); for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; const rr = size * (0.8 + 0.2 * Math.sin(k * 2.3)); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-size * 0.4, -size * 0.2); ctx.lineTo(size * 0.1, size * 0.1); ctx.lineTo(size * 0.35, -size * 0.3); ctx.stroke();
+  } else {
+    // regalo
+    const s2 = size * 1.5;
+    ctx.fillStyle = color; ctx.fillRect(-s2 / 2, -s2 / 2, s2, s2);
+    ctx.fillStyle = '#ffe9a0'; ctx.fillRect(-s2 * 0.09, -s2 / 2, s2 * 0.18, s2); ctx.fillRect(-s2 / 2, -s2 * 0.09, s2, s2 * 0.18);
+    ctx.beginPath(); ctx.ellipse(-s2 * 0.16, -s2 / 2, s2 * 0.18, s2 * 0.11, -0.5, 0, TAU); ctx.ellipse(s2 * 0.16, -s2 / 2, s2 * 0.18, s2 * 0.11, 0.5, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Impatto animato delle zone di Natale. Restituisce false per usare l'esplosione normale. */
+function drawXmasImpact(ctx: CanvasRenderingContext2D, h: BossHazard, time: number, k: number): boolean {
+  const x = h.x, y = h.y, r = h.radius;
+  if (h.style === 'icespike' || h.style === 'needles') {
+    // spuntoni che escono dal terreno, restano un attimo e si sciolgono
+    const rise = Math.min(1, k / 0.15); const fade = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+    const ice = h.style === 'icespike';
+    ctx.globalAlpha = fade;
+    const n = ice ? 5 : 7;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + (x + y) * 0.013; const ox = Math.cos(a) * r * 0.35, oy = Math.sin(a) * r * 0.25;
+      const hgt = r * (ice ? 1.3 : 1.0) * rise * (0.7 + 0.3 * ((i * 37) % 5) / 4); const w = r * (ice ? 0.28 : 0.14);
+      const g = ctx.createLinearGradient(x + ox, y + oy, x + ox, y + oy - hgt);
+      if (ice) { g.addColorStop(0, '#5fb8e8'); g.addColorStop(1, '#ffffff'); } else { g.addColorStop(0, '#0f5a2c'); g.addColorStop(1, '#7dffb0'); }
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x + ox - w, y + oy); ctx.lineTo(x + ox, y + oy - hgt); ctx.lineTo(x + ox + w, y + oy); ctx.closePath(); ctx.fill();
+    }
+    if (k < 0.2) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - k * 5; ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(x, y, r * (0.8 + k * 2), 0, TAU); ctx.fill(); }
+    return true;
+  }
+  if (h.style === 'firepillar') {
+    // colonna di fuoco che sale tremolando
+    ctx.globalCompositeOperation = 'lighter';
+    const hgt = r * 3.2 * Math.min(1, k / 0.12) * (1 - Math.max(0, k - 0.6) / 0.4);
+    for (let j = 0; j < 3; j++) {
+      const w = r * (0.75 - j * 0.2); ctx.globalAlpha = 0.55;
+      ctx.fillStyle = j === 0 ? '#ff3a0a' : j === 1 ? '#ff9a1f' : '#ffe9a0';
+      ctx.beginPath(); ctx.moveTo(x - w, y);
+      for (let s = 0; s <= 8; s++) { const t = s / 8; ctx.lineTo(x - w * (1 - t) + Math.sin(time * 25 + s + j) * 5, y - hgt * t); }
+      for (let s = 8; s >= 0; s--) { const t = s / 8; ctx.lineTo(x + w * (1 - t) + Math.sin(time * 25 + s * 1.3 + j) * 5, y - hgt * t); }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 0.6 * (1 - k); ctx.fillStyle = '#ff6a1f'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill();
+    return true;
+  }
+  if (h.style === 'jackbox') {
+    // la scatola si apre e salta fuori il pupazzo a molla
+    const sz = r * 1.1; const pop = Math.min(1, k / 0.2); const bounce = Math.sin(k * Math.PI * 5) * (1 - k) * 0.25;
+    ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+    ctx.fillStyle = h.color; ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+    ctx.fillStyle = '#ffd76b'; ctx.save(); ctx.translate(x - sz / 2, y - sz / 2); ctx.rotate(-1.2 * pop); ctx.fillRect(0, -sz * 0.18, sz, sz * 0.18); ctx.restore();
+    const top = y - sz / 2 - sz * 1.2 * pop * (1 + bounce);
+    ctx.strokeStyle = '#d0d0d0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y - sz / 2);
+    for (let s = 1; s <= 6; s++) ctx.lineTo(x + (s % 2 ? 9 : -9), y - sz / 2 + (top - (y - sz / 2)) * s / 6);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe0c0'; ctx.beginPath(); ctx.arc(x, top, sz * 0.32, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff2d3d'; ctx.beginPath(); ctx.arc(x, top + 2, sz * 0.08, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x - sz * 0.11, top - sz * 0.07, 2.5, 0, TAU); ctx.arc(x + sz * 0.11, top - sz * 0.07, 2.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3dff7a'; ctx.beginPath(); ctx.moveTo(x - sz * 0.3, top - sz * 0.2); ctx.lineTo(x, top - sz * 0.6); ctx.lineTo(x + sz * 0.3, top - sz * 0.2); ctx.closePath(); ctx.fill();
+    return true;
+  }
+  if (h.style === 'smoke' || h.style === 'land') {
+    // nuvola di fuliggine o polvere che si allarga
+    ctx.fillStyle = h.style === 'smoke' ? '#9a9a9a' : '#ffffff';
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * TAU; const rr = r * (0.4 + 0.8 * k);
+      ctx.globalAlpha = 0.5 * (1 - k); ctx.beginPath(); ctx.arc(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.6, 16 + 14 * k, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 0.7 * (1 - k); ctx.strokeStyle = h.style === 'smoke' ? '#ff2d3d' : '#bff0ff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(x, y, r * (0.6 + 0.6 * k), r * (0.35 + 0.35 * k), 0, 0, TAU); ctx.stroke();
+    return true;
+  }
+  if (h.style === 'ornament' || h.style === 'icicle') {
+    // vetro o ghiaccio che va in frantumi
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = h.style === 'icicle' ? '#e8fbff' : h.color;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; const rr = r * (0.2 + 0.9 * k); ctx.save(); ctx.translate(x + Math.cos(a) * rr, y + Math.sin(a) * rr); ctx.rotate(a + k * 6); ctx.fillRect(-4, -2, 8, 4); ctx.restore(); }
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6 * (1 - k); ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(x, y, r * (0.6 + 0.4 * k), 0, TAU); ctx.fill();
+    return true;
+  }
+  return false;
+}
+
+/** Fendente a ventaglio: il preavviso si riempie, poi una mezzaluna attraversa il ventaglio. */
+function drawCone(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
+  const charging = h.t < h.telegraph;
+  const a0 = h.angle - h.spread / 2, a1 = h.angle + h.spread / 2;
+  ctx.save();
+  if (charging) {
+    const prog = h.t / Math.max(0.01, h.telegraph);
+    ctx.globalAlpha = 0.16 + 0.08 * Math.sin(time * 16); ctx.fillStyle = h.color;
+    ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius, a0, a1); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius * prog, a0, a1); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = h.color; ctx.lineWidth = 2; ctx.setLineDash([12, 8]);
+    ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius, a0, a1); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore(); return;
+  }
+  const k = Math.min(1, (h.t - h.telegraph) / Math.max(0.01, h.active));
+  if (h.style === 'bite') {
+    // fauci: due file di denti che si chiudono
+    const close = Math.min(1, k * 2.5); ctx.globalAlpha = 1 - Math.max(0, k - 0.5) * 2;
+    ctx.fillStyle = 'rgba(60,0,40,0.55)'; ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius, a0, a1); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    for (const side of [-1, 1]) {
+      const base = h.angle + side * (h.spread / 2) * (1 - close);
+      for (let i = 1; i <= 5; i++) {
+        const d = h.radius * i / 5.5; const px = h.x + Math.cos(base) * d, py = h.y + Math.sin(base) * d;
+        const na = base - side * Math.PI / 2; const tw = 9, tl = 22;
+        ctx.beginPath(); ctx.moveTo(px - Math.cos(base) * tw, py - Math.sin(base) * tw); ctx.lineTo(px + Math.cos(na) * tl, py + Math.sin(na) * tl); ctx.lineTo(px + Math.cos(base) * tw, py + Math.sin(base) * tw); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore(); return;
+  }
+  // frustata: mezzaluna luminosa che attraversa il ventaglio
+  ctx.globalCompositeOperation = 'lighter';
+  const sweepA = a0 + (a1 - a0) * Math.min(1, k * 1.6);
+  ctx.globalAlpha = 0.5 * (1 - k); ctx.fillStyle = h.color;
+  ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius, a0, sweepA); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#fff2d0'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.85, Math.max(a0, sweepA - 0.6), sweepA); ctx.stroke();
+  if (h.style === 'birch') {
+    // rametti di betulla lungo la frustata
+    ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = '#6a4424'; ctx.lineWidth = 2.5;
+    for (let i = 0; i < 6; i++) {
+      const a = sweepA - i * 0.1; const d = h.radius * (0.55 + 0.07 * i);
+      ctx.beginPath(); ctx.moveTo(h.x + Math.cos(a) * d * 0.5, h.y + Math.sin(a) * d * 0.5); ctx.lineTo(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Vento della bufera: strisce di neve che attraversano la zona intorno al giocatore. */
+function drawWind(ctx: CanvasRenderingContext2D, h: BossHazard, state: GameState) {
+  const p = state.player.pos; const time = state.time;
+  const charging = h.t < h.telegraph;
+  const life = charging ? h.t / Math.max(0.01, h.telegraph) : Math.min(1, (h.telegraph + h.active - h.t) / 0.4);
+  const ca = Math.cos(h.angle), sa = Math.sin(h.angle);
+  ctx.save();
+  if (charging) {
+    // frecce che indicano la direzione del vento
+    ctx.globalAlpha = 0.6 * life; ctx.fillStyle = '#dff6ff';
+    for (let i = -1; i <= 1; i++) {
+      const bx = p.x + ca * (90 + i * 50 + (time * 120) % 50), by = p.y + sa * (90 + i * 50 + (time * 120) % 50);
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(h.angle);
+      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-6, -14); ctx.lineTo(0, 0); ctx.lineTo(-6, 14); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 0.65 * Math.max(0, life); ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+  for (let i = 0; i < 46; i++) {
+    const lane = ((i * 97) % 1400) - 700; const speed = 900 + (i % 5) * 120;
+    const along = ((time * speed + i * 211) % 1600) - 800;
+    const x = p.x + ca * along - sa * lane, y = p.y + sa * along + ca * lane;
+    const len = 30 + (i % 4) * 14;
+    ctx.lineWidth = 1 + (i % 3);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - ca * len, y - sa * len); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Palla di neve di vetro: si chiude intorno al giocatore; dentro nevica. */
+function drawDome(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
+  const charging = h.t < h.telegraph;
+  ctx.save();
+  if (charging) {
+    const prog = h.t / Math.max(0.01, h.telegraph);
+    const rr = h.radius * (1.7 - 0.7 * prog);
+    ctx.globalAlpha = 0.25 + 0.5 * prog; ctx.strokeStyle = h.color; ctx.lineWidth = 3; ctx.setLineDash([16, 10]); ctx.lineDashOffset = -time * 60;
+    ctx.beginPath(); ctx.arc(h.x, h.y, rr, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = 0.12; ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.fill();
+    ctx.restore(); return;
+  }
+  const life = Math.min(1, (h.telegraph + h.active - h.t) / 0.3, (h.t - h.telegraph) / 0.15);
+  ctx.globalAlpha = Math.max(0, life);
+  const g = ctx.createRadialGradient(h.x - h.radius * 0.3, h.y - h.radius * 0.3, h.radius * 0.1, h.x, h.y, h.radius);
+  g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.8, 'rgba(160,220,255,0.16)'); g.addColorStop(1, 'rgba(200,240,255,0.45)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.82, -2.6, -1.9); ctx.stroke();
+  // base dorata
+  ctx.fillStyle = '#b8862b'; ctx.beginPath(); ctx.ellipse(h.x, h.y + h.radius * 0.97, h.radius * 0.7, h.radius * 0.14, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffd76b'; ctx.fillRect(h.x - h.radius * 0.7, h.y + h.radius * 0.9, h.radius * 1.4, 6);
+  // neve che turbina dentro
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4 + time * (0.6 + (i % 3) * 0.3); const rr = h.radius * (0.15 + 0.75 * ((i * 0.37) % 1));
+    ctx.globalAlpha = Math.max(0, life) * 0.8; ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr + Math.sin(time * 2 + i) * 6, 1.5 + (i % 3), 0, TAU); ctx.fill();
   }
   ctx.restore();
 }
@@ -821,7 +1675,12 @@ function drawRing(ctx: CanvasRenderingContext2D, h: BossHazard) {
   };
   ctx.globalAlpha = 0.25; arcs(h.width * 2.2);
   ctx.globalAlpha = 0.9; arcs(h.width);
-  ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.7; arcs(h.width * 0.3);
+  if (h.style === 'candy') {
+    // onda a strisce bianche e rosse come un bastoncino di zucchero
+    ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.95; ctx.setLineDash([18, 18]); ctx.lineDashOffset = -h.radius * 0.5;
+    arcs(h.width * 0.8); ctx.setLineDash([]);
+  } else { ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.7; arcs(h.width * 0.3); }
   ctx.restore();
 }
 
@@ -831,7 +1690,8 @@ function drawWell(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   const life = charging ? h.t / Math.max(0.01, h.telegraph) * 0.5 : Math.min(1, (h.telegraph + h.active - h.t) / 0.4);
   ctx.globalAlpha = Math.max(0, life);
   const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.radius);
-  g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.18, 'rgba(10,0,25,0.85)'); g.addColorStop(0.45, h.style === 'whirlpool' ? 'rgba(80,40,160,0.25)' : 'rgba(120,40,200,0.25)'); g.addColorStop(1, 'rgba(60,20,120,0)');
+  if (h.style === 'sack') { g.addColorStop(0, 'rgba(10,5,0,0.95)'); g.addColorStop(0.2, 'rgba(60,35,10,0.8)'); g.addColorStop(0.5, 'rgba(255,100,30,0.18)'); g.addColorStop(1, 'rgba(255,100,30,0)'); }
+  else { g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.18, 'rgba(10,0,25,0.85)'); g.addColorStop(0.45, h.style === 'snowglobe' ? 'rgba(140,210,255,0.3)' : h.style === 'whirlpool' ? 'rgba(80,40,160,0.25)' : 'rgba(120,40,200,0.25)'); g.addColorStop(1, h.style === 'snowglobe' ? 'rgba(140,210,255,0)' : 'rgba(60,20,120,0)'); }
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.fill();
   ctx.strokeStyle = h.color; ctx.lineWidth = 2;
   for (let arm = 0; arm < 4; arm++) {
@@ -840,7 +1700,13 @@ function drawWell(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
     for (let k = 0; k <= 30; k++) { const t = k / 30; const r = h.radius * (1 - t) + 20; const a = arm * (TAU / 4) + t * 4 + time * 2.4; const x = h.x + Math.cos(a) * r, y = h.y + Math.sin(a) * r; if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
     ctx.stroke();
   }
-  if (!h.harmless) { ctx.globalAlpha = Math.max(0, life); ctx.strokeStyle = h.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(h.x, h.y, 58 + 4 * Math.sin(time * 8), 0, TAU); ctx.stroke(); }
+  if (h.style === 'sack') {
+    // bocca del sacco di Krampus: corda che gira e carbone che vortica
+    ctx.globalAlpha = Math.max(0, life); ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 7; ctx.setLineDash([10, 6]); ctx.lineDashOffset = time * 40;
+    ctx.beginPath(); ctx.arc(h.x, h.y, 70, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#1e1a1a';
+    for (let k = 0; k < 10; k++) { const a = k * 0.63 - time * 3; const r = h.radius * (0.25 + 0.6 * ((k * 0.31 + time * 0.4) % 1)); ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, 5, 0, TAU); ctx.fill(); }
+  } else if (!h.harmless) { ctx.globalAlpha = Math.max(0, life); ctx.strokeStyle = h.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(h.x, h.y, 58 + 4 * Math.sin(time * 8), 0, TAU); ctx.stroke(); }
   ctx.restore();
 }
 
@@ -852,10 +1718,13 @@ export function drawBossHazards(ctx: CanvasRenderingContext2D, state: GameState,
     // a terra, sotto i nemici: pozzi gravitazionali e zone
     for (const h of list) if (h.kind === 'well') drawWell(ctx, h, state.time);
     for (const h of list) if (h.kind === 'circle') drawCircle(ctx, h, state.time);
+    for (const h of list) if (h.kind === 'cone') drawCone(ctx, h, state.time);
   } else {
     // sopra: raggi e onde d'urto
     for (const h of list) if (h.kind === 'beam') drawBeam(ctx, h, state.time);
     for (const h of list) if (h.kind === 'ring' && h.t >= h.telegraph) drawRing(ctx, h);
+    for (const h of list) if (h.kind === 'dome') drawDome(ctx, h, state.time);
+    for (const h of list) if (h.kind === 'wind') drawWind(ctx, h, state);
   }
 }
 
@@ -877,6 +1746,69 @@ export function drawBossAura(ctx: CanvasRenderingContext2D, boss: Enemy, time: n
     const R = boss.radius * 1.35;
     ctx.beginPath(); for (let k = 0; k <= 6; k++) { const a = k / 6 * TAU + time * 0.5; const x = Math.cos(a) * R, y = Math.sin(a) * R; if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke();
     ctx.globalAlpha *= 0.25; ctx.fillStyle = '#5cff8c'; ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// POSE: animazioni del corpo dei boss (salto, schiacciata, giravolta, risata...)
+// ---------------------------------------------------------------------------
+export interface BossPose { lift: number; sx: number; sy: number; rot: number; dx: number; alpha: number; shadow: number }
+
+/** Trasformazione da applicare allo sprite del boss durante una mossa animata (null = nessuna). */
+export function bossPose(boss: Enemy, time: number): BossPose | null {
+  const ai = (boss as any).ai as BossAI | undefined;
+  const p = ai?.pose; if (!p) return null;
+  const k = Math.min(1, p.t / p.dur);
+  const o: BossPose = { lift: 0, sx: 1, sy: 1, rot: 0, dx: 0, alpha: 1, shadow: 1 };
+  switch (p.kind) {
+    case 'jump': { const h = Math.sin(k * Math.PI); o.lift = h * 280; o.sx = o.sy = 1 + 0.3 * h; o.shadow = 1 - 0.55 * h; break; }
+    case 'squash': { const e = Math.sin(k * Math.PI) * (1 - k * 0.5); o.sx = 1 + 0.28 * e; o.sy = 1 - 0.22 * e; break; }
+    case 'spin': { const ease = k < 0.15 ? k / 0.15 : k > 0.85 ? (1 - k) / 0.15 : 1; o.rot = p.t * 14 * ease * p.dir; o.sx = o.sy = 1 + 0.05 * ease; break; }
+    case 'shake': { o.dx = Math.sin(time * 70) * 5 * (0.4 + 0.6 * k); o.rot = Math.sin(time * 55) * 0.05; break; }
+    case 'swell': { const e = Math.min(1, k * 1.1); o.sx = o.sy = 1 + 0.2 * e * e; o.dx = Math.sin(time * 60) * 2 * e; break; }
+    case 'vanish': { o.sx = o.sy = Math.max(0, 1 - k); o.rot = k * k * 8; o.alpha = 1 - k; o.shadow = 1 - k; break; }
+    case 'appear': { const b = 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2); o.sx = o.sy = Math.max(0, b); o.alpha = Math.min(1, k * 2); o.shadow = k; break; }
+    case 'hidden': { o.alpha = 0; o.sx = o.sy = 0.01; o.shadow = 0; break; }
+    case 'laugh': { const w = Math.abs(Math.sin(k * Math.PI * 6)); o.sy = 1 - 0.13 * w; o.sx = 1 + 0.1 * w; o.lift = w * 10; break; }
+    case 'swing': { o.rot = p.dir * Math.sin(k * Math.PI) * 0.55; o.sx = 1 + 0.06 * Math.sin(k * Math.PI); break; }
+    case 'chomp': { const w = Math.abs(Math.sin(k * Math.PI * 4)); o.sy = 1 - 0.25 * w; o.sx = 1 + 0.14 * w; break; }
+  }
+  return o;
+}
+
+/** Effetti intorno al boss durante le pose (scritte HO HO HO, fumo, gelo risucchiato, scie). Coordinate locali del boss. */
+export function drawBossPoseFx(ctx: CanvasRenderingContext2D, boss: Enemy, time: number): void {
+  const ai = (boss as any).ai as BossAI | undefined;
+  const p = ai?.pose; if (!p) return;
+  const k = Math.min(1, p.t / p.dur); const R = boss.radius;
+  ctx.save();
+  if (p.kind === 'laugh' && boss.type === 'boss_santa') {
+    // "HO!" che salgono a ogni sobbalzo
+    ctx.font = `900 ${Math.round(R * 0.45)}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5;
+    for (let i = 0; i < 3; i++) {
+      const t = k * 3 - i; if (t < 0 || t > 1.4) continue;
+      ctx.globalAlpha = Math.max(0, 1 - t / 1.4);
+      const x = (i - 1) * R * 0.8, y = -R * 1.1 - t * 60;
+      ctx.strokeStyle = '#5a0010'; ctx.strokeText('HO!', x, y); ctx.fillStyle = i === 1 ? '#ffffff' : '#ff2d3d'; ctx.fillText('HO!', x, y);
+    }
+  } else if (p.kind === 'vanish' || p.kind === 'appear') {
+    // sbuffi di fumo/neve
+    const e = p.kind === 'vanish' ? k : 1 - k;
+    ctx.fillStyle = '#e8e8e8';
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + time; const r = R * (0.5 + 0.7 * e); ctx.globalAlpha = 0.55 * Math.sin(e * Math.PI); ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r * 0.7, R * 0.22 * (0.6 + e), 0, TAU); ctx.fill(); }
+  } else if (p.kind === 'swell') {
+    // aria gelida risucchiata verso il boss
+    ctx.strokeStyle = boss.type === 'boss_frost_titan' ? '#dff6ff' : '#ffd76b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + i; const ph = ((time * 1.8 + i * 0.37) % 1); const r1 = R * (2.4 - 1.4 * ph), r2 = r1 + 26; ctx.globalAlpha = 0.7 * ph; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke(); }
+  } else if (p.kind === 'spin') {
+    // scia circolare della trottola
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#ffd76b'; ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) { const a = time * 14 * p.dir + i * TAU / 3; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(0, 0, R * 1.15, a, a + 1.2); ctx.stroke(); }
+  } else if (p.kind === 'squash' && k < 0.6) {
+    // onda di polvere all'atterraggio o al colpo
+    ctx.globalAlpha = 0.6 * (1 - k / 0.6); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, R * 0.5, R * (1 + k * 1.5), R * (0.35 + k * 0.5), 0, 0, TAU); ctx.stroke();
   }
   ctx.restore();
 }

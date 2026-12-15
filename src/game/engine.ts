@@ -6,10 +6,12 @@ import type { ChestReward } from './types';
 import { GameState, Player, Enemy, Projectile, Particle, ExpOrb, Star, Nebula, Ability, AbilityType, LevelUpChoice, Vector2, EnemyType, ShipType, DamageNumber, GameMode } from './types';
 import { playShoot, playPassiveSound, playHit } from './audio';
 import { getAbilityInfo } from './abilityInfo';
-import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura } from './bosses';
+import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura, bossPose, drawBossPoseFx } from './bosses';
+import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
 import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
+import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
 
 let idCounter = 0;
@@ -60,6 +62,19 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   boss_galaxy_devourer: { file: 'boss_galaxy_devourer', scale: 1.2, mode: 'spin' },
   boss_void_emperor: { file: 'boss_void_emperor', scale: 1.25, mode: 'fixed' },
   boss_cosmic_horror: { file: 'boss_cosmic_horror', scale: 1.25, mode: 'fixed' },
+  // evento di Natale
+  xmas_snowman: { file: 'xmas_snowman', scale: 1.6, mode: 'fixed' },
+  xmas_gingerbread: { file: 'xmas_gingerbread', scale: 1.6, mode: 'fixed' },
+  xmas_bauble: { file: 'xmas_bauble', scale: 1.55, mode: 'spin' },
+  xmas_elf_fighter: { file: 'xmas_elf_fighter', scale: 1.6, mode: 'up' },
+  xmas_candy_swarm: { file: 'xmas_candy_swarm', scale: 1.9, mode: 'up' },
+  xmas_reindeer: { file: 'xmas_reindeer', scale: 1.75, mode: 'up' },
+  mini_nutcracker: { file: 'xmas_mini_nutcracker', scale: 1.7, mode: 'fixed' },
+  mini_gift_mimic: { file: 'xmas_mini_gift_mimic', scale: 1.7, mode: 'fixed' },
+  mini_dark_tree: { file: 'xmas_mini_dark_tree', scale: 1.8, mode: 'fixed' },
+  boss_frost_titan: { file: 'boss_frost_titan', scale: 1.3, mode: 'fixed' },
+  boss_krampus: { file: 'boss_krampus', scale: 1.3, mode: 'fixed' },
+  boss_santa: { file: 'boss_santa', scale: 1.3, mode: 'fixed' },
 };
 
 const ASSET_BASE: string = import.meta.env.BASE_URL || '/';
@@ -110,7 +125,7 @@ export function getAbilitySprite(type: string): HTMLImageElement | null {
 
 const ABILITY_SPRITE_TYPES = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'prism_ray', 'arc_slash', 'probe_x', 'probe_y', 'passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin'];
 
-const BOSS_ICON_TYPES: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
+const BOSS_ICON_TYPES: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror', 'boss_frost_titan', 'boss_krampus', 'boss_santa'];
 
 /** Icona del boss (128x128, sfondo trasparente) oppure null se non ancora caricata. */
 export function getBossIcon(type: string): HTMLImageElement | null {
@@ -292,11 +307,13 @@ export function createInitialState(shipType: ShipType = 'starter', gameMode: Gam
     case 'tie_fighter_ship': initialAbility = 'arc_slash'; break;
     case 'viper_ship': initialAbility = 'prism_ray'; break;
     case 'federation_ship': initialAbility = 'void_lance'; break;
+    case 'sleigh_ship': initialAbility = 'cryo_lance'; break;
   }
   const player: Player = {
     id: 'player', pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, radius: 15, hp: 100, maxHp: 100, damage: 10,
     exp: 0, level: 1, expToNext: 10, speed: 200, magnetRange: 80,
-    abilities: [createAbility(initialAbility)], fusions: [],
+    // Slitta Cometa (Pacchetto di Natale): parte con due armi, il gelo e le bombe-regalo
+    abilities: shipType === 'sleigh_ship' ? [createAbility(initialAbility), createAbility('antimatter_bomb')] : [createAbility(initialAbility)], fusions: [],
     invincibleTimer: 0, armor: 0, shootFlash: 0, shieldHits: 0, points: 0,
     currentShip: shipType, abilityAttackBonuses: {},
     weaponPower: 1.0, maxHealthBonus: 0, regenPerSecond: 0, cooldownReduction: 0,
@@ -502,7 +519,20 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
     boss_space_kraken: { radius: 95, hp: 12000 * timeMultiplier, speed: 40, expValue: 165, color: '#440066', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.6 },
     boss_galaxy_devourer: { radius: 100, hp: 16000 * timeMultiplier, speed: 20, expValue: 200, color: '#220044', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 2.2 },
     boss_void_emperor: { radius: 88, hp: 21000 * timeMultiplier, speed: 45, expValue: 180, color: '#440088', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.4 },
-    boss_cosmic_horror: { radius: 92, hp: 27000 * timeMultiplier, speed: 38, expValue: 190, color: '#002244', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.7 }
+    boss_cosmic_horror: { radius: 92, hp: 27000 * timeMultiplier, speed: 38, expValue: 190, color: '#002244', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.7 },
+    // ===== evento di Natale =====
+    xmas_snowman: { radius: 22, hp: 10 * timeMultiplier, speed: 45, expValue: 4, color: '#bfe9ff', pattern: 'chase' },
+    xmas_gingerbread: { radius: 19, hp: 7 * timeMultiplier, speed: 75, expValue: 3, color: '#d9874a', pattern: 'chase' },
+    xmas_bauble: { radius: 14, hp: 7 * timeMultiplier, speed: 170, expValue: 3, color: '#ff4040', pattern: 'kamikaze' },
+    xmas_elf_fighter: { radius: 20, hp: 16 * timeMultiplier, speed: 55, expValue: 6, color: '#3dff7a', pattern: 'shoot', shootTimer: 0, shootInterval: 2.6 },
+    xmas_candy_swarm: { radius: 9, hp: 3 * timeMultiplier, speed: 150, expValue: 1, color: '#ff7fa8', pattern: 'swarm' },
+    xmas_reindeer: { radius: 24, hp: 14 * timeMultiplier, speed: 85, expValue: 6, color: '#8fd8ff', pattern: 'chase' },
+    mini_nutcracker: { radius: 38, hp: 260, speed: 60, expValue: 50, color: '#ff4d5e', pattern: 'boss' },
+    mini_gift_mimic: { radius: 40, hp: 800, speed: 70, expValue: 70, color: '#c45cff', pattern: 'boss' },
+    mini_dark_tree: { radius: 42, hp: 1500, speed: 45, expValue: 90, color: '#3dff9a', pattern: 'boss' },
+    boss_frost_titan: { radius: 90, hp: 1600 * timeMultiplier, speed: 32, expValue: 160, color: '#7fdcff', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.6 },
+    boss_krampus: { radius: 88, hp: 3600 * timeMultiplier, speed: 50, expValue: 180, color: '#ff5a1f', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.4 },
+    boss_santa: { radius: 96, hp: 7500 * timeMultiplier, speed: 40, expValue: 220, color: '#ff2d3d', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.5 }
   };
   const base = { ...(baseEnemies[type] || baseEnemies['asteroid_small']) };
   // I boss crescono piu' lentamente dei nemici normali (prima a 20 minuti avevano 11 volte la salute).
@@ -510,18 +540,22 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
   if (type.startsWith('boss_')) { const endlessMul = timeMultiplier / (1 + waveIdx * 0.22 + waveIdx * waveIdx * 0.004); base.hp = (base.hp / timeMultiplier) * (1 + waveIdx * 0.12) * endlessMul; }
   // Boss Rush: la vita cresce sempre, boss dopo boss, fino all'ultimo (1400 -> ~9000)
   // Boss Rush: stessa vita della modalita' normale (senza la crescita col tempo), un po' piu' bassa
-  if (type.startsWith('boss_') && state.gameMode === 'boss_rush') base.hp = (baseEnemies[type]?.hp || base.hp) / timeMultiplier * 0.8;
+  // (cresce un po' a ogni boss: senza nemici normali si sale di livello molto in fretta e gli ultimi boss duravano pochi secondi)
+  if (type.startsWith('boss_') && state.gameMode === 'boss_rush') base.hp = (baseEnemies[type]?.hp || base.hp) / timeMultiplier * (0.8 + 0.12 * (state.bossRushIndex || 0));
   // Mini boss: crescono come i boss; dal secondo giro (ondata 23 in poi) sono molto piu' forti
   if (type.startsWith('mini_')) { const cycle = Math.floor(Math.max(0, state.wave - 3) / 20); base.hp = base.hp * (1 + waveIdx * 0.12) * (1 + cycle * 2.5); }
   // Sciami: tantissimi ma con pochissima vita (non seguono la crescita normale)
-  else if (type === 'swarm') base.hp = 1 + state.wave * 0.6;
+  else if (type === 'swarm' || type === 'xmas_candy_swarm') base.hp = 1 + state.wave * 0.6;
   // Dall'ondata 5 in poi i nemici normali diventano sempre piu' resistenti (chi spara resta fragile)
   else if (!type.startsWith('boss_') && base.pattern !== 'shoot' && state.wave >= 5) { const k = state.wave - 4; base.hp *= 1 + k * 0.1 + k * k * 0.012; }
   // Maledizione: nemici normali con piu' salute e velocita' (i boss non vengono modificati)
   const curseMul = type.startsWith('boss_') ? 1 : 1 + Math.max(0, state.player.curseLevel) / 100;
   // I danni dei nemici crescono col tempo (prima restavano 10 per tutta la partita: con un po' di armatura si era invincibili)
   // Danni: bassi all'inizio (meta' di prima), +12% per ogni ondata
-  let dmgMul = 0.5 * (1 + waveIdx * 0.12) * (state.gameMode === 'endless' && state.wave > 40 ? 1 + (state.wave - 40) * 0.05 : 1);
+  // Boss Rush: le ondate passano poche, quindi i danni dei boss crescono anche con il numero del boss
+  // (prima l'ultimo boss colpiva un terzo di quanto colpisce in modalita' normale e non faceva quasi danni)
+  const dmgIdx = type.startsWith('boss_') && state.gameMode === 'boss_rush' ? Math.max(waveIdx, 4 * (state.bossRushIndex || 0)) : waveIdx;
+  let dmgMul = 0.5 * (1 + dmgIdx * 0.12) * (state.gameMode === 'endless' && state.wave > 40 ? 1 + (state.wave - 40) * 0.05 : 1);
   // Dal 3o boss sconfitto in poi i nemici normali hanno sempre piu' vita e danno (e arrivano piu' numerosi, vedi spawn)
   const bossStep = postBossStep(state);
   if (bossStep > 0 && !type.startsWith('boss_')) { base.hp *= 1 + bossStep * 0.3; dmgMul *= 1 + bossStep * 0.4; }
@@ -830,6 +864,10 @@ const BOSS_ORDER: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthu
 function updateSpawns(state: GameState, gameDt: number): void {
   // Logica spawn boss in base alla modalità di gioco
   
+  if (state.gameMode === 'christmas') {
+    updateChristmasSpawns(state, gameDt);
+    return;
+  }
   if (state.gameMode === 'boss_rush') {
     // Modalità Boss Rush: spawn solo boss in sequenza
     if (!state.bossActive && !state.enemies.some(e => e.isBoss) && state.bossRushIndex < BOSS_ORDER.length) {
@@ -929,6 +967,65 @@ function updateSpawns(state: GameState, gameDt: number): void {
 
 }
 
+/**
+ * Evento di Natale: mini boss alle ondate 3, 8, 13; boss alle ondate 5, 10, 15 (Babbo Natale e' l'ultimo);
+ * nemici natalizi e sciami di bastoncini di zucchero alle ondate 4, 7, 12.
+ */
+function updateChristmasSpawns(state: GameState, gameDt: number): void {
+  if (state.nextBossWave === undefined) state.nextBossWave = 5;
+  const spawned = state.bossSpawnCount || 0;
+  if (spawned < CHRISTMAS_BOSSES.length && state.wave >= state.nextBossWave && !state.bossActive && !state.enemies.some(e => e.isBoss)) {
+    const selectedBoss = CHRISTMAS_BOSSES[spawned];
+    state.bossSpawnCount = spawned + 1;
+    state.nextBossWave = Math.max(state.nextBossWave + 5, state.wave + 1);
+    state.enemies.push(spawnEnemy(state, selectedBoss));
+    state.bossActive = true;
+    state.currentBossType = selectedBoss;
+    state.bossNameTimer = 3.0;
+    state.screenShake = 0.5;
+  }
+  const curseSpawn = 1 + Math.max(0, state.player.curseLevel) / 100;
+  const spawnRate = Math.min(1 + state.time / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * curseSpawn * (state.bossActive ? 0.3 : 1);
+  if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
+    const types = christmasEnemyPool(state.time);
+    const type = types[Math.floor(Math.random() * types.length)];
+    if (type === 'xmas_candy_swarm') { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
+    else {
+      const extra = curseSpawn - 1;
+      const copies = 1 + Math.floor(extra) + (Math.random() < extra - Math.floor(extra) ? 1 : 0) + (state.wave >= 8 && Math.random() < Math.min(0.6, (state.wave - 7) * 0.03) ? 1 : 0);
+      for (let i = 0; i < Math.min(copies, enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type));
+    }
+  }
+  if (state.wave !== state.eventWave) {
+    state.eventWave = state.wave;
+    const w = state.wave;
+    if (w === 4 || w === 7 || w === 12) {
+      const total = Math.min(70, 26 + w * 2); const dirA = Math.random() * Math.PI * 2;
+      for (let g = 0; g < 3; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 2.2, a: dirA + (g - 1) * 0.9, n: Math.round(total / 3) }];
+      state.eventBanner = { text: 'swarm', t: 3 };
+      playShoot('boss_roar');
+    }
+    const mi = [3, 8, 13].indexOf(w);
+    if (mi >= 0) {
+      const mt = CHRISTMAS_MINIS[mi];
+      const m = spawnEnemy(state, mt); m.isMini = true; state.enemies.push(m);
+      state.eventBanner = { text: mt, t: 3 };
+      state.screenShake = Math.max(state.screenShake, 0.3);
+    }
+  }
+  if (state.pendingSwarms?.length) {
+    const ready = state.pendingSwarms.filter(s => state.time >= s.at);
+    state.pendingSwarms = state.pendingSwarms.filter(s => state.time < s.at);
+    for (const s of ready) {
+      const dist0 = 650 + Math.random() * 100;
+      const cx = state.player.pos.x + Math.cos(s.a) * dist0, cy = state.player.pos.y + Math.sin(s.a) * dist0;
+      const n = Math.min(s.n, enemyRoom(state));
+      for (let i = 0; i < n; i++) { const e = spawnEnemy(state, 'xmas_candy_swarm'); const r = Math.random() * 90, b = Math.random() * Math.PI * 2; e.pos = { x: cx + Math.cos(b) * r, y: cy + Math.sin(b) * r }; e.damage *= 0.6; state.enemies.push(e); }
+    }
+  }
+  if (state.eventBanner) { state.eventBanner.t -= gameDt; if (state.eventBanner.t <= 0) state.eventBanner = null; }
+}
+
 /** Movimento della nave (tastiera o tocco/pilota automatico), rigenerazione e camera. */
 function updatePlayerMovement(state: GameState, gameDt: number): void {
   const { player, keys } = state; let mx = 0, my = 0;
@@ -968,7 +1065,7 @@ function updateEnemies(state: GameState, gameDt: number): void {
           if (enemy.shootTimer >= (enemy.shootInterval || 2)) { 
             enemy.shootTimer = 0; 
             const a = angle(enemy.pos, player.pos); 
-            state.projectiles.push({ id: genId(), pos: { ...enemy.pos }, vel: { x: Math.cos(a) * 250, y: Math.sin(a) * 250 }, radius: 5, hp: 1, maxHp: 1, damage: enemy.damage, fromPlayer: false, lifetime: 3, maxLifetime: 3, type: 'enemy_bullet', color: '#ff4444', trail: [] }); 
+            state.projectiles.push({ id: genId(), pos: { ...enemy.pos }, vel: { x: Math.cos(a) * 250, y: Math.sin(a) * 250 }, radius: 5, hp: 1, maxHp: 1, damage: enemy.damage, fromPlayer: false, lifetime: 3, maxLifetime: 3, type: 'enemy_bullet', color: enemy.type === 'xmas_elf_fighter' ? '#5dff8a' : '#ff4444', trail: [] }); 
           }
         }
         break; 
@@ -1001,7 +1098,7 @@ function updateEnemies(state: GameState, gameDt: number): void {
     }
     enemy.pos.x += enemy.vel.x * gameDt; enemy.pos.y += enemy.vel.y * gameDt; enemy.vel.x *= 0.95; enemy.vel.y *= 0.95;
     // un nemico gia' distrutto in questo frame (da satelliti, spade, scudo...) non fa piu' danno da contatto
-    if (player.invincibleTimer <= 0 && enemy.hp > 0) {
+    if (player.invincibleTimer <= 0 && enemy.hp > 0 && !(enemy as { __intangible?: boolean }).__intangible) {
       const d = dist(player.pos, enemy.pos);
       if (d < player.radius + enemy.radius) {
         if (player.shieldHits > 0) { player.shieldHits--; player.invincibleTimer = 0.5; shieldPulse(state); } else { const enemyDmg = Math.max(1, enemy.damage - player.armor); player.hp -= enemyDmg; player.invincibleTimer = 0.5; state.screenShake = 0.2; }
@@ -1026,6 +1123,7 @@ function updateEnemies(state: GameState, gameDt: number): void {
 function updateProjectiles(state: GameState, gameDt: number): void {
   const { player } = state;
   for (const proj of state.projectiles) {
+    if (proj.fx && !proj.fromPlayer) updateXmasProjectile(state, proj, gameDt);
     if (proj.homing && proj.fromPlayer) { const target = getNearestEnemy(state, proj.pos, 500); if (target) { const targetAngle = angle(proj.pos, target.pos); const currentAngle = Math.atan2(proj.vel.y, proj.vel.x); const diff = targetAngle - currentAngle; const turn = Math.atan2(Math.sin(diff), Math.cos(diff)) * 3 * gameDt; const newAngle = currentAngle + turn; const speed = Math.sqrt(proj.vel.x * proj.vel.x + proj.vel.y * proj.vel.y); proj.vel.x = Math.cos(newAngle) * speed; proj.vel.y = Math.sin(newAngle) * speed; } }
     if (proj.type === 'boomerang_proj' && proj.fromPlayer) { const timeElapsed = proj.maxLifetime - proj.lifetime; if (timeElapsed > 1.0) { if (!proj.returning) { proj.returning = true; proj.hitIds = []; } const toP = normalize({ x: player.pos.x - proj.pos.x, y: player.pos.y - proj.pos.y }); const currentSpeed = Math.sqrt(proj.vel.x * proj.vel.x + proj.vel.y * proj.vel.y); proj.vel.x = toP.x * currentSpeed; proj.vel.y = toP.y * currentSpeed; } }
     proj.pos.x += proj.vel.x * gameDt; proj.pos.y += proj.vel.y * gameDt; proj.lifetime -= gameDt;
@@ -1044,7 +1142,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
     if (proj.type === 'antimatter_explosion') { proj.radius += 300 * gameDt; for (const enemy of state.enemies) { const d = dist(proj.pos, enemy.pos); if (d < proj.radius && d > proj.radius - 30) { enemy.hp -= proj.damage; spawnDamageNumber(state, enemy.pos, proj.damage, proj.color, false, 'antimatter_bomb'); spawnParticles(state, enemy.pos, proj.color, 3); } } }
     if (proj.type === 'cryo_beam') { for (const enemy of state.enemies) { if (dist(proj.pos, enemy.pos) < (proj.aoeRadius || 50)) { if (!(enemy.freezeTimer && enemy.freezeTimer > 0) && !(enemy.slowTimer && enemy.slowTimer > 0)) enemy.baseSpeed = enemy.speed; enemy.freezeTimer = proj.duration || 5; enemy.slowTimer = 0; enemy.speed = 0; spawnParticles(state, enemy.pos, '#00ffff', 2); } } }
     // i nemici gia' distrutti in questo frame non assorbono piu' colpi (prima consumavano proiettili e perforazioni)
-    if (proj.fromPlayer) { for (const enemy of enemyGrid.query(proj.pos, proj.radius, gridHits)) { if (enemy.hp <= 0) continue; if (proj.piercing && proj.piercing > 0 && proj.hitIds && proj.hitIds.includes(enemy.id)) continue; const d = dist(proj.pos, enemy.pos); if (d < proj.radius + enemy.radius) { 
+    if (proj.fromPlayer) { for (const enemy of enemyGrid.query(proj.pos, proj.radius, gridHits)) { if (enemy.hp <= 0 || (enemy as { __intangible?: boolean }).__intangible) continue; if (proj.piercing && proj.piercing > 0 && proj.hitIds && proj.hitIds.includes(enemy.id)) continue; const d = dist(proj.pos, enemy.pos); if (d < proj.radius + enemy.radius) { 
       // Boomerang contro boss: danno normale e non torna indietro
       if (proj.type === 'boomerang_proj' && enemy.isBoss) {
         const finalDamage = proj.damage / 1.5; // Danno normale (rimuovi il bonus 1.5x)
@@ -1077,7 +1175,8 @@ function updateProjectiles(state: GameState, gameDt: number): void {
 }
 
 export function updateGame(state: GameState, dt: number): void {
-  if (state.gameOver || state.paused || state.levelUpPending || state.chestPending) return;
+  // durante l'offerta "rinasci" il gioco resta fermo (lo fa gia' l'interfaccia: qui per sicurezza)
+  if (state.gameOver || state.paused || state.levelUpPending || state.chestPending || state.revivePending) return;
   // Il timer del gioco accumula il tempo REALE (non influenzato dal speed multiplier)
   state.time += dt;
   // Applica speed multiplier per il gameplay
@@ -1154,6 +1253,12 @@ export function updateGame(state: GameState, dt: number): void {
         }
         
         // Modalità Normale: vittoria quando si sconfigge il boss finale all'onda 40
+        // Evento di Natale: vittoria quando cade Babbo Natale (ondata 15)
+        if (state.gameMode === 'christmas' && e.type === 'boss_santa') {
+          state.gameOver = true;
+          state.victory = true;
+          state.score += 10000;
+        }
         if (state.gameMode === 'normal' && e.type === 'boss_cosmic_horror') {
           state.gameOver = true;
           state.victory = true;
@@ -1338,6 +1443,47 @@ function setLowFx(ctx: CanvasRenderingContext2D, on: boolean): void {
   else { delete c.shadowBlur; ctx.shadowBlur = 0; }
 }
 
+/** Evento di Natale: neve che cade lentamente sullo sfondo (in coordinate dello schermo, con parallasse). */
+function drawSnowfall(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number): void {
+  const n = state.lowFx ? 40 : 90;
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < n; i++) {
+    const depth = 0.4 + ((i * 37) % 10) / 16; // fiocchi vicini: piu' grandi e veloci
+    const sx = (i * 173.7 + Math.sin(state.time * 0.8 + i) * 25 * depth - state.camera.x * 0.3 * depth) % width;
+    const sy = (i * 91.3 + state.time * 38 * depth - state.camera.y * 0.3 * depth) % height;
+    // fiocchi abbastanza grandi da non confondersi con le stelle dello sfondo
+    const x = (sx + width) % width, y = (sy + height) % height, r = 1.3 + depth * 2.2;
+    ctx.globalAlpha = 0.5 + depth * 0.3;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Barra della vita sopra boss e mini boss: bordo arrotondato, sfumatura e riflesso. */
+function drawEnemyBar(ctx: CanvasRenderingContext2D, w: number, y: number, h: number, frac: number, c1: string, c2: string): void {
+  const f = Math.max(0, Math.min(1, frac)); const x = -w / 2; const rr = h / 2;
+  if (typeof ctx.roundRect !== 'function') { ctx.fillStyle = 'rgba(8, 8, 22, 0.78)'; ctx.fillRect(x, y, w, h); ctx.fillStyle = c1; ctx.fillRect(x, y, w * f, h); return; } // browser vecchi
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 8, 22, 0.78)'; ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, rr + 1.5); ctx.fill(); ctx.stroke();
+  if (f > 0) {
+    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * f), h, rr); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)'; ctx.fillRect(x + rr, y + 1, Math.max(0, w * f - rr * 2), h * 0.3);
+  }
+  ctx.restore();
+}
+
+/** Schiarisce un colore #rrggbb verso il bianco (numeri dei danni leggibili anche se l'arma e' scura). */
+const lightCache = new Map<string, string>();
+function lightenColor(c: string): string {
+  let v = lightCache.get(c); if (v) return v;
+  const m = /^#([0-9a-f]{6})$/i.exec(c || '');
+  if (!m) v = '#ffffff';
+  else { const n = parseInt(m[1], 16); const mix = (x: number) => Math.round(x + (255 - x) * 0.45); v = `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`; }
+  lightCache.set(c, v); return v;
+}
+
 export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string = 'it', showDamageNumbers: boolean = true): void {
   setLowFx(ctx, !!state.lowFx);
   const { player, camera } = state;
@@ -1366,6 +1512,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     ctx.beginPath(); ctx.arc(px, py, star.size * (star.layer === 2 ? 0.75 : 0.5), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  if (state.gameMode === 'christmas') drawSnowfall(ctx, state, width, height);
   ctx.save();
   if (isMobile) { ctx.translate(width / 2, height / 2); ctx.scale(scaleFactor, scaleFactor); ctx.translate(-width / 2, -height / 2); }
   ctx.translate(width / 2 - camera.x, height / 2 - camera.y);
@@ -1379,9 +1526,13 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     const r = Math.max(4, orb.radius) * orbPulse;
     if (!inView(orb.pos.x, orb.pos.y, r * 2.2)) continue;
     const big = orb.value >= 10;
-    ctx.fillStyle = big ? 'rgba(168, 85, 247, 0.22)' : 'rgba(45, 212, 191, 0.2)';
-    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.1, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = big ? '#c084fc' : '#2dd4bf';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = big ? 'rgba(168, 85, 247, 0.16)' : 'rgba(45, 212, 191, 0.14)';
+    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = big ? 'rgba(200, 140, 255, 0.22)' : 'rgba(90, 240, 220, 0.2)';
+    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 1.35, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = big ? '#d4a5ff' : '#5ef2dc';
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.lineTo(orb.pos.x - r, orb.pos.y); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 0.8); ctx.lineTo(orb.pos.x + r * 0.35, orb.pos.y - r * 0.1); ctx.lineTo(orb.pos.x - r * 0.35, orb.pos.y - r * 0.1); ctx.closePath(); ctx.fill();
@@ -1393,7 +1544,9 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   // Ombre morbide sotto i nemici: li "appoggiano" sulla scena invece di sembrare incollati sullo sfondo
   ctx.fillStyle = 'rgba(0, 0, 8, 0.38)';
   for (const enemy of state.enemies) {
-    const r = enemy.radius * (enemy.isBoss ? 1.05 : 1.15);
+    const pz = enemy.isBoss || enemy.isMini ? bossPose(enemy, state.time) : null;
+    const r = enemy.radius * (enemy.isBoss ? 1.05 : 1.15) * (pz ? pz.shadow : 1);
+    if (r < 2) continue;
     if (!inView(enemy.pos.x, enemy.pos.y, r * 1.6)) continue;
     ctx.beginPath(); ctx.ellipse(enemy.pos.x + r * 0.18, enemy.pos.y + r * 0.42, r, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -1404,9 +1557,15 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     ctx.fillStyle = enemy.color;
     if (enemy.isBoss) drawBossAura(ctx, enemy, state.time);
     if (enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(0, 0, enemy.radius * 0.4, 0, 0, enemy.radius * 1.7); g.addColorStop(0, enemy.color + '55'); g.addColorStop(1, enemy.color + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.7, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-    if (drawEnemySprite(ctx, enemy, state)) {
-      if (enemy.isMini) { const w = enemy.radius * 2.2; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(-w / 2, -enemy.radius - 16, w, 6); ctx.fillStyle = enemy.color; ctx.fillRect(-w / 2, -enemy.radius - 16, w * Math.max(0, enemy.hp / enemy.maxHp), 6); }
-      if (enemy.isBoss) { ctx.fillStyle = '#333'; ctx.fillRect(-enemy.radius, -enemy.radius - 15, enemy.radius * 2, 8); ctx.fillStyle = '#ff0044'; ctx.fillRect(-enemy.radius, -enemy.radius - 15, enemy.radius * 2 * (enemy.hp / enemy.maxHp), 8); }
+    // pose animate dei boss (salto, giravolta, sparizione...): trasformano solo lo sprite
+    const pose = enemy.isBoss || enemy.isMini ? bossPose(enemy, state.time) : null;
+    if (pose) { ctx.save(); ctx.translate(pose.dx, -pose.lift); ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha = pose.alpha; }
+    const spriteDrawn = !pose || pose.alpha > 0.01 ? drawEnemySprite(ctx, enemy, state) : true;
+    if (pose) { ctx.restore(); drawBossPoseFx(ctx, enemy, state.time); }
+    if (spriteDrawn) {
+      if (pose && pose.alpha < 0.3) { ctx.restore(); continue; }
+      if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
+      if (enemy.isBoss) drawEnemyBar(ctx, enemy.radius * 2, -enemy.radius - 16, 8, enemy.hp / enemy.maxHp, '#ff2d55', '#ff9a3d');
       ctx.restore();
       continue;
     }
@@ -1566,9 +1725,25 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     ctx.fillStyle = proj.color; ctx.fill();
   }
   ctx.restore();
-  for (const proj of state.projectiles) { if (drawWeaponProjectile(ctx, proj, state)) continue; ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); if (proj.type === 'boomerang_proj') { const rotation = state.time * 10; ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-proj.radius, 0); ctx.lineTo(0, -proj.radius * 0.6); ctx.lineTo(proj.radius, 0); ctx.stroke(); } else if (proj.type === 'antimatter_bomb_proj') { ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'quantum_bounce_proj') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.beginPath(); ctx.moveTo(proj.radius * 1.5, 0); ctx.lineTo(0, -proj.radius); ctx.lineTo(-proj.radius * 1.5, 0); ctx.lineTo(0, proj.radius); ctx.closePath(); ctx.fill(); if (proj.bouncesLeft !== undefined && proj.maxBounces !== undefined) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(proj.bouncesLeft.toString(), 0, 0); } } else if (proj.type === 'boss_laser_big') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.5, proj.radius, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.5, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'boss_laser_small') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff4444'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.2, proj.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'acid_blob') { ctx.fillStyle = '#88ff00'; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'tractor_beam') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#00ff00'; ctx.fillRect(-proj.radius * 3, -proj.radius * 0.5, proj.radius * 3, proj.radius); ctx.fillStyle = '#88ff88'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.6, 0, Math.PI * 2); ctx.fill(); } else { if (proj.evolved) { const pulse = 1.6 + Math.sin(state.time * 12 + proj.pos.x * 0.05) * 0.25; ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, proj.radius * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; } ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
+  for (const proj of state.projectiles) { if (proj.shape && drawXmasProjectile(ctx, proj, state.time)) continue; if (drawWeaponProjectile(ctx, proj, state)) continue; ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); if (proj.type === 'boomerang_proj') { const rotation = state.time * 10; ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-proj.radius, 0); ctx.lineTo(0, -proj.radius * 0.6); ctx.lineTo(proj.radius, 0); ctx.stroke(); } else if (proj.type === 'antimatter_bomb_proj') { ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'quantum_bounce_proj') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.beginPath(); ctx.moveTo(proj.radius * 1.5, 0); ctx.lineTo(0, -proj.radius); ctx.lineTo(-proj.radius * 1.5, 0); ctx.lineTo(0, proj.radius); ctx.closePath(); ctx.fill(); if (proj.bouncesLeft !== undefined && proj.maxBounces !== undefined) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(proj.bouncesLeft.toString(), 0, 0); } } else if (proj.type === 'boss_laser_big') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.5, proj.radius, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.5, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'boss_laser_small') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff4444'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.2, proj.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'acid_blob') { ctx.fillStyle = '#88ff00'; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'tractor_beam') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#00ff00'; ctx.fillRect(-proj.radius * 3, -proj.radius * 0.5, proj.radius * 3, proj.radius); ctx.fillStyle = '#88ff88'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.6, 0, Math.PI * 2); ctx.fill(); } else { if (proj.evolved) { const pulse = 1.6 + Math.sin(state.time * 12 + proj.pos.x * 0.05) * 0.25; ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, proj.radius * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; } ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
   for (const p of state.particles) { if (!inView(p.pos.x, p.pos.y, p.size + 4)) continue; const alpha = p.life / p.maxLife; ctx.fillStyle = p.color + Math.floor(alpha * 255).toString(16).padStart(2, '0'); ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, p.size * alpha, 0, Math.PI * 2); ctx.fill(); }
-  if (showDamageNumbers) { for (const dmgNum of state.damageNumbers) { const alpha = dmgNum.lifetime / dmgNum.maxLifetime; const fontSize = dmgNum.isCrit ? 18 : 12; ctx.save(); ctx.globalAlpha = alpha; ctx.font = `bold ${fontSize}px monospace`; ctx.textAlign = 'center'; ctx.fillStyle = dmgNum.isCrit ? '#ffff00' : dmgNum.color; ctx.fillText(Math.floor(dmgNum.value).toString(), dmgNum.pos.x, dmgNum.pos.y); if (dmgNum.isCrit) { ctx.font = 'bold 9px monospace'; ctx.fillText('CRIT!', dmgNum.pos.x, dmgNum.pos.y - 12); } ctx.restore(); } }
+  if (showDamageNumbers) {
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const dmgNum of state.damageNumbers) {
+      const life = dmgNum.lifetime / dmgNum.maxLifetime; const age = 1 - life;
+      const pop = age < 0.12 ? 1 + (0.12 - age) * 4 : 1; // compare un po' piu' grande e si assesta
+      const fontSize = (dmgNum.isCrit ? 20 : 13) * pop;
+      ctx.globalAlpha = Math.min(1, life * 2.2);
+      ctx.font = `800 ${fontSize.toFixed(1)}px "Exo 2", system-ui, sans-serif`;
+      const txt = Math.floor(dmgNum.value).toString();
+      ctx.lineWidth = dmgNum.isCrit ? 4 : 3; ctx.strokeStyle = 'rgba(6, 6, 20, 0.85)';
+      ctx.strokeText(txt, dmgNum.pos.x, dmgNum.pos.y);
+      ctx.fillStyle = dmgNum.isCrit ? '#ffd84a' : lightenColor(dmgNum.color);
+      ctx.fillText(txt, dmgNum.pos.x, dmgNum.pos.y);
+      if (dmgNum.isCrit) { ctx.font = '800 9px "Exo 2", system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeText('CRIT', dmgNum.pos.x, dmgNum.pos.y - fontSize * 0.75); ctx.fillStyle = '#ff9d3a'; ctx.fillText('CRIT', dmgNum.pos.x, dmgNum.pos.y - fontSize * 0.75); }
+    }
+    ctx.restore();
+  }
   for (const nebula of state.nebulaPools) { if (nebula.kind) { drawSpecialPool(ctx, nebula, state); continue; } const alpha = 1 - (nebula.lifetime / nebula.maxLifetime); ctx.save(); ctx.globalAlpha = alpha * 0.5; const gradient = ctx.createRadialGradient(nebula.pos.x, nebula.pos.y, 0, nebula.pos.x, nebula.pos.y, nebula.radius); gradient.addColorStop(0, nebula.color + 'cc'); gradient.addColorStop(0.4, nebula.color + '88'); gradient.addColorStop(0.7, nebula.color + '44'); gradient.addColorStop(1, nebula.color + '00'); ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(nebula.pos.x, nebula.pos.y, nebula.radius, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = alpha * 0.3; ctx.strokeStyle = nebula.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(nebula.pos.x, nebula.pos.y, nebula.radius * (0.8 + Math.sin(state.time * 5) * 0.1), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = alpha * 0.4; for (let i = 0; i < 4; i++) { const angle = (i / 4) * Math.PI * 2 + state.time * 2; const dist = nebula.radius * 0.5; const px = nebula.pos.x + Math.cos(angle) * dist; const py = nebula.pos.y + Math.sin(angle) * dist; ctx.fillStyle = nebula.color; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
   for (const hitbox of state.stormHitboxes) { const alpha = 1 - (hitbox.lifetime / hitbox.maxLifetime); ctx.save(); ctx.translate(hitbox.pos.x, hitbox.pos.y); ctx.rotate(hitbox.rotation); ctx.globalAlpha = alpha * 0.6; ctx.fillStyle = hitbox.color; ctx.strokeStyle = hitbox.color; ctx.lineWidth = 2; if (hitbox.shape === 'circle') { ctx.beginPath(); ctx.arc(0, 0, hitbox.radius, 0, Math.PI * 2); ctx.fill(); } else if (hitbox.shape === 'star') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const ang = (i * Math.PI) / 5 - Math.PI / 2; const radius = i % 2 === 0 ? hitbox.radius : hitbox.radius * 0.5; const x = Math.cos(ang) * radius; const y = Math.sin(ang) * radius; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.closePath(); ctx.fill(); } else if (hitbox.shape === 'square') { const size = hitbox.radius * 1.4; ctx.fillRect(-size / 2, -size / 2, size, size); } ctx.restore(); }
   for (const sword of state.laserSwords) { const sx = player.pos.x + Math.cos(sword.angle) * sword.distance; const sy = player.pos.y + Math.sin(sword.angle) * sword.distance; const ex = sx + Math.cos(sword.angle + Math.PI / 2) * sword.length; const ey = sy + Math.sin(sword.angle + Math.PI / 2) * sword.length; ctx.strokeStyle = sword.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke(); }
@@ -1581,6 +1756,18 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   drawBossHazards(ctx, state, 'top');
   ctx.save(); ctx.translate(player.pos.x, player.pos.y);
   const flash = player.invincibleTimer > 0 && Math.sin(state.time * 30) > 0;
+  // Alone sotto la nave: la si ritrova a colpo d'occhio anche in mezzo a tanti nemici
+  if (!flash) {
+    const pr = player.radius;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(0, 0, pr * 0.4, 0, 0, pr * 2.6);
+    halo.addColorStop(0, 'rgba(80, 220, 255, 0.22)'); halo.addColorStop(1, 'rgba(80, 220, 255, 0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, pr * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 235, 255, 0.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -state.time * 18;
+    ctx.beginPath(); ctx.arc(0, 0, pr * 2.15, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+  }
   if (!flash) { 
     const speed = Math.sqrt(player.vel.x * player.vel.x + player.vel.y * player.vel.y); 
     let shipAngle = 0; 
@@ -1936,11 +2123,11 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   if (state.bossActive) {
     const boss = state.enemies.find(e => e.isBoss);
     if (boss) {
-      const bw = Math.min(520 * s, width - 2 * m);
+      const bw = Math.min(520 * s, width - 2 * m - (width < 768 ? 120 : 0)); // su telefono lascia libero il pulsante AUTO
       const bh = 12 * s;
       const bX = (width - bw) / 2;
       const bY = Math.max(m + panelH, fitsTop ? 0 : tY + tH) + 26 * s;
-      const name = state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
+      const name = state.currentBossType && christmasName(state.currentBossType, lang) ? christmasName(state.currentBossType, lang)!.toUpperCase() : state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
       ctx.fillText(`! ${name} !`, width / 2, bY - 9 * s);
@@ -2017,9 +2204,9 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     const title = isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
       : isWeak ? L5('IL BOSS SI INDEBOLISCE!', 'THE BOSS IS WEAKENING!', '¡EL JEFE SE DEBILITA!', 'LE BOSS FAIBLIT !', '头目正在衰弱！')
       : L5('MINI BOSS', 'MINI BOSS', 'MINI JEFE', 'MINI BOSS', '小头目');
-    const sub = isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
+    const sub = christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
       : isWeak ? L5('Perde vita a ogni secondo', 'It loses health every second', 'Pierde vida cada segundo', 'Il perd de la vie chaque seconde', '每秒都在失去生命')
-      : (MINI[ev.text] || '');
+      : (MINI[ev.text] || ''));
     const a2 = Math.min(1, ev.t * 1.5, (3 - ev.t) * 4);
     ctx.save(); ctx.globalAlpha = Math.max(0, a2); ctx.textAlign = 'center';
     const cy = height * 0.28;
@@ -2033,7 +2220,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   }
   if (state.currentBossType && state.bossNameTimer > 0) {
     const alpha = Math.min(1, state.bossNameTimer);
-    const bossName = lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'en' ? getBossNameEN(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : getBossNameZH(state.currentBossType);
+    const bossName = christmasName(state.currentBossType, lang) || (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'en' ? getBossNameEN(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : getBossNameZH(state.currentBossType));
     ctx.save(); ctx.globalAlpha = alpha;
     // su schermi stretti il titolo del boss viene rimpicciolito per non uscire dallo schermo
     const introScale = Math.min(1, width / 760);
@@ -2047,11 +2234,40 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     else if (state.currentBossType === 'boss_galaxy_devourer') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(40, 0, 60, 0.9)'); bgGrad.addColorStop(0.3, 'rgba(20, 0, 40, 0.7)'); bgGrad.addColorStop(0.7, 'rgba(10, 0, 20, 0.5)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#8844ff'; ctx.lineWidth = 2; ctx.shadowColor = '#8844ff'; ctx.shadowBlur = 8; ctx.globalAlpha = alpha * 0.4; for (let s = 0; s < 2; s++) { ctx.beginPath(); for (let i = 0; i < 50; i++) { const a = (i / 50) * Math.PI * 4 + s * Math.PI + state.time * 0.3; const r = (i / 50) * bgWidth * 0.4; const px = centerX + Math.cos(a) * r; const py = centerY + Math.sin(a) * r * 0.4; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#cc88ff'; ctx.font = 'bold 40px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#aa44ff'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); ctx.shadowBlur = 50; ctx.globalAlpha = alpha * 0.3; ctx.fillText(bossName, centerX, centerY); }
     else if (state.currentBossType === 'boss_void_emperor') { const bgGrad = ctx.createLinearGradient(bgX, bgY, bgX + bgWidth, bgY); bgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)'); bgGrad.addColorStop(0.2, 'rgba(40, 0, 60, 0.8)'); bgGrad.addColorStop(0.5, 'rgba(80, 0, 100, 0.9)'); bgGrad.addColorStop(0.8, 'rgba(40, 0, 60, 0.8)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 2; ctx.shadowColor = '#ff00ff'; ctx.shadowBlur = 15; ctx.globalAlpha = alpha * 0.6; for (let i = 0; i < 7; i++) { const px = bgX + 60 + (i / 6) * (bgWidth - 120); ctx.beginPath(); ctx.moveTo(px, bgY + 20); ctx.lineTo(px + 10, bgY + 5); ctx.lineTo(px + 20, bgY + 20); ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#ff88ff'; ctx.font = 'bold 46px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#ff00ff'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.6; ctx.fillStyle = '#cc44ff'; ctx.font = 'bold 14px serif'; ctx.fillText('RULER OF THE VOID', centerX, centerY + 35); }
     else if (state.currentBossType === 'boss_cosmic_horror') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(0, 20, 40, 0.9)'); bgGrad.addColorStop(0.5, 'rgba(0, 10, 30, 0.7)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.globalAlpha = alpha * 0.5; for (let i = 0; i < 10; i++) { const ex = bgX + 40 + Math.random() * (bgWidth - 80); const ey = bgY + 20 + Math.random() * (bgHeight - 40); const er = 4 + Math.random() * 8; ctx.fillStyle = '#ffff00'; ctx.shadowColor = '#ffff00'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(ex, ey, er * 0.4, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#ffff44'; ctx.font = 'bold italic 42px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#ffff00'; ctx.shadowBlur = 35; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.3; ctx.fillStyle = '#ff8800'; ctx.fillText(bossName, centerX + 3, centerY - 2); }
+    else if (christmasSubtitle(state.currentBossType, lang)) { drawChristmasBossIntro(ctx, state, bossName, christmasSubtitle(state.currentBossType, lang)!, alpha, bgX, bgY, bgWidth, bgHeight, centerX, centerY); }
     else { const bgGrad = ctx.createLinearGradient(bgX, bgY, bgX, bgY + bgHeight); bgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)'); bgGrad.addColorStop(0.3, 'rgba(255, 0, 68, 0.3)'); bgGrad.addColorStop(0.5, 'rgba(255, 0, 68, 0.5)'); bgGrad.addColorStop(0.7, 'rgba(255, 0, 68, 0.3)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.fillStyle = '#ff0044'; ctx.font = 'bold 48px monospace'; ctx.textAlign = 'center'; ctx.shadowColor = '#ff0044'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); }
     const bossIcon = getBossIcon(state.currentBossType);
     if (bossIcon) { const iconSize = width < 768 ? 64 : 104; ctx.shadowColor = '#000000'; ctx.shadowBlur = 12; drawSprite(ctx, bossIcon, bgX + 12, bgY + (bgHeight - iconSize) / 2, iconSize, iconSize); ctx.drawImage(bossIcon, bgX + bgWidth - 12 - iconSize, bgY + (bgHeight - iconSize) / 2, iconSize, iconSize); ctx.shadowBlur = 0; }
     ctx.restore();
   }
+}
+
+/** Presentazione dei boss di Natale: fascia rossa e verde, fiocchi di neve, nome dorato e sottotitolo. */
+function drawChristmasBossIntro(ctx: CanvasRenderingContext2D, state: GameState, bossName: string, subtitle: string, alpha: number, bgX: number, bgY: number, bgWidth: number, bgHeight: number, centerX: number, centerY: number) {
+  const ice = state.currentBossType === 'boss_frost_titan', fire = state.currentBossType === 'boss_krampus';
+  const mid = ice ? 'rgba(20, 70, 120, 0.9)' : fire ? 'rgba(90, 20, 0, 0.9)' : 'rgba(120, 0, 20, 0.9)';
+  const side = ice ? 'rgba(10, 40, 80, 0.75)' : fire ? 'rgba(40, 10, 0, 0.75)' : 'rgba(0, 70, 30, 0.75)';
+  const g = ctx.createLinearGradient(bgX, bgY, bgX + bgWidth, bgY);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.18, side); g.addColorStop(0.5, mid); g.addColorStop(0.82, side); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(bgX, bgY, bgWidth, bgHeight);
+  // bordo a bastoncino di zucchero (rosso e bianco)
+  for (let i = 0; i < 40; i++) {
+    const x = bgX + 30 + (i / 40) * (bgWidth - 60);
+    ctx.fillStyle = i % 2 ? '#ffffff' : (ice ? '#5fd0ff' : '#ff2d3d'); ctx.globalAlpha = alpha * 0.8;
+    ctx.fillRect(x, bgY + 4, (bgWidth - 60) / 40 - 2, 5); ctx.fillRect(x, bgY + bgHeight - 9, (bgWidth - 60) / 40 - 2, 5);
+  }
+  // fiocchi di neve che cadono
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 26; i++) {
+    const fx = bgX + 40 + ((i * 97.3) % (bgWidth - 80)); const fy = bgY + 14 + ((i * 31.7 + state.time * 40) % (bgHeight - 28));
+    ctx.globalAlpha = alpha * (0.35 + 0.4 * ((i * 13) % 7) / 7); ctx.beginPath(); ctx.arc(fx, fy, 1.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = alpha; ctx.textAlign = 'center';
+  ctx.fillStyle = ice ? '#dff6ff' : '#ffd76b'; ctx.shadowColor = ice ? '#5fd0ff' : fire ? '#ff6a1f' : '#ff2d3d'; ctx.shadowBlur = 28;
+  ctx.font = '900 44px Orbitron, serif'; ctx.fillText(bossName, centerX, centerY);
+  ctx.shadowBlur = 10; ctx.font = 'bold 16px "Exo 2", serif'; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = alpha * 0.85;
+  ctx.fillText(subtitle, centerX, centerY + 34);
+  ctx.globalAlpha = alpha; ctx.shadowBlur = 0;
 }
 
 function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: string, x: number, y: number, size: number) {
