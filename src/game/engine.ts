@@ -530,8 +530,8 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
     mini_nutcracker: { radius: 38, hp: 260, speed: 60, expValue: 50, color: '#ff4d5e', pattern: 'boss' },
     mini_gift_mimic: { radius: 40, hp: 800, speed: 70, expValue: 70, color: '#c45cff', pattern: 'boss' },
     mini_dark_tree: { radius: 42, hp: 1500, speed: 45, expValue: 90, color: '#3dff9a', pattern: 'boss' },
-    boss_frost_titan: { radius: 90, hp: 2000 * timeMultiplier, speed: 32, expValue: 160, color: '#7fdcff', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.6 },
-    boss_krampus: { radius: 88, hp: 4200 * timeMultiplier, speed: 50, expValue: 180, color: '#ff5a1f', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.4 },
+    boss_frost_titan: { radius: 90, hp: 1600 * timeMultiplier, speed: 32, expValue: 160, color: '#7fdcff', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.6 },
+    boss_krampus: { radius: 88, hp: 3600 * timeMultiplier, speed: 50, expValue: 180, color: '#ff5a1f', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.4 },
     boss_santa: { radius: 96, hp: 7500 * timeMultiplier, speed: 40, expValue: 220, color: '#ff2d3d', pattern: 'boss', isBoss: true, bossPhase: 0, phaseTimer: 0, shootTimer: 0, shootInterval: 1.5 }
   };
   const base = { ...(baseEnemies[type] || baseEnemies['asteroid_small']) };
@@ -540,7 +540,8 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
   if (type.startsWith('boss_')) { const endlessMul = timeMultiplier / (1 + waveIdx * 0.22 + waveIdx * waveIdx * 0.004); base.hp = (base.hp / timeMultiplier) * (1 + waveIdx * 0.12) * endlessMul; }
   // Boss Rush: la vita cresce sempre, boss dopo boss, fino all'ultimo (1400 -> ~9000)
   // Boss Rush: stessa vita della modalita' normale (senza la crescita col tempo), un po' piu' bassa
-  if (type.startsWith('boss_') && state.gameMode === 'boss_rush') base.hp = (baseEnemies[type]?.hp || base.hp) / timeMultiplier * 0.8;
+  // (cresce un po' a ogni boss: senza nemici normali si sale di livello molto in fretta e gli ultimi boss duravano pochi secondi)
+  if (type.startsWith('boss_') && state.gameMode === 'boss_rush') base.hp = (baseEnemies[type]?.hp || base.hp) / timeMultiplier * (0.8 + 0.12 * (state.bossRushIndex || 0));
   // Mini boss: crescono come i boss; dal secondo giro (ondata 23 in poi) sono molto piu' forti
   if (type.startsWith('mini_')) { const cycle = Math.floor(Math.max(0, state.wave - 3) / 20); base.hp = base.hp * (1 + waveIdx * 0.12) * (1 + cycle * 2.5); }
   // Sciami: tantissimi ma con pochissima vita (non seguono la crescita normale)
@@ -551,7 +552,10 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
   const curseMul = type.startsWith('boss_') ? 1 : 1 + Math.max(0, state.player.curseLevel) / 100;
   // I danni dei nemici crescono col tempo (prima restavano 10 per tutta la partita: con un po' di armatura si era invincibili)
   // Danni: bassi all'inizio (meta' di prima), +12% per ogni ondata
-  let dmgMul = 0.5 * (1 + waveIdx * 0.12) * (state.gameMode === 'endless' && state.wave > 40 ? 1 + (state.wave - 40) * 0.05 : 1);
+  // Boss Rush: le ondate passano poche, quindi i danni dei boss crescono anche con il numero del boss
+  // (prima l'ultimo boss colpiva un terzo di quanto colpisce in modalita' normale e non faceva quasi danni)
+  const dmgIdx = type.startsWith('boss_') && state.gameMode === 'boss_rush' ? Math.max(waveIdx, 4 * (state.bossRushIndex || 0)) : waveIdx;
+  let dmgMul = 0.5 * (1 + dmgIdx * 0.12) * (state.gameMode === 'endless' && state.wave > 40 ? 1 + (state.wave - 40) * 0.05 : 1);
   // Dal 3o boss sconfitto in poi i nemici normali hanno sempre piu' vita e danno (e arrivano piu' numerosi, vedi spawn)
   const bossStep = postBossStep(state);
   if (bossStep > 0 && !type.startsWith('boss_')) { base.hp *= 1 + bossStep * 0.3; dmgMul *= 1 + bossStep * 0.4; }

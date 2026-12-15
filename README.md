@@ -104,4 +104,4 @@ Bomba di Antimateria). Si compra con soldi veri se nel catalogo Playgama esiste 
   (scheda Attive) e nelle carte del level up.
 - **Oggetti a terra**: cuori (curano il 25%) e magneti (raccolgono tutta l'esperienza).
 - **Rigenera**: nel level up si possono cambiare le 3 scelte (2 volte per partita, +1 per ogni boss; tasto R su PC).
-- **Boss Rush**: si parte con 300 di vita, senza potenziamenti del negozio e senza Buco Nero.
+- **Boss Rush**: si parte con 300 di vita, senza potenziamenti del negozio e senza Buco Nero. I boss diventano un po' piu' forti e piu' resistenti uno dopo l'altro.

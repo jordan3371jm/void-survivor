@@ -769,11 +769,12 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     } },
     { id: 'icicle_trail', weight: 2.5, run: c => {
       // ghiaccioli che cadono dove stai andando: bisogna continuare a muoversi
-      const n = 9 + Math.min(4, c.tier) + (c.enraged ? 3 : 0);
-      for (let i = 0; i < n; i++) c.at(i * 0.2, () => { const p = predicted(c.state, 0.45); strikeZone(c, p.x, p.y, 62, 0.9, 'icicle', '#9fe8ff', { burst: c.dmg }); });
-      for (let i = 0; i < n; i += 3) c.at(i * 0.2 + 0.9 * c.tele, () => playShoot('cryo_lance'));
+      // (bilanciamento: era la mossa che faceva piu' danni di tutto l'evento, ~1/3 della vita a ogni uso)
+      const n = 7 + Math.min(3, c.tier) + (c.enraged ? 3 : 0);
+      for (let i = 0; i < n; i++) c.at(i * 0.25, () => { const p = predicted(c.state, 0.45); strikeZone(c, p.x, p.y, 54, 0.9, 'icicle', '#9fe8ff', { burst: c.dmg * 0.6 }); });
+      for (let i = 0; i < n; i += 3) c.at(i * 0.25 + 0.9 * c.tele, () => playShoot('cryo_lance'));
       pose(c, 'shake', 0.6);
-      return n * 0.2 + 1.0;
+      return n * 0.25 + 1.0;
     } },
     { id: 'glacier_prison', weight: 2, run: c => {
       // un cerchio di schegge si materializza intorno al giocatore e si chiude verso il centro (c'e' un varco)
@@ -831,8 +832,8 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
       const n = c.enraged ? 4 : 3;
       for (let k = 0; k < n; k++) c.at(k * 0.6, () => {
         const a = c.aim() + (k % 2 ? 0.45 : -0.45);
-        cone(c, a, 300, 1.7, 0.5, 'birch', '#ff6a1f', c.dmg * 1.1);
-        c.at(0.5 * c.tele, () => {
+        cone(c, a, 300, 1.7, 0.65, 'birch', '#ff6a1f', c.dmg * 0.9);
+        c.at(0.65 * c.tele, () => {
           pose(c, 'swing', 0.35, k % 2 ? 1 : -1);
           c.ai.dash = { vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, t: 0.14 };
           playShoot('plasma_flamethrower');
@@ -950,8 +951,9 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'ho_ho_quake', weight: 2.5, run: c => {
       // tre risate, tre sobbalzi della pancia: ognuno manda un'onda a strisce di zucchero
       c.ai.anchor = 2.3 * c.tele; pose(c, 'laugh', 2.0);
-      const base = Math.random() * TAU; const turn = Math.random() < 0.5 ? 0.4 : -0.4;
-      for (let k = 0; k < 3; k++) c.at(0.3 + k * 0.62, () => { shockRing(c, 290, 28, 1.0, '#ff2d3d', 'candy', base + k * turn); c.state.screenShake = Math.max(c.state.screenShake, 0.4); playShoot('gravity_waves'); });
+      const base = Math.random() * TAU; const turn = Math.random() < 0.5 ? 0.3 : -0.3;
+      // (bilanciamento: ogni anello toglie meno vita, i varchi ruotano meno tra un'onda e l'altra)
+      for (let k = 0; k < 3; k++) c.at(0.3 + k * 0.62, () => { const r = shockRing(c, 290, 28, 1.1, '#ff2d3d', 'candy', base + k * turn); if (r) r.damage = c.dmg * 0.7; c.state.screenShake = Math.max(c.state.screenShake, 0.4); playShoot('gravity_waves'); });
       playShoot('boss_roar');
       return 2.4;
     } },
@@ -959,7 +961,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
       // srotola la lista dei cattivi e la usa come una frusta che spazza l'area
       const n = c.enraged ? 2 : 1; const dir = Math.random() < 0.5 ? 1 : -1;
       c.ai.anchor = 3.2 * c.tele; pose(c, 'shake', 0.9 * c.tele);
-      for (let i = 0; i < n; i++) beamFromBoss(c, { angle: c.aim() - dir * 0.7 + i * Math.PI, telegraph: 0.9, active: 2.3, width: 54, length: 760, dps: c.dmg * 1.4, style: 'scroll', color: '#f3e2b5', sweep: dir * 0.65, grow: 0.6 });
+      for (let i = 0; i < n; i++) beamFromBoss(c, { angle: c.aim() - dir * 0.7 + i * Math.PI, telegraph: 0.9, active: 2.3, width: 54, length: 760, dps: c.dmg * 1.0, style: 'scroll', color: '#f3e2b5', sweep: dir * 0.55, grow: 0.6 });
       c.at(0.9 * c.tele, () => playShoot('boss_beam'));
       return 3.3;
     } },

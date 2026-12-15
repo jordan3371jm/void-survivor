@@ -1366,7 +1366,25 @@ svg { flex-shrink: 0; }
 .vs-mode-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1240px; }
 @media (max-width: 1060px) and (min-width: 761px) { .vs-mode-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; } }
 @media (max-width: 760px) { .vs-mode-grid--4 { grid-template-columns: 1fr; } .vs-mode-bosses--xmas { grid-template-columns: repeat(3, 30px); } .vs-mode-bosses--xmas img { width: 30px; height: 30px; display: block !important; } }
-@media (orientation: landscape) and (max-height: 560px) { .vs-mode-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* telefono in orizzontale con 4 modalita' (evento di Natale attivo): schede compatte, cosi' "GIOCA" resta nello schermo */
+@media (orientation: landscape) and (max-height: 560px) {
+  .vs-mode-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .vs-screen--mode:has(.vs-mode-grid--4) .vs-eyebrow { display: none; }
+  .vs-mode-grid--4 .vs-mode-card { padding: 8px 8px 10px; gap: 4px; border-radius: 16px; }
+  .vs-mode-grid--4 .vs-mode-art { height: 44px; }
+  .vs-mode-grid--4 .vs-mode-ship { width: 44px; height: 44px; }
+  .vs-mode-grid--4 .vs-mode-glyph { width: 42px; height: 42px; border-radius: 14px; }
+  .vs-mode-grid--4 .vs-mode-glyph svg { width: 26px; height: 26px; }
+  .vs-mode-grid--4 .vs-mode-bosses img, .vs-mode-grid--4 .vs-mode-bosses--xmas img { width: 22px; height: 22px; }
+  .vs-mode-grid--4 .vs-mode-bosses, .vs-mode-grid--4 .vs-mode-bosses--xmas { grid-template-columns: repeat(3, 22px); }
+  .vs-mode-grid--4 .vs-mode-bosses img:nth-child(n + 4) { display: none !important; }
+  .vs-mode-grid--4 .vs-mode-lock { width: 34px; height: 34px; }
+  .vs-mode-grid--4 .vs-mode-lock svg { width: 16px; height: 16px; }
+  .vs-mode-grid--4 .vs-mode-title { font-size: 0.82rem; }
+  .vs-mode-grid--4 .vs-mode-desc { font-size: 0.66rem; line-height: 1.3; }
+  .vs-mode-grid--4 .vs-mode-badge, .vs-mode-grid--4 .vs-mode-progress { font-size: 0.66rem; }
+  .vs-mode-grid--4 .vs-mode-cta { min-height: 32px; margin-top: auto; }
+}
 
 .vs-xmas-banner {
   display: flex; align-items: center; gap: 12px; width: min(100%, 420px);
@@ -1406,3 +1424,21 @@ svg { flex-shrink: 0; }
   .vs-xmas-pack-body .vs-shop-note { text-align: center; }
 }
 .vs-xmas-reward { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border-radius: 14px; font-weight: 800; color: #ffd76b; background: rgba(255, 77, 94, 0.14); border: 1px solid rgba(255, 215, 107, 0.5); }
+
+/* Banner di Natale nel menu: su schermi bassi lo si compatta, cosi' la barra in basso resta visibile */
+@media (max-height: 720px) {
+  .vs-xmas-banner { padding: 5px 12px; }
+  .vs-xmas-banner img { width: 34px; height: 34px; }
+  .vs-xmas-banner-text small { font-size: 0.7rem; }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .vs-screen--home:has(.vs-xmas-banner) .vs-hero-ship { width: clamp(96px, 17vh, 170px); }
+  .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 70px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .vs-xmas-banner { padding: 3px 12px; }
+  .vs-xmas-banner img { width: 28px; height: 28px; }
+  .vs-xmas-banner-text small { display: none; }
+  .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 46px; }
+  .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 56px; }
+}
