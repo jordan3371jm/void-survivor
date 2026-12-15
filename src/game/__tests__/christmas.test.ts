@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createInitialState, updateGame, applyLevelUpChoice, spawnEnemy } from '../engine';
 import { isChristmasEventActive, CHRISTMAS_BOSSES, CHRISTMAS_MINIS } from '../christmas';
+import { bossMoveIds, forceBossMove } from '../bosses';
 import type { GameState, EnemyType } from '../types';
 
 const DT = 1 / 60;
@@ -56,5 +57,40 @@ describe('evento di Natale', () => {
       run(s, 60, () => { const ai = (b as any).ai; if (ai?.lastMove) moves.add(ai.lastMove); expect(Number.isFinite(b.pos.x) && Number.isFinite(b.pos.y)).toBe(true); });
       expect(moves.size).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('ogni mossa dei boss di Natale funziona: niente errori, giocatore e boss sempre in posizioni valide', () => {
+    const warn = console.warn; const warnings: unknown[] = [];
+    console.warn = (...a: unknown[]) => { warnings.push(a); };
+    try {
+      for (const type of [...CHRISTMAS_MINIS, ...CHRISTMAS_BOSSES]) {
+        const ids = bossMoveIds(type);
+        expect(ids.length).toBeGreaterThanOrEqual(3);
+        for (const id of ids) {
+          const s = createInitialState('starter', 'christmas');
+          s.player.hp = s.player.maxHp = 1e9;
+          s.wave = 15; s.eventWave = 15; s.nextBossWave = 999; s.bossSpawnCount = 3; s.time = 400;
+          const b = spawnEnemy(s, type);
+          if (type.startsWith('mini_')) b.isMini = true; else s.bossActive = true;
+          b.hp = b.maxHp = 1e9;
+          b.pos = { x: s.player.pos.x + 400, y: s.player.pos.y };
+          s.enemies.push(b);
+          updateGame(s, DT);
+          b.hp = b.maxHp * 0.4; // anche le mosse della seconda fase
+          forceBossMove(b, id);
+          let used = false; let projs = 0;
+          run(s, 7, st => {
+            if ((b as any).ai?.lastMove === id) used = true;
+            projs = Math.max(projs, st.projectiles.filter(p => !p.fromPlayer).length);
+            expect(Number.isFinite(b.pos.x) && Number.isFinite(b.pos.y)).toBe(true);
+            expect(Number.isFinite(st.player.pos.x) && Number.isFinite(st.player.pos.y)).toBe(true);
+          });
+          expect(used, `${type}: ${id}`).toBe(true);
+          expect(projs, `${type}: ${id} troppi proiettili`).toBeLessThan(400);
+          expect((b as any).__intangible ?? false, `${type}: ${id} resta intoccabile`).toBe(false);
+        }
+      }
+    } finally { console.warn = warn; }
+    expect(warnings).toEqual([]);
   });
 });

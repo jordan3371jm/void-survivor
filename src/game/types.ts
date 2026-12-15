@@ -102,6 +102,33 @@ export interface Projectile extends Entity {
   returning?: boolean;
   color: string;
   trail?: Vector2[];
+  /** aspetto disegnato a mano (proiettili dei boss di Natale) */
+  shape?: ProjShape;
+  /** comportamento speciale (proiettili dei boss di Natale) */
+  fx?: ProjFx;
+}
+
+export type ProjShape =
+  | 'snowball' | 'icicle' | 'shard' | 'snowflake' | 'cork' | 'nut' | 'ribbon' | 'bulb'
+  | 'ornament' | 'gift' | 'candycane' | 'coal' | 'reindeer';
+
+export interface ProjFx {
+  /** secondi di vita trascorsi */
+  t: number;
+  /** rotazione del disegno (rad/s) */
+  spin?: number;
+  /** boomerang: dopo `turnAt` secondi torna verso il boss `homeId` (o verso il punto di partenza) */
+  turnAt?: number; homeId?: string; homeX?: number; homeY?: number; speed?: number;
+  /** il raggio cresce di `grow` px/s fino a `growMax` */
+  grow?: number; growMax?: number;
+  /** attrito: la velocita' cala del `drag` per secondo */
+  drag?: number;
+  /** sospeso per `hold` secondi, poi parte a `holdSpeed` (verso il giocatore se holdAim, altrimenti lungo holdAngle) */
+  hold?: number; holdSpeed?: number; holdAim?: boolean; holdAngle?: number;
+  /** serpeggia: ampiezza (rad) e frequenza dell'oscillazione intorno alla direzione iniziale */
+  waveAmp?: number; waveFreq?: number; baseAngle?: number;
+  /** quando scade si rompe in frammenti */
+  split?: { count: number; speed: number; damage: number; color: string; shape?: ProjShape; drag?: number };
 }
 
 export interface Particle {

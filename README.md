@@ -77,14 +77,18 @@ Durante l'evento compare la modalità **Natale** nella scelta della partita e un
 Nevica, e tutti i nemici sono natalizi: pupazzi di neve, omini di pan di zenzero, palline
 esplosive, caccia degli elfi (sparano), sciami di bastoncini di zucchero e renne cyborg.
 
+Le mosse dei boss di Natale sono tutte diverse da quelle degli altri boss e hanno animazioni proprie:
+i boss saltano, girano come trottole, spariscono nel camino, ridono sobbalzando; gli oggetti vengono
+lanciati a parabola o cadono dall'alto con l'ombra che si stringe.
+
 | Ondata | Avversario | Mosse |
 |---|---|---|
-| 3 | Mini boss: Schiaccianoci Corazzato | cannonata, carica con la sciabola, croce di sciabole |
-| 5 | Boss: Colosso di Ghiaccio | pioggia di ghiaccioli, soffio gelido, valanga, bufera, pupazzi di neve, schianto glaciale, prigione di ghiaccio (fase 2) |
-| 8 | Mini boss: Regalo Mimic | morso, pacchi bomba, nastri |
-| 10 | Boss: Krampus | frusta di catene, sferzata di betulla, pozze infernali, balzo, rintocco della campana, elfi cattivi, tempesta di carbone (fase 2) |
-| 13 | Mini boss: Albero Corrotto | fili di luci, pioggia di palline, aghi |
-| 15 | Boss finale: Babbo Natale Oscuro | pacchi bomba, mitragliatrice di caramelle, carica con la slitta e renne, onde «Ho ho ho», lista dei cattivi, discesa dal camino, stella cometa, palla di neve (fase 2), esercito di elfi (fase 2) |
+| 3 | Mini boss: Schiaccianoci Corazzato | fila di soldatini (tappi in parallelo con un varco), salto schiaccianoci (gusci di noce), trottola di sciabole |
+| 5 | Boss: Colosso di Ghiaccio | crepe di spuntoni, palla di neve gigante che cresce ed esplode, scia di ghiaccioli che cadono, gabbia di ghiaccio che si chiude, bufera con vento, pupazzi di neve; fase 2: salto del titano |
+| 8 | Mini boss: Regalo Mimic | morso con il coperchio, scatole a sorpresa con pupazzo a molla, nastri boomerang |
+| 10 | Boss: Krampus | catena uncinata che tira, frustate di betulla a ventaglio, mortaio di carbone (pozze di fuoco), colonne infernali a raggiera, sacco dei cattivi che risucchia, elfi di pan di zenzero; fase 2: gabbia di catene |
+| 13 | Mini boss: Albero Corrotto | serpenti di luci colorate, palline che cadono e si frantumano, radici di aghi |
+| 15 | Boss finale: Babbo Natale Oscuro | pioggia di regali, bastoncini boomerang, volo della slitta, agguato dal camino, «HO HO HO» con onde a strisce, lista dei cattivi che si srotola, elfi; fase 2: sacco dei giocattoli, carica delle renne, palla di neve di vetro che intrappola |
 
 Battere Babbo Natale vince la partita; la prima vittoria regala 50.000 monete e 100 diamanti.
 Nel negozio c'è il **Pacchetto di Natale** con la nave **Slitta Cometa** (parte con Zero Assoluto e
