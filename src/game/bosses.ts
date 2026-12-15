@@ -41,6 +41,8 @@ export interface BossHazard {
   vx: number; vy: number;
   /** oggetto lanciato: parte da qui e cade sulla zona con una parabola */
   fromX?: number; fromY?: number;
+  /** boss che ha creato la zona: se muore, i suoi attacchi in arrivo spariscono */
+  owner?: string;
   /** cupola: il giocatore era dentro quando si e' chiusa */
   trapped?: boolean;
   telegraph: number; active: number; t: number;
@@ -78,6 +80,9 @@ const dist = (a: Vector2, b: Vector2) => Math.hypot(a.x - b.x, a.y - b.y);
 const ang = (a: Vector2, b: Vector2) => Math.atan2(b.y - a.y, b.x - a.x);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+/** Boss di cui si stanno eseguendo le mosse (per collegare le zone a chi le ha create). */
+let hazardOwner: string | undefined;
+
 function hazards(state: GameState): BossHazard[] {
   if (!state.bossHazards) state.bossHazards = [];
   return state.bossHazards as BossHazard[];
@@ -88,7 +93,7 @@ function addHazard(state: GameState, h: Partial<BossHazard> & Pick<BossHazard, '
     id: newId(), angle: 0, length: 0, width: 0, sweep: 0, trackTelegraph: false, trackActive: 0,
     radius: 0, ringSpeed: 0, gapAngle: 0, gapSize: 0, gapCount: 1, maxRadius: 1600, pull: 0, t: 0,
     spread: 0, growTime: 0, vx: 0, vy: 0,
-    continuous: false, hit: false, harmless: false, ...h,
+    continuous: false, hit: false, harmless: false, owner: hazardOwner, ...h,
   };
   hazards(state).push(full);
   return full;
@@ -1026,6 +1031,12 @@ function isIntangible(ai: BossAI): boolean {
 
 /** Aggiorna movimento e attacchi di un boss (chiamata ogni frame dal motore). */
 export function updateBoss(state: GameState, boss: Enemy, dt: number, toPlayer: Vector2): void {
+  // le zone create durante le mosse di questo boss ricordano chi le ha create
+  hazardOwner = boss.id;
+  try { updateBossInner(state, boss, dt, toPlayer); } finally { hazardOwner = undefined; }
+}
+
+function updateBossInner(state: GameState, boss: Enemy, dt: number, toPlayer: Vector2): void {
   const ai = getAI(state, boss);
   ai.time += dt;
 
@@ -1196,7 +1207,10 @@ export function updateBossHazards(state: GameState, dt: number): void {
 /** Rimuove tutte le zone di un boss (quando muore). */
 export function clearBossHazards(state: GameState, bossId?: string, onlyOwn = false): void {
   const list = hazards(state);
-  for (let i = list.length - 1; i >= 0; i--) if (!bossId || list[i].followBoss === bossId || (!onlyOwn && list[i].followBoss === undefined)) list.splice(i, 1);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const h = list[i];
+    if (!bossId || h.followBoss === bossId || h.owner === bossId || (!onlyOwn && h.followBoss === undefined && h.owner === undefined)) list.splice(i, 1);
+  }
 }
 
 // ---------------------------------------------------------------------------

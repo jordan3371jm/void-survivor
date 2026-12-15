@@ -1171,7 +1171,8 @@ function updateProjectiles(state: GameState, gameDt: number): void {
 }
 
 export function updateGame(state: GameState, dt: number): void {
-  if (state.gameOver || state.paused || state.levelUpPending || state.chestPending) return;
+  // durante l'offerta "rinasci" il gioco resta fermo (lo fa gia' l'interfaccia: qui per sicurezza)
+  if (state.gameOver || state.paused || state.levelUpPending || state.chestPending || state.revivePending) return;
   // Il timer del gioco accumula il tempo REALE (non influenzato dal speed multiplier)
   state.time += dt;
   // Applica speed multiplier per il gameplay
@@ -1446,8 +1447,10 @@ function drawSnowfall(ctx: CanvasRenderingContext2D, state: GameState, width: nu
     const depth = 0.4 + ((i * 37) % 10) / 16; // fiocchi vicini: piu' grandi e veloci
     const sx = (i * 173.7 + Math.sin(state.time * 0.8 + i) * 25 * depth - state.camera.x * 0.3 * depth) % width;
     const sy = (i * 91.3 + state.time * 38 * depth - state.camera.y * 0.3 * depth) % height;
-    ctx.globalAlpha = 0.25 + depth * 0.35;
-    ctx.beginPath(); ctx.arc((sx + width) % width, (sy + height) % height, 0.8 + depth * 1.6, 0, Math.PI * 2); ctx.fill();
+    // fiocchi abbastanza grandi da non confondersi con le stelle dello sfondo
+    const x = (sx + width) % width, y = (sy + height) % height, r = 1.3 + depth * 2.2;
+    ctx.globalAlpha = 0.5 + depth * 0.3;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
 }

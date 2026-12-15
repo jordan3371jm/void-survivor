@@ -80,7 +80,7 @@ describe('evento di Natale', () => {
           forceBossMove(b, id);
           let used = false; let projs = 0;
           run(s, 7, st => {
-            if ((b as any).ai?.lastMove === id) used = true;
+            if ((b as any).ai?.lastMove === id) { used = true; (b as any).ai.cooldown = 100; } // dopo questa mossa, nessun'altra
             projs = Math.max(projs, st.projectiles.filter(p => !p.fromPlayer).length);
             expect(Number.isFinite(b.pos.x) && Number.isFinite(b.pos.y)).toBe(true);
             expect(Number.isFinite(st.player.pos.x) && Number.isFinite(st.player.pos.y)).toBe(true);
@@ -92,5 +92,20 @@ describe('evento di Natale', () => {
       }
     } finally { console.warn = warn; }
     expect(warnings).toEqual([]);
+  });
+
+  it('se un mini boss muore a meta\' salto, il suo atterraggio non colpisce piu\'', () => {
+    const s = createInitialState('starter', 'christmas');
+    s.wave = 3; s.eventWave = 3; s.nextBossWave = 999; s.time = 100; s.enemies = [];
+    const m = spawnEnemy(s, 'mini_nutcracker'); m.isMini = true; m.hp = m.maxHp = 1e6;
+    m.pos = { x: s.player.pos.x + 300, y: s.player.pos.y };
+    s.enemies.push(m);
+    updateGame(s, DT);
+    forceBossMove(m, 'nut_leap');
+    run(s, 0.5);
+    expect((s.bossHazards as any[]).some(h => h.style === 'land')).toBe(true);
+    m.hp = 0; // muore in volo
+    run(s, 0.05);
+    expect((s.bossHazards as any[]).some(h => h.style === 'land')).toBe(false);
   });
 });
