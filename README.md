@@ -71,6 +71,26 @@ Ogni boss successivo nella stessa partita è più forte.
 | Imperatore del Vuoto | lance del vuoto, nova oscura, giudizio a croce, teletrasporto |
 | Orrore Cosmico | sguardi della follia, squarci nella realtà, tempesta di occhi, evocazioni, abisso (fase 2) |
 
+## Evento di Natale (1 dicembre 2026 - 10 gennaio 2027)
+
+Durante l'evento compare la modalità **Natale** nella scelta della partita e un banner nella home.
+Nevica, e tutti i nemici sono natalizi: pupazzi di neve, omini di pan di zenzero, palline
+esplosive, caccia degli elfi (sparano), sciami di bastoncini di zucchero e renne cyborg.
+
+| Ondata | Avversario | Mosse |
+|---|---|---|
+| 3 | Mini boss: Schiaccianoci Corazzato | cannonata, carica con la sciabola, croce di sciabole |
+| 5 | Boss: Colosso di Ghiaccio | pioggia di ghiaccioli, soffio gelido, valanga, bufera, pupazzi di neve, schianto glaciale, prigione di ghiaccio (fase 2) |
+| 8 | Mini boss: Regalo Mimic | morso, pacchi bomba, nastri |
+| 10 | Boss: Krampus | frusta di catene, sferzata di betulla, pozze infernali, balzo, rintocco della campana, elfi cattivi, tempesta di carbone (fase 2) |
+| 13 | Mini boss: Albero Corrotto | fili di luci, pioggia di palline, aghi |
+| 15 | Boss finale: Babbo Natale Oscuro | pacchi bomba, mitragliatrice di caramelle, carica con la slitta e renne, onde «Ho ho ho», lista dei cattivi, discesa dal camino, stella cometa, palla di neve (fase 2), esercito di elfi (fase 2) |
+
+Battere Babbo Natale vince la partita; la prima vittoria regala 50.000 monete e 100 diamanti.
+Nel negozio c'è il **Pacchetto di Natale** con la nave **Slitta Cometa** (parte con Zero Assoluto e
+Bomba di Antimateria). Si compra con soldi veri se nel catalogo Playgama esiste il prodotto
+`christmas_pack`, altrimenti con 300 diamanti. La slitta resta del giocatore anche dopo l'evento.
+
 ## Progressione in partita
 
 - **Scrigno del tesoro**: ogni boss sconfitto lascia uno scrigno. Aprendolo si potenziano fino a

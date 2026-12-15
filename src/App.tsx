@@ -17,7 +17,8 @@ import { ShipIcon } from './components/shipIcon';
 import { checkAndCompleteAchievements } from './game/achievementChecker';
 import { recordRunForDailyChallenges, countClaimable } from './game/dailyChallenges';
 import { autopilotDir, autopilotChoice } from './game/autopilot';
-import { SHIPS, PACKS, grantPack, AD_REWARDS, DIAMOND_EXCHANGE, ACTIVE_ABILITIES, PASSIVE_ABILITIES } from './ui/catalog';
+import { SHIPS, PACKS, grantPack, AD_REWARDS, DIAMOND_EXCHANGE, ACTIVE_ABILITIES, PASSIVE_ABILITIES, CHRISTMAS_PACK_DIAMOND_VERSION } from './ui/catalog';
+import { isChristmasEventActive, msUntilChristmasEnd, CHRISTMAS_PACK_DIAMONDS, CHRISTMAS_FIRST_WIN_REWARD, CHRISTMAS_BOSSES } from './game/christmas';
 import type { Pack } from './ui/catalog';
 import { L, packTitle, clean, isWeakDevice, formatTime, Currency, TopBar, Toggle } from './ui/common';
 import { SettingsScreen } from './ui/SettingsScreen';
@@ -35,7 +36,7 @@ const ASSET_BASE_URL: string = import.meta.env.BASE_URL || '/';
 const BOSS_ICON_LIST = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
 
 type Screen = 'home' | 'upgrades' | 'ships' | 'settings' | 'playing' | 'shop';
-type GameMode = 'normal' | 'endless' | 'boss_rush';
+type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas';
 
 interface FinalStats {
   score: number; time: number; kills: number; level: number; wave: number;
@@ -79,6 +80,8 @@ export default function App() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
   const [doubleCoinsClaimed, setDoubleCoinsClaimed] = useState(false);
+  // evento di Natale: premio della prima vittoria contro Babbo Natale appena consegnato (mostrato nella vittoria)
+  const [christmasRewardGranted, setChristmasRewardGranted] = useState(false);
   const [revivePending, setRevivePending] = useState(false);
   const [showDamageStats, setShowDamageStats] = useState(false);
   const [showSpeedModal, setShowSpeedModal] = useState(false);
@@ -367,6 +370,11 @@ export default function App() {
       diamonds: storeRef.current.diamonds + state.diamondsEarned,
       points: storeRef.current.points + state.player.points,
     };
+    // Evento di Natale: la prima vittoria contro Babbo Natale vale un premio extra (una volta sola)
+    if (state.gameMode === 'christmas' && state.victory && !ns.christmasWinRewarded) {
+      ns = { ...ns, coins: ns.coins + CHRISTMAS_FIRST_WIN_REWARD.coins, diamonds: ns.diamonds + CHRISTMAS_FIRST_WIN_REWARD.diamonds, christmasWinRewarded: true };
+      setChristmasRewardGranted(true);
+    }
     if (!ns.userProfile) ns = { ...ns, userProfile: createUserProfile('local@player.com', 'Giocatore Locale', DEFAULT_AVATAR) };
     ns = addHighScore(ns, score, state.kills, state.time, state.player.level);
 
@@ -581,6 +589,8 @@ export default function App() {
       const engine = await ensureGameEngine();
       finalizeRun(); // sicurezza: la partita precedente viene sempre accreditata una sola volta
       const s = storeRef.current;
+      if (mode === 'christmas' && !isChristmasEventActive()) mode = 'normal'; // evento finito
+      setChristmasRewardGranted(false);
       const newState = engine.createInitialState(s.currentShip as any, mode);
       // Potenziamenti del negozio: non valgono nella Boss Rush (senza nemici normali la renderebbero troppo facile)
       if (mode !== 'boss_rush') {
@@ -973,7 +983,21 @@ export default function App() {
   // ---------------------------------------------------------------------------
   if (showModeSelection && screen === 'home') {
     const maxWaveReached = store.userProfile?.maxWave || 0;
-    const modes = [
+    const xmasDays = Math.ceil(msUntilChristmasEnd() / 86400000);
+    const modes: { id: GameMode; unlocked: boolean; need: number; accent: string; title: string; desc: string; art: React.ReactNode; badge: string }[] = [
+      ...(isChristmasEventActive() ? [{
+        id: 'christmas' as const, unlocked: true, need: 0, accent: 'xmas',
+        title: L(lang, 'Evento di Natale', 'Christmas Event', 'Evento de Navidad', 'Événement de Noël', '圣诞活动'),
+        desc: L(lang, '15 ondate di nemici natalizi, 3 mini boss e 3 boss. Il boss finale è Babbo Natale!', '15 waves of festive foes, 3 mini bosses and 3 bosses. The final boss is Santa!', '15 oleadas de enemigos navideños, 3 mini jefes y 3 jefes. ¡El jefe final es Papá Noel!', '15 vagues d’ennemis festifs, 3 mini boss et 3 boss. Le boss final est le Père Noël !', '15波圣诞敌人、3个小头目和3个头目。最终头目是圣诞老人！'),
+        art: (
+          <div className="vs-mode-bosses vs-mode-bosses--xmas">
+            {CHRISTMAS_BOSSES.map((b) => (
+              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${b}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
+            ))}
+          </div>
+        ),
+        badge: L(lang, `Fino al 10 gennaio · ancora ${xmasDays} g`, `Until January 10 · ${xmasDays}d left`, `Hasta el 10 de enero · quedan ${xmasDays} d`, `Jusqu’au 10 janvier · encore ${xmasDays} j`, `截至1月10日 · 剩余${xmasDays}天`),
+      }] : []),
       {
         id: 'normal' as const, unlocked: true, need: 0, accent: 'teal',
         title: t(lang, 'normal_mode'), desc: t(lang, 'normal_mode_desc'),
@@ -1005,7 +1029,7 @@ export default function App() {
         <TopBar title={t(lang, 'select_mode')} onBack={() => setShowModeSelection(false)} lang={lang} right={<Currency store={store} compact />} />
         <main className="vs-content vs-content--center">
           <p className="vs-eyebrow">{L(lang, 'SCEGLI LA TUA MISSIONE', 'SELECT YOUR MISSION', 'ELIGE TU MISIÓN', 'CHOISIS TA MISSION', '选择你的任务')}</p>
-          <div className="vs-mode-grid">
+          <div className={`vs-mode-grid${modes.length > 3 ? ' vs-mode-grid--4' : ''}`}>
             {modes.map((m) => (
               <button
                 key={m.id}
@@ -1110,6 +1134,16 @@ export default function App() {
             <button type="button" className="vs-btn vs-btn--primary vs-btn--xl vs-start" onClick={() => { resumeAudio(); setShowModeSelection(true); }}>
               <Rocket size={22} aria-hidden="true" />{clean(t(lang, 'startRun'))}
             </button>
+            {isChristmasEventActive() && (
+              <button type="button" className="vs-xmas-banner" onClick={() => { resumeAudio(); setShowModeSelection(true); }}>
+                <img src={`${ASSET_BASE_URL}assets/icons/boss_santa.webp`} alt="" width={44} height={44} draggable={false} />
+                <span className="vs-xmas-banner-text">
+                  <b>{L(lang, 'Evento di Natale', 'Christmas Event', 'Evento de Navidad', 'Événement de Noël', '圣诞活动')}</b>
+                  <small>{L(lang, 'Sconfiggi Babbo Natale · fino al 10 gennaio', 'Defeat Santa · until January 10', 'Derrota a Papá Noel · hasta el 10 de enero', 'Bats le Père Noël · jusqu’au 10 janvier', '击败圣诞老人 · 截至1月10日')}</small>
+                </span>
+                <Gift size={22} aria-hidden="true" />
+              </button>
+            )}
             <div className="vs-menu-grid">
               <button type="button" className="vs-menu-btn" onClick={() => goTo('upgrades')}>
                 <span className="vs-menu-icon vs-tone-orange"><Zap size={20} /></span>{t(lang, 'upgrades')}
@@ -1363,7 +1397,11 @@ export default function App() {
           <AbilityIcon type={ship.ability} color={abilityInfo.color} size={22} />
           <span>{t(lang, abilityInfo.name)}</span>
         </div>
-        {!owned && ship.iap && iapPrices ? (
+        {!owned && ship.event ? (
+          <button type="button" className="vs-btn vs-btn--sm vs-btn--block vs-btn--primary" onClick={() => goTo('shop')}>
+            <Gift size={15} />{packTitle(lang, 'christmas_pack')}
+          </button>
+        ) : !owned && ship.iap && iapPrices ? (
           <button
             type="button"
             className="vs-btn vs-btn--sm vs-btn--block vs-btn--primary"
@@ -1410,6 +1448,47 @@ export default function App() {
       <div className="vs-screen">
         <TopBar title={clean(t(lang, 'shop'))} icon={<ShoppingBag size={22} />} onBack={() => goTo('home')} lang={lang} right={<Currency store={store} compact />} />
         <main className="vs-content vs-content--wide">
+          {isChristmasEventActive() && (() => {
+            const owned = !!store.ships.sleigh_ship;
+            const realMoney = !!(iapPrices && iapPrices['christmas_pack']);
+            const pk = realMoney ? PACKS.find(p => p.id === 'christmas_pack')! : CHRISTMAS_PACK_DIAMOND_VERSION;
+            const canAfford = realMoney || store.diamonds >= CHRISTMAS_PACK_DIAMONDS;
+            return (<>
+              <h2 className="vs-section-title vs-text-xmas"><Gift size={18} />{L(lang, 'Speciale di Natale', 'Christmas special', 'Especial de Navidad', 'Spécial Noël', '圣诞特惠')}</h2>
+              <article className="vs-card vs-xmas-pack">
+                <div className="vs-xmas-pack-art"><ShipIcon shipType="sleigh_ship" color="#ff4d5e" size={170} className="vs-ship-img" /></div>
+                <div className="vs-xmas-pack-body">
+                  <span className="vs-pack-title">{packTitle(lang, 'christmas_pack')}</span>
+                  <span className="vs-xmas-pack-until"><Timer size={14} />{L(lang, 'Disponibile fino al 10 gennaio 2027', 'Available until January 10, 2027', 'Disponible hasta el 10 de enero de 2027', 'Disponible jusqu’au 10 janvier 2027', '供应至2027年1月10日')}</span>
+                  <span className="vs-pack-items">
+                    <span><Rocket size={18} />{t(lang, 'ship_sleigh')}</span>
+                    {pk.coins > 0 && <span className="vs-text-gold"><Coins size={18} />{pk.coins.toLocaleString()}</span>}
+                    {pk.diamonds > 0 && <span className="vs-text-cyan"><Gem size={18} />{pk.diamonds.toLocaleString()}</span>}
+                  </span>
+                  <p className="vs-shop-note">{L(lang, 'La slitta di Babbo Natale trasformata in astronave: parte con due armi, Zero Assoluto e Bomba di Antimateria. Resta tua per sempre.', "Santa's sleigh turned into a starship: it starts with two weapons, Absolute Zero and Antimatter Bomb. Yours to keep forever.", 'El trineo de Papá Noel convertido en nave: empieza con dos armas, Cero Absoluto y Bomba de Antimateria. Tuya para siempre.', 'Le traîneau du Père Noël devenu vaisseau : il démarre avec deux armes, Zéro Absolu et Bombe d’Antimatière. À toi pour toujours.', '圣诞老人的雪橇化身飞船：开局拥有两件武器——绝对零度和反物质炸弹。永久拥有。')}</p>
+                  {owned ? (
+                    <span className="vs-claimed"><Check size={18} />{clean(t(lang, 'owned'))}</span>
+                  ) : (
+                    <button type="button" className={`vs-btn vs-btn--block ${canAfford ? 'vs-btn--primary' : 'vs-btn--muted'}`} disabled={iapBusy || !canAfford}
+                      onClick={async () => {
+                        if (realMoney) {
+                          setIapBusy(true);
+                          const ok = await playgama.purchase('christmas_pack');
+                          if (ok) commitStore(grantPack(storeRef.current, pk));
+                          setIapBusy(false);
+                        } else {
+                          const c = storeRef.current;
+                          if (c.diamonds < CHRISTMAS_PACK_DIAMONDS || c.ships.sleigh_ship) return;
+                          commitStore(grantPack({ ...c, diamonds: c.diamonds - CHRISTMAS_PACK_DIAMONDS }, pk));
+                        }
+                      }}>
+                      {realMoney ? <><ShoppingBag size={16} />{iapPrices!['christmas_pack']}</> : <><Gem size={16} />{CHRISTMAS_PACK_DIAMONDS}</>}
+                    </button>
+                  )}
+                </div>
+              </article>
+            </>);
+          })()}
           {playgama.isRewardedSupported() && (<>
             <h2 className="vs-section-title vs-text-gold"><Clapperboard size={18} />{L(lang, 'Gratis con una pubblicità', 'Free with an ad', 'Gratis con un anuncio', 'Gratuit avec une pub', '看广告免费领取')}</h2>
             <div className="vs-grid vs-grid--exchange">
@@ -1433,7 +1512,7 @@ export default function App() {
           {iapPrices && (<>
             <h2 className="vs-section-title vs-text-violet"><ShoppingBag size={18} />{L(lang, 'Pacchetti', 'Packs', 'Paquetes', 'Packs', '礼包')}</h2>
             <div className="vs-grid vs-grid--packs">
-              {PACKS.filter(pk => !(pk.id === 'starter_pack' && (store.iapGranted || []).includes('starter_pack')) && !(pk.speed && store.speedX2Owned)).map(pk => (
+              {PACKS.filter(pk => pk.id !== 'christmas_pack' && !(pk.id === 'starter_pack' && (store.iapGranted || []).includes('starter_pack')) && !(pk.speed && store.speedX2Owned)).map(pk => (
                 <article key={pk.id} className={`vs-card vs-pack-card${pk.id === 'starter_pack' || pk.id === 'mega_pack' ? ' is-special' : ''}`}>
                   <span className="vs-pack-title">{packTitle(lang, pk.id)}</span>
                   <span className="vs-pack-items">
@@ -1489,7 +1568,7 @@ export default function App() {
         <TopBar title={t(lang, 'astronavi')} icon={<Rocket size={22} />} onBack={() => goTo('home')} lang={lang} right={<Currency store={store} compact />} />
         <main className="vs-content vs-content--wide">
           <div className="vs-grid vs-grid--ships">
-            {SHIPS.map(renderShipCard)}
+            {SHIPS.filter(sh => !sh.event || store.ships[sh.type as keyof typeof store.ships] || isChristmasEventActive()).map(renderShipCard)}
           </div>
         </main>
       </div>
@@ -1700,6 +1779,13 @@ export default function App() {
                 <span className="vs-chip vs-chip--gem"><Gem size={16} />+{finalStats.diamonds}</span>
                 {finalStats.points > 0 && <span className="vs-chip vs-chip--star"><Star size={16} />+{finalStats.points}</span>}
               </div>
+              {christmasRewardGranted && (
+                <div className="vs-xmas-reward">
+                  <Gift size={18} />{L(lang, 'Premio dell’evento di Natale', 'Christmas event reward', 'Premio del evento de Navidad', 'Récompense de l’événement de Noël', '圣诞活动奖励')}
+                  <span className="vs-chip vs-chip--coin"><Coins size={16} />+{CHRISTMAS_FIRST_WIN_REWARD.coins.toLocaleString()}</span>
+                  <span className="vs-chip vs-chip--gem"><Gem size={16} />+{CHRISTMAS_FIRST_WIN_REWARD.diamonds}</span>
+                </div>
+              )}
               {finalStats.coins > 0 && playgama.isRewardedSupported() && (doubleCoinsClaimed ? (
                 <div className="vs-claimed"><Check size={18} />{clean(t(lang, 'reward_already_claimed'))}</div>
               ) : (

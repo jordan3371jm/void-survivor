@@ -9,7 +9,9 @@ import { playShoot } from './audio';
 
 export type HazardStyle =
   | 'superlaser' | 'turbolaser' | 'acid' | 'dash' | 'tail' | 'screech' | 'tentacle' | 'eldritch' | 'eye'
-  | 'tractor' | 'grid' | 'ink' | 'whirlpool' | 'blackhole' | 'cosmic' | 'star' | 'void' | 'nova' | 'rift' | 'gaze';
+  | 'tractor' | 'grid' | 'ink' | 'whirlpool' | 'blackhole' | 'cosmic' | 'star' | 'void' | 'nova' | 'rift' | 'gaze'
+  // evento di Natale
+  | 'frost' | 'hellfire' | 'gift' | 'chain' | 'candy' | 'snowglobe';
 
 export interface BossHazard {
   id: string;
@@ -562,6 +564,186 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'abyss_grid', weight: 2.5, run: c => checkerboard(c, 'rift', '#ffef7a', 140) },
     { id: 'eye_rings', weight: 2, run: c => gappedRings(c, c.enraged ? 7 : 5, 26, 200, '#ffd23d') },
   ],
+  // =====================================================================
+  // EVENTO DI NATALE
+  // =====================================================================
+  // Schiaccianoci Corazzato (mini, ondata 3): raffica di palle di cannone, carica con la sciabola, fendente a croce.
+  mini_nutcracker: [
+    { id: 'cannon', weight: 3, run: c => {
+      for (let v = 0; v < 3; v++) c.at(v * 0.5, () => { const a = c.aim(); for (let i = -1; i <= 1; i++) bullet(c.state, c.boss.pos.x, c.boss.pos.y, a + i * 0.3, 220, c.dmg * 0.6, '#ffd76b', 9); playShoot('boss_bolt'); });
+      return 1.8;
+    } },
+    { id: 'saber_charge', weight: 2, run: c => { dashAt(c, 1.0, 680); return 2.1; } },
+    { id: 'saber_cross', weight: 1.5, run: c => {
+      c.ai.anchor = 2.0 * c.tele; const a = Math.random() * TAU;
+      for (let i = 0; i < 2; i++) beamFromBoss(c, { angle: a + i * Math.PI / 2, telegraph: 1.2, active: 0.5, width: 30, length: 520, burst: c.dmg * 1.2, style: 'candy', color: '#ffd76b' });
+      for (let i = 0; i < 2; i++) beamFromBoss(c, { angle: a + Math.PI + i * Math.PI / 2, telegraph: 1.2, active: 0.5, width: 30, length: 520, burst: c.dmg * 1.2, style: 'candy', color: '#ffd76b' });
+      c.at(1.2 * c.tele, () => playShoot('boss_slam'));
+      return 2.1;
+    } },
+  ],
+  // Regalo Mimic (mini, ondata 8): balzo con le fauci, pacchi-bomba intorno al giocatore, anelli di nastri.
+  mini_gift_mimic: [
+    { id: 'chomp', weight: 2.5, run: c => { dashAt(c, 0.85, 780); c.at(0.85 * c.tele + 0.6, () => radialBurst(c, 12, 190, '#d58cff')); return 2.1; } },
+    { id: 'gift_bombs', weight: 2.5, run: c => {
+      const p = c.state.player.pos;
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + Math.random(); strikeZone(c, p.x + Math.cos(a) * 120, p.y + Math.sin(a) * 120, 70, 1.25, 'gift', '#c45cff', { burst: c.dmg }); }
+      c.at(1.25 * c.tele, () => playShoot('boss_slam'));
+      return 1.9;
+    } },
+    { id: 'ribbons', weight: 2, run: c => gappedRings(c, 3, 18, 175, '#ffd76b') },
+  ],
+  // Albero Corrotto (mini, ondata 13): luci elettriche rotanti, pioggia di palline, spirale di aghi.
+  mini_dark_tree: [
+    { id: 'string_lights', weight: 2.5, run: c => rotatingCross(c, 3, 'candy', '#3dff9a', 0.45, 620) },
+    { id: 'ornament_rain', weight: 2.5, run: c => {
+      for (let i = 0; i < 8; i++) c.at(i * 0.14, () => { const p = c.state.player.pos; strikeZone(c, p.x + rnd(-240, 240), p.y + rnd(-240, 240), 62, 1.0, 'gift', i % 2 ? '#ff4040' : '#ffd76b', { burst: c.dmg }); });
+      c.at(1.0 * c.tele, () => playShoot('boss_slam'));
+      return 2.3;
+    } },
+    { id: 'needles', weight: 2, run: c => { spiral(c, 3, 1.6, 8, 180, 0.3, '#3dff9a'); return 1.9; } },
+  ],
+
+  // COLOSSO DI GHIACCIO (boss, ondata 5): pioggia di stalattiti, soffio gelido, valanga, bufera, lastre di ghiaccio
+  boss_frost_titan: [
+    { id: 'icicle_rain', weight: 3, run: c => {
+      const n = 7 + c.tier + (c.enraged ? 4 : 0);
+      for (let i = 0; i < n; i++) c.at(i * 0.12, () => {
+        const p = c.state.player.pos; const a = Math.random() * TAU, r = Math.random() < 0.3 ? 0 : rnd(40, 300);
+        strikeZone(c, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 58, 0.95, 'frost', '#9fe8ff', { burst: c.dmg });
+      });
+      c.at(0.95 * c.tele, () => playShoot('cryo_lance'));
+      return n * 0.12 + 1.0;
+    } },
+    { id: 'frost_breath', weight: 2.5, run: c => {
+      const dir = Math.random() < 0.5 ? 1 : -1; const a = c.aim() - dir * 0.8;
+      c.ai.anchor = 3.0 * c.tele;
+      beamFromBoss(c, { angle: a, telegraph: 1.0, active: 1.9, width: 70, length: 900, dps: c.dmg * 1.5, style: 'frost', color: '#7fdcff', sweep: dir * 0.75 });
+      c.at(1.0 * c.tele, () => playShoot('boss_beam'));
+      return 3.0;
+    } },
+    { id: 'avalanche', weight: 2.5, run: c => wallSweep(c, 'frost', '#bff0ff', { angle: c.aim() + Math.PI / 2 }) },
+    { id: 'blizzard', weight: 2, run: c => gappedRings(c, c.enraged ? 6 : 4, 22, 185, '#dff6ff') },
+    { id: 'snowmen', weight: 1.5, run: c => { summon(c.state, c.boss, 'xmas_snowman', 4 + Math.floor(c.tier / 2)); playShoot('boss_roar'); return 0.8; } },
+    { id: 'glacier_slam', weight: 2, run: c => {
+      dashAt(c, 0.9, 760);
+      c.at(0.9 * c.tele + 0.75, () => { strikeZone(c, c.boss.pos.x, c.boss.pos.y, c.boss.radius + 120, 0.6, 'frost', '#9fe8ff', { burst: c.dmg * 1.1 }); c.state.screenShake = 0.5; });
+      return 2.6;
+    } },
+    { id: 'frozen_prison', weight: 2, phase2Only: true, run: c => {
+      const p = c.state.player.pos;
+      for (let i = 0; i < 6; i++) strikeZone(c, p.x + Math.cos(i / 6 * TAU) * 150, p.y + Math.sin(i / 6 * TAU) * 150, 85, 0.9, 'frost', '#7fdcff', { linger: 3.2, dps: c.dmg * 0.8 });
+      c.at(1.6 * c.tele, () => checkerboard(c, 'frost', '#bff0ff', 125));
+      playShoot('cryo_lance');
+      return 4.3;
+    } },
+  ],
+
+  // KRAMPUS (boss, ondata 10): frusta di catene, verghe infuocate, pozze di fuoco infernale, balzi, campane, tempesta di carbone
+  boss_krampus: [
+    { id: 'chain_whip', weight: 3, run: c => {
+      const n = c.enraged ? 3 : 2; const dir = Math.random() < 0.5 ? 1 : -1; const a = c.aim();
+      c.ai.anchor = 2.6 * c.tele;
+      for (let i = 0; i < n; i++) beamFromBoss(c, { angle: a - dir * 1.1 + (i * TAU) / n, telegraph: 0.85, active: 1.6, width: 30, length: 620, dps: c.dmg * 1.5, style: 'chain', color: '#c9b08a', sweep: dir * 1.0 });
+      c.at(0.85 * c.tele, () => playShoot('boss_slam'));
+      return 2.7;
+    } },
+    { id: 'birch_lash', weight: 3, run: c => {
+      const volleys = c.enraged ? 5 : 3;
+      for (let v = 0; v < volleys; v++) c.at(v * 0.34, () => {
+        const a = c.aim(); const n = Math.min(9, 6 + Math.floor(c.tier / 3));
+        for (let i = 0; i < n; i++) bullet(c.state, c.boss.pos.x, c.boss.pos.y, a + (i - (n - 1) / 2) * 0.19 + (v % 2) * 0.09, 320 * c.speedMul, c.dmg * 0.55, '#ff6a1f', 8);
+        playShoot('plasma_flamethrower');
+      });
+      return volleys * 0.34 + 0.4;
+    } },
+    { id: 'hellfire', weight: 2.5, run: c => {
+      const n = c.enraged ? 5 : 3;
+      for (let i = 0; i < n; i++) c.at(i * 0.22, () => {
+        const p = predicted(c.state, 0.7 + i * 0.1);
+        strikeZone(c, p.x + rnd(-80, 80), p.y + rnd(-80, 80), 78, 0.9, 'hellfire', '#ff5a1f', { linger: 3.0, dps: c.dmg * 0.9 });
+        playShoot('meteor');
+      });
+      return n * 0.22 + 0.9;
+    } },
+    { id: 'pounce', weight: 2.5, run: c => {
+      const jumps = c.enraged ? 3 : 2;
+      dashAt(c, 0.7, 920);
+      for (let k = 1; k < jumps; k++) c.at(k * 1.25 * c.tele, () => dashAt(c, 0.5, 1000));
+      return jumps * 1.25 + 0.4;
+    } },
+    { id: 'bell_toll', weight: 2, run: c => {
+      playShoot('boss_roar');
+      const base = Math.random() * TAU; const turn = Math.random() < 0.5 ? 0.35 : -0.35;
+      for (let k = 0; k < 3; k++) c.at(k * 0.65, () => shockRing(c, 280, 26, 0.95, '#ffd76b', 'nova', base + k * turn));
+      return 2.0;
+    } },
+    { id: 'naughty_elves', weight: 1.5, run: c => { summon(c.state, c.boss, 'xmas_gingerbread', 4 + Math.floor(c.tier / 2)); playShoot('boss_roar'); return 0.8; } },
+    { id: 'coal_storm', weight: 2, phase2Only: true, run: c => { spiral(c, 3, 2.4, 9, 200, 0.27, '#ff8a3d'); c.ai.anchor = 2.4 * c.tele; return 2.6; } },
+  ],
+
+  // BABBO NATALE OSCURO (boss finale, ondata 15): bombe-regalo, mitragliatrice a bastoncino, carica della slitta,
+  // HO HO HO, lista dei cattivi, camino, stella di Natale, palla di neve gigante, esercito di elfi
+  boss_santa: [
+    { id: 'gift_bombs', weight: 3, run: c => {
+      const n = 8 + c.tier + (c.enraged ? 4 : 0);
+      for (let i = 0; i < n; i++) c.at(i * 0.12, () => {
+        const p = c.state.player.pos; const a = Math.random() * TAU, r = Math.random() < 0.3 ? 0 : rnd(50, 320);
+        strikeZone(c, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 64, 1.0, 'gift', i % 3 === 0 ? '#3dff7a' : i % 3 === 1 ? '#ff2d3d' : '#ffd76b', { burst: c.dmg });
+      });
+      c.at(1.0 * c.tele, () => playShoot('antimatter_bomb'));
+      return n * 0.12 + 1.1;
+    } },
+    { id: 'candy_gatling', weight: 3, run: c => {
+      const volleys = c.enraged ? 7 : 5; let a = c.aim() - 0.5; const step = 0.2;
+      for (let v = 0; v < volleys; v++) c.at(v * 0.22, () => {
+        for (let i = -1; i <= 1; i++) bullet(c.state, c.boss.pos.x, c.boss.pos.y, a + i * 0.22, 360 * c.speedMul, c.dmg * 0.5, v % 2 ? '#ffffff' : '#ff2d3d', 7);
+        a += step; playShoot('boss_bolt');
+      });
+      return volleys * 0.22 + 0.5;
+    } },
+    { id: 'sleigh_charge', weight: 2.5, run: c => {
+      dashAt(c, 0.9, 900);
+      c.at(1.5 * c.tele, () => dashAt(c, 0.7, 980));
+      if (c.enraged) c.at(3.0 * c.tele, () => dashAt(c, 0.7, 1050));
+      c.at(0.4, () => summon(c.state, c.boss, 'xmas_reindeer', 2));
+      return c.enraged ? 4.3 : 2.9;
+    } },
+    { id: 'ho_ho_ho', weight: 2.5, run: c => {
+      c.ai.anchor = 2.4 * c.tele;
+      playShoot('boss_roar'); c.state.screenShake = 0.5;
+      const base = Math.random() * TAU; const turn = Math.random() < 0.5 ? 0.4 : -0.4;
+      for (let k = 0; k < 3; k++) c.at(0.3 + k * 0.6, () => { shockRing(c, 300, 28, 1.0, '#ff2d3d', 'nova', base + k * turn); playShoot('gravity_waves'); });
+      return 2.4;
+    } },
+    { id: 'naughty_list', weight: 2.5, run: c => {
+      const cross = (rot: number) => { const p = c.state.player.pos; lineStrike(c, p.x, p.y, rot, 1200, 46, 1.0, 'candy', '#ffd76b', c.dmg * 1.3); lineStrike(c, p.x, p.y, rot + Math.PI / 2, 1200, 46, 1.0, 'candy', '#ffd76b', c.dmg * 1.3); };
+      cross(Math.random() < 0.5 ? 0 : Math.PI / 4); playShoot('boss_charge');
+      c.at(0.6, () => cross(Math.PI / 8 + Math.random() * 0.3));
+      return 2.1;
+    } },
+    { id: 'chimney_drop', weight: 2, run: c => {
+      spawnParticles(c.state, c.boss.pos, '#ffffff', 18);
+      const a = Math.random() * TAU; const p = c.state.player.pos;
+      c.boss.pos = { x: p.x + Math.cos(a) * 300, y: p.y + Math.sin(a) * 300 };
+      spawnParticles(c.state, c.boss.pos, '#ff2d3d', 18);
+      playShoot('cryo_lance');
+      c.ai.anchor = 0.9;
+      c.at(0.5, () => { radialBurst(c, 18 + c.tier, 230, '#ffffff'); playShoot('boss_bolt'); });
+      c.at(0.95, () => radialBurst(c, 18 + c.tier, 230, '#ff2d3d', Math.PI / (18 + c.tier)));
+      return 1.6;
+    } },
+    { id: 'christmas_star', weight: 2.5, run: c => rotatingCross(c, 5, 'candy', '#ffd76b', 0.38, 820) },
+    { id: 'snow_globe', weight: 2, phase2Only: true, run: c => {
+      const p = predicted(c.state, 0.6);
+      addHazard(c.state, { kind: 'well', style: 'snowglobe', color: '#bff0ff', x: p.x, y: p.y, radius: 290, pull: 160, telegraph: 0.8, active: 3.2, damage: c.dmg * 1.5, continuous: true });
+      const ab = Math.random() * TAU;
+      for (let i = 0; i < 3; i++) c.at(0.4 + i * 0.7, () => shockRing(c, 240, 24, 1.0, '#dff6ff', 'frost', ab + i * 0.35));
+      playShoot('stellar_blackhole');
+      return 2.8;
+    } },
+    { id: 'elf_army', weight: 1.5, phase2Only: true, run: c => { summon(c.state, c.boss, 'xmas_elf_fighter', 3 + Math.floor(c.tier / 3)); summon(c.state, c.boss, 'xmas_bauble', 4); playShoot('boss_roar'); return 1.0; } },
+  ],
 };
 
 function getAI(state: GameState, boss: Enemy): BossAI {
@@ -763,6 +945,15 @@ function drawBeam(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
     ctx.globalAlpha = Math.max(0, fade) * 0.85 * flick; ctx.fillRect(0, -h.width / 2, h.length, h.width);
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = Math.max(0, fade) * 0.9; ctx.fillRect(0, -h.width * 0.16, h.length, h.width * 0.32);
+    if (h.style === 'candy') { // strisce bianche diagonali come un bastoncino di zucchero
+      ctx.fillStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, fade) * 0.75;
+      const off = (time * 120) % 36;
+      for (let x = -off; x < h.length; x += 36) { ctx.beginPath(); ctx.moveTo(x, -h.width / 2); ctx.lineTo(x + 14, -h.width / 2); ctx.lineTo(x + 14 + h.width * 0.6, h.width / 2); ctx.lineTo(x + h.width * 0.6, h.width / 2); ctx.closePath(); ctx.fill(); }
+    }
+    if (h.style === 'chain') { // anelli della catena
+      ctx.strokeStyle = '#5a4630'; ctx.globalAlpha = Math.max(0, fade) * 0.9; ctx.lineWidth = 4;
+      for (let x = 10; x < h.length; x += 26) { ctx.beginPath(); ctx.ellipse(x, 0, 11, h.width * 0.32, 0, 0, TAU); ctx.stroke(); }
+    }
     if (h.style === 'tractor') {
       ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.35; ctx.lineWidth = 2;
       for (let k = 0; k < 8; k++) { const x = ((time * -260 + k * 140) % h.length + h.length) % h.length; ctx.beginPath(); ctx.moveTo(x, -h.width / 2); ctx.lineTo(x - 20, 0); ctx.lineTo(x, h.width / 2); ctx.stroke(); }
@@ -783,6 +974,13 @@ function drawCircle(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) 
     ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.fill();
     ctx.globalAlpha = 0.32; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * prog, 0, TAU); ctx.fill();
     ctx.globalAlpha = 0.9; ctx.strokeStyle = h.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.stroke();
+    if (h.style === 'gift') { // pacco regalo che cade: scatola con nastro dorato che si ingrandisce
+      const s = h.radius * (0.35 + 0.25 * prog); ctx.globalAlpha = 0.85;
+      ctx.fillStyle = h.color; ctx.fillRect(h.x - s / 2, h.y - s / 2, s, s);
+      ctx.fillStyle = '#ffe9a0'; ctx.fillRect(h.x - s * 0.08, h.y - s / 2, s * 0.16, s); ctx.fillRect(h.x - s / 2, h.y - s * 0.08, s, s * 0.16);
+      ctx.beginPath(); ctx.ellipse(h.x - s * 0.15, h.y - s / 2, s * 0.16, s * 0.1, -0.5, 0, TAU); ctx.ellipse(h.x + s * 0.15, h.y - s / 2, s * 0.16, s * 0.1, 0.5, 0, TAU); ctx.fill();
+    }
+    if (h.style === 'frost') { ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.7 * prog; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; const r = h.radius * 0.45; ctx.beginPath(); ctx.moveTo(h.x - Math.cos(a) * r, h.y - Math.sin(a) * r); ctx.lineTo(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r); ctx.stroke(); } }
     if (h.style === 'eye') { ctx.fillStyle = '#ffe66b'; ctx.globalAlpha = 0.6 * prog; ctx.beginPath(); ctx.ellipse(h.x, h.y, h.radius * 0.5, h.radius * 0.22 * prog, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.12 * prog, 0, TAU); ctx.fill(); }
     ctx.restore(); return;
   }
@@ -792,9 +990,12 @@ function drawCircle(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) 
     const life = Math.min(1, (h.active - at) / 0.4, at / 0.2);
     const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.radius);
     if (h.style === 'ink') { g.addColorStop(0, 'rgba(10,4,24,0.92)'); g.addColorStop(0.7, 'rgba(40,16,70,0.75)'); g.addColorStop(1, 'rgba(40,16,70,0)'); }
+    else if (h.style === 'frost') { g.addColorStop(0, 'rgba(220,250,255,0.6)'); g.addColorStop(0.7, 'rgba(110,200,255,0.42)'); g.addColorStop(1, 'rgba(110,200,255,0)'); }
+    else if (h.style === 'hellfire') { g.addColorStop(0, 'rgba(255,200,80,0.6)'); g.addColorStop(0.6, 'rgba(255,80,20,0.45)'); g.addColorStop(1, 'rgba(160,20,0,0)'); }
     else { g.addColorStop(0, 'rgba(160,255,80,0.55)'); g.addColorStop(0.7, 'rgba(90,200,40,0.4)'); g.addColorStop(1, 'rgba(90,200,40,0)'); }
     ctx.globalAlpha = Math.max(0, life);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * (1 + 0.04 * Math.sin(time * 4)), 0, TAU); ctx.fill();
+    if (h.style === 'frost' || h.style === 'hellfire') { ctx.fillStyle = h.style === 'frost' ? 'rgba(255,255,255,0.8)' : 'rgba(255,230,120,0.8)'; for (let k = 0; k < 6; k++) { const a = k * 1.05 + (h.style === 'frost' ? time * 0.4 : 0); const r = h.radius * (0.15 + 0.6 * ((k * 0.29 + (h.style === 'hellfire' ? time * 0.6 : 0)) % 1)); ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r - (h.style === 'hellfire' ? (time * 30 + k * 9) % 14 : 0), 2 + (k % 3), 0, TAU); ctx.fill(); } }
     if (h.style === 'acid') { ctx.fillStyle = 'rgba(220,255,160,0.7)'; for (let k = 0; k < 5; k++) { const a = time * 1.5 + k * 1.3; const r = h.radius * (0.2 + 0.5 * ((k * 0.37 + time * 0.3) % 1)); ctx.beginPath(); ctx.arc(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, 3 + (k % 3), 0, TAU); ctx.fill(); } }
   } else {
     // esplosione istantanea
@@ -831,7 +1032,7 @@ function drawWell(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   const life = charging ? h.t / Math.max(0.01, h.telegraph) * 0.5 : Math.min(1, (h.telegraph + h.active - h.t) / 0.4);
   ctx.globalAlpha = Math.max(0, life);
   const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.radius);
-  g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.18, 'rgba(10,0,25,0.85)'); g.addColorStop(0.45, h.style === 'whirlpool' ? 'rgba(80,40,160,0.25)' : 'rgba(120,40,200,0.25)'); g.addColorStop(1, 'rgba(60,20,120,0)');
+  g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.18, 'rgba(10,0,25,0.85)'); g.addColorStop(0.45, h.style === 'snowglobe' ? 'rgba(140,210,255,0.3)' : h.style === 'whirlpool' ? 'rgba(80,40,160,0.25)' : 'rgba(120,40,200,0.25)'); g.addColorStop(1, h.style === 'snowglobe' ? 'rgba(140,210,255,0)' : 'rgba(60,20,120,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, TAU); ctx.fill();
   ctx.strokeStyle = h.color; ctx.lineWidth = 2;
   for (let arm = 0; arm < 4; arm++) {
