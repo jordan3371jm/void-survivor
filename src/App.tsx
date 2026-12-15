@@ -1269,7 +1269,7 @@ export default function App() {
           <div className="vs-stat-head">
             <AbilityIcon type={u.icon} color={u.color} size={42} />
             <div>
-              <h3 className="vs-card-title">{t(lang, u.nameKey)}</h3>
+              <h3 className="vs-card-title">{t(lang, u.nameKey).replace(/^[A-Z ]+ \/ /, '')}</h3>
               <p className="vs-stat-value">{u.format(value)}{u.unit}</p>
             </div>
           </div>

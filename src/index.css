@@ -196,7 +196,7 @@ svg { flex-shrink: 0; }
   gap: 10px;
   margin: calc(-12px - var(--safe-t)) calc(-14px - var(--safe-r)) 8px calc(-14px - var(--safe-l));
   padding: calc(12px + var(--safe-t)) calc(14px + var(--safe-r)) 12px calc(14px + var(--safe-l));
-  background: linear-gradient(rgba(var(--scrim-rgb), 0.92), rgba(var(--scrim-rgb), 0.7));
+  background: linear-gradient(rgb(var(--scrim-rgb)), rgba(var(--scrim-rgb), 0.97));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -1441,4 +1441,19 @@ svg { flex-shrink: 0; }
   .vs-xmas-banner-text small { display: none; }
   .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 46px; }
   .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 56px; }
+}
+
+/* Obiettivi: filtri a pillola colorati per difficolta' */
+.vs-ach-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 999px; font-size: 0.8rem; font-weight: 800; color: color-mix(in srgb, var(--chip) 80%, #fff);
+  background: color-mix(in srgb, var(--chip) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chip) 45%, transparent);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.vs-ach-chip b { font-family: var(--font-display); }
+.vs-ach-chip:hover { background: color-mix(in srgb, var(--chip) 22%, transparent); }
+.vs-ach-chip.is-on { color: #0b0d1c; background: var(--chip); box-shadow: 0 0 14px color-mix(in srgb, var(--chip) 45%, transparent); }
+@media (max-width: 560px) {
+  .vs-ach-chip { height: 28px; padding: 0 8px; gap: 4px; font-size: 0.72rem; }
 }

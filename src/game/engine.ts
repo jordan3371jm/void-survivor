@@ -1459,6 +1459,31 @@ function drawSnowfall(ctx: CanvasRenderingContext2D, state: GameState, width: nu
   ctx.globalAlpha = 1;
 }
 
+/** Barra della vita sopra boss e mini boss: bordo arrotondato, sfumatura e riflesso. */
+function drawEnemyBar(ctx: CanvasRenderingContext2D, w: number, y: number, h: number, frac: number, c1: string, c2: string): void {
+  const f = Math.max(0, Math.min(1, frac)); const x = -w / 2; const rr = h / 2;
+  if (typeof ctx.roundRect !== 'function') { ctx.fillStyle = 'rgba(8, 8, 22, 0.78)'; ctx.fillRect(x, y, w, h); ctx.fillStyle = c1; ctx.fillRect(x, y, w * f, h); return; } // browser vecchi
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 8, 22, 0.78)'; ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, rr + 1.5); ctx.fill(); ctx.stroke();
+  if (f > 0) {
+    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * f), h, rr); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)'; ctx.fillRect(x + rr, y + 1, Math.max(0, w * f - rr * 2), h * 0.3);
+  }
+  ctx.restore();
+}
+
+/** Schiarisce un colore #rrggbb verso il bianco (numeri dei danni leggibili anche se l'arma e' scura). */
+const lightCache = new Map<string, string>();
+function lightenColor(c: string): string {
+  let v = lightCache.get(c); if (v) return v;
+  const m = /^#([0-9a-f]{6})$/i.exec(c || '');
+  if (!m) v = '#ffffff';
+  else { const n = parseInt(m[1], 16); const mix = (x: number) => Math.round(x + (255 - x) * 0.45); v = `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`; }
+  lightCache.set(c, v); return v;
+}
+
 export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string = 'it', showDamageNumbers: boolean = true): void {
   setLowFx(ctx, !!state.lowFx);
   const { player, camera } = state;
@@ -1501,9 +1526,13 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     const r = Math.max(4, orb.radius) * orbPulse;
     if (!inView(orb.pos.x, orb.pos.y, r * 2.2)) continue;
     const big = orb.value >= 10;
-    ctx.fillStyle = big ? 'rgba(168, 85, 247, 0.22)' : 'rgba(45, 212, 191, 0.2)';
-    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.1, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = big ? '#c084fc' : '#2dd4bf';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = big ? 'rgba(168, 85, 247, 0.16)' : 'rgba(45, 212, 191, 0.14)';
+    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = big ? 'rgba(200, 140, 255, 0.22)' : 'rgba(90, 240, 220, 0.2)';
+    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 1.35, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = big ? '#d4a5ff' : '#5ef2dc';
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.lineTo(orb.pos.x - r, orb.pos.y); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 0.8); ctx.lineTo(orb.pos.x + r * 0.35, orb.pos.y - r * 0.1); ctx.lineTo(orb.pos.x - r * 0.35, orb.pos.y - r * 0.1); ctx.closePath(); ctx.fill();
@@ -1535,8 +1564,8 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     if (pose) { ctx.restore(); drawBossPoseFx(ctx, enemy, state.time); }
     if (spriteDrawn) {
       if (pose && pose.alpha < 0.3) { ctx.restore(); continue; }
-      if (enemy.isMini) { const w = enemy.radius * 2.2; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(-w / 2, -enemy.radius - 16, w, 6); ctx.fillStyle = enemy.color; ctx.fillRect(-w / 2, -enemy.radius - 16, w * Math.max(0, enemy.hp / enemy.maxHp), 6); }
-      if (enemy.isBoss) { ctx.fillStyle = '#333'; ctx.fillRect(-enemy.radius, -enemy.radius - 15, enemy.radius * 2, 8); ctx.fillStyle = '#ff0044'; ctx.fillRect(-enemy.radius, -enemy.radius - 15, enemy.radius * 2 * (enemy.hp / enemy.maxHp), 8); }
+      if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
+      if (enemy.isBoss) drawEnemyBar(ctx, enemy.radius * 2, -enemy.radius - 16, 8, enemy.hp / enemy.maxHp, '#ff2d55', '#ff9a3d');
       ctx.restore();
       continue;
     }
@@ -1698,7 +1727,23 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   ctx.restore();
   for (const proj of state.projectiles) { if (proj.shape && drawXmasProjectile(ctx, proj, state.time)) continue; if (drawWeaponProjectile(ctx, proj, state)) continue; ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); if (proj.type === 'boomerang_proj') { const rotation = state.time * 10; ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-proj.radius, 0); ctx.lineTo(0, -proj.radius * 0.6); ctx.lineTo(proj.radius, 0); ctx.stroke(); } else if (proj.type === 'antimatter_bomb_proj') { ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'quantum_bounce_proj') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.beginPath(); ctx.moveTo(proj.radius * 1.5, 0); ctx.lineTo(0, -proj.radius); ctx.lineTo(-proj.radius * 1.5, 0); ctx.lineTo(0, proj.radius); ctx.closePath(); ctx.fill(); if (proj.bouncesLeft !== undefined && proj.maxBounces !== undefined) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(proj.bouncesLeft.toString(), 0, 0); } } else if (proj.type === 'boss_laser_big') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.5, proj.radius, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.5, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'boss_laser_small') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff4444'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.2, proj.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'acid_blob') { ctx.fillStyle = '#88ff00'; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'tractor_beam') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#00ff00'; ctx.fillRect(-proj.radius * 3, -proj.radius * 0.5, proj.radius * 3, proj.radius); ctx.fillStyle = '#88ff88'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.6, 0, Math.PI * 2); ctx.fill(); } else { if (proj.evolved) { const pulse = 1.6 + Math.sin(state.time * 12 + proj.pos.x * 0.05) * 0.25; ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, proj.radius * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; } ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
   for (const p of state.particles) { if (!inView(p.pos.x, p.pos.y, p.size + 4)) continue; const alpha = p.life / p.maxLife; ctx.fillStyle = p.color + Math.floor(alpha * 255).toString(16).padStart(2, '0'); ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, p.size * alpha, 0, Math.PI * 2); ctx.fill(); }
-  if (showDamageNumbers) { for (const dmgNum of state.damageNumbers) { const alpha = dmgNum.lifetime / dmgNum.maxLifetime; const fontSize = dmgNum.isCrit ? 18 : 12; ctx.save(); ctx.globalAlpha = alpha; ctx.font = `bold ${fontSize}px monospace`; ctx.textAlign = 'center'; ctx.fillStyle = dmgNum.isCrit ? '#ffff00' : dmgNum.color; ctx.fillText(Math.floor(dmgNum.value).toString(), dmgNum.pos.x, dmgNum.pos.y); if (dmgNum.isCrit) { ctx.font = 'bold 9px monospace'; ctx.fillText('CRIT!', dmgNum.pos.x, dmgNum.pos.y - 12); } ctx.restore(); } }
+  if (showDamageNumbers) {
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    for (const dmgNum of state.damageNumbers) {
+      const life = dmgNum.lifetime / dmgNum.maxLifetime; const age = 1 - life;
+      const pop = age < 0.12 ? 1 + (0.12 - age) * 4 : 1; // compare un po' piu' grande e si assesta
+      const fontSize = (dmgNum.isCrit ? 20 : 13) * pop;
+      ctx.globalAlpha = Math.min(1, life * 2.2);
+      ctx.font = `800 ${fontSize.toFixed(1)}px "Exo 2", system-ui, sans-serif`;
+      const txt = Math.floor(dmgNum.value).toString();
+      ctx.lineWidth = dmgNum.isCrit ? 4 : 3; ctx.strokeStyle = 'rgba(6, 6, 20, 0.85)';
+      ctx.strokeText(txt, dmgNum.pos.x, dmgNum.pos.y);
+      ctx.fillStyle = dmgNum.isCrit ? '#ffd84a' : lightenColor(dmgNum.color);
+      ctx.fillText(txt, dmgNum.pos.x, dmgNum.pos.y);
+      if (dmgNum.isCrit) { ctx.font = '800 9px "Exo 2", system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeText('CRIT', dmgNum.pos.x, dmgNum.pos.y - fontSize * 0.75); ctx.fillStyle = '#ff9d3a'; ctx.fillText('CRIT', dmgNum.pos.x, dmgNum.pos.y - fontSize * 0.75); }
+    }
+    ctx.restore();
+  }
   for (const nebula of state.nebulaPools) { if (nebula.kind) { drawSpecialPool(ctx, nebula, state); continue; } const alpha = 1 - (nebula.lifetime / nebula.maxLifetime); ctx.save(); ctx.globalAlpha = alpha * 0.5; const gradient = ctx.createRadialGradient(nebula.pos.x, nebula.pos.y, 0, nebula.pos.x, nebula.pos.y, nebula.radius); gradient.addColorStop(0, nebula.color + 'cc'); gradient.addColorStop(0.4, nebula.color + '88'); gradient.addColorStop(0.7, nebula.color + '44'); gradient.addColorStop(1, nebula.color + '00'); ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(nebula.pos.x, nebula.pos.y, nebula.radius, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = alpha * 0.3; ctx.strokeStyle = nebula.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(nebula.pos.x, nebula.pos.y, nebula.radius * (0.8 + Math.sin(state.time * 5) * 0.1), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = alpha * 0.4; for (let i = 0; i < 4; i++) { const angle = (i / 4) * Math.PI * 2 + state.time * 2; const dist = nebula.radius * 0.5; const px = nebula.pos.x + Math.cos(angle) * dist; const py = nebula.pos.y + Math.sin(angle) * dist; ctx.fillStyle = nebula.color; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
   for (const hitbox of state.stormHitboxes) { const alpha = 1 - (hitbox.lifetime / hitbox.maxLifetime); ctx.save(); ctx.translate(hitbox.pos.x, hitbox.pos.y); ctx.rotate(hitbox.rotation); ctx.globalAlpha = alpha * 0.6; ctx.fillStyle = hitbox.color; ctx.strokeStyle = hitbox.color; ctx.lineWidth = 2; if (hitbox.shape === 'circle') { ctx.beginPath(); ctx.arc(0, 0, hitbox.radius, 0, Math.PI * 2); ctx.fill(); } else if (hitbox.shape === 'star') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const ang = (i * Math.PI) / 5 - Math.PI / 2; const radius = i % 2 === 0 ? hitbox.radius : hitbox.radius * 0.5; const x = Math.cos(ang) * radius; const y = Math.sin(ang) * radius; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.closePath(); ctx.fill(); } else if (hitbox.shape === 'square') { const size = hitbox.radius * 1.4; ctx.fillRect(-size / 2, -size / 2, size, size); } ctx.restore(); }
   for (const sword of state.laserSwords) { const sx = player.pos.x + Math.cos(sword.angle) * sword.distance; const sy = player.pos.y + Math.sin(sword.angle) * sword.distance; const ex = sx + Math.cos(sword.angle + Math.PI / 2) * sword.length; const ey = sy + Math.sin(sword.angle + Math.PI / 2) * sword.length; ctx.strokeStyle = sword.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke(); }
@@ -1711,6 +1756,18 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   drawBossHazards(ctx, state, 'top');
   ctx.save(); ctx.translate(player.pos.x, player.pos.y);
   const flash = player.invincibleTimer > 0 && Math.sin(state.time * 30) > 0;
+  // Alone sotto la nave: la si ritrova a colpo d'occhio anche in mezzo a tanti nemici
+  if (!flash) {
+    const pr = player.radius;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(0, 0, pr * 0.4, 0, 0, pr * 2.6);
+    halo.addColorStop(0, 'rgba(80, 220, 255, 0.22)'); halo.addColorStop(1, 'rgba(80, 220, 255, 0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, pr * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 235, 255, 0.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -state.time * 18;
+    ctx.beginPath(); ctx.arc(0, 0, pr * 2.15, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+  }
   if (!flash) { 
     const speed = Math.sqrt(player.vel.x * player.vel.x + player.vel.y * player.vel.y); 
     let shipAngle = 0; 
@@ -2066,11 +2123,11 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   if (state.bossActive) {
     const boss = state.enemies.find(e => e.isBoss);
     if (boss) {
-      const bw = Math.min(520 * s, width - 2 * m);
+      const bw = Math.min(520 * s, width - 2 * m - (width < 768 ? 120 : 0)); // su telefono lascia libero il pulsante AUTO
       const bh = 12 * s;
       const bX = (width - bw) / 2;
       const bY = Math.max(m + panelH, fitsTop ? 0 : tY + tH) + 26 * s;
-      const name = state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
+      const name = state.currentBossType && christmasName(state.currentBossType, lang) ? christmasName(state.currentBossType, lang)!.toUpperCase() : state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
       ctx.fillText(`! ${name} !`, width / 2, bY - 9 * s);
