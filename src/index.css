@@ -1003,7 +1003,7 @@ svg { flex-shrink: 0; }
 .vs-game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .vs-pause-btn {
   position: absolute;
-  top: calc(10px + var(--safe-t));
+  top: calc(26px + var(--safe-t));
   right: calc(10px + var(--safe-r));
   z-index: 20;
   display: grid;
@@ -1321,7 +1321,7 @@ svg { flex-shrink: 0; }
 /* Pulsante del gioco automatico, sotto la pausa */
 .vs-auto-btn {
   position: absolute;
-  top: calc(64px + var(--safe-t));
+  top: calc(80px + var(--safe-t));
   right: calc(10px + var(--safe-r));
   z-index: 20;
   display: flex;

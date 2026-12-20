@@ -11,6 +11,7 @@ import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
 import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
+import { drawChristmasStage, drawSnow, drawVignette, preloadStage, resetStageCaches } from './stage';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
 
@@ -170,6 +171,7 @@ function isLost(c: HTMLCanvasElement): boolean {
 export function resetRenderCaches(): void {
   mipCache = new WeakMap();
   bgTile = null;
+  resetStageCaches();
 }
 
 function mipFor(img: HTMLImageElement, px: number): Drawable {
@@ -272,6 +274,7 @@ function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number
 preloadSprites();
 
 export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal'): GameState {
+  if (gameMode === 'christmas') preloadStage();
   const stars: Star[] = [];
   for (let i = 0; i < 100; i++) {
     stars.push({ x: Math.random() * 2000 - 1000, y: Math.random() * 2000 - 1000, size: Math.random() * 2 + 0.5, speed: Math.random() * 0.3 + 0.1, brightness: Math.random(), layer: Math.floor(Math.random() * 3) });
@@ -1444,20 +1447,6 @@ function setLowFx(ctx: CanvasRenderingContext2D, on: boolean): void {
 }
 
 /** Evento di Natale: neve che cade lentamente sullo sfondo (in coordinate dello schermo, con parallasse). */
-function drawSnowfall(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number): void {
-  const n = state.lowFx ? 40 : 90;
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < n; i++) {
-    const depth = 0.4 + ((i * 37) % 10) / 16; // fiocchi vicini: piu' grandi e veloci
-    const sx = (i * 173.7 + Math.sin(state.time * 0.8 + i) * 25 * depth - state.camera.x * 0.3 * depth) % width;
-    const sy = (i * 91.3 + state.time * 38 * depth - state.camera.y * 0.3 * depth) % height;
-    // fiocchi abbastanza grandi da non confondersi con le stelle dello sfondo
-    const x = (sx + width) % width, y = (sy + height) % height, r = 1.3 + depth * 2.2;
-    ctx.globalAlpha = 0.5 + depth * 0.3;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
 
 /** Barra della vita sopra boss e mini boss: bordo arrotondato, sfumatura e riflesso. */
 function drawEnemyBar(ctx: CanvasRenderingContext2D, w: number, y: number, h: number, frac: number, c1: string, c2: string): void {
@@ -1500,9 +1489,12 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   // Fondo pieno sempre (costa pochissimo): anche se lo sfondo in cache fosse vuoto, il frame precedente
   // viene coperto e non si accumulano scie fino allo schermo bianco.
   ctx.fillStyle = '#0a0a1a'; ctx.fillRect(-20, -20, width + 40, height + 40);
-  drawNebulaBackground(ctx, camera, width, height);
+  const xmasStage = state.gameMode === 'christmas';
+  // Evento di Natale: pianeta innevato (terreno, decorazioni e neve); altrimenti lo spazio
+  if (xmasStage) { drawChristmasStage(ctx, state, width, height, scaleFactor); drawSnow(ctx, state, width, height, false); }
+  else drawNebulaBackground(ctx, camera, width, height);
   // stelle vicine in primo piano (parallasse piu' veloce dello sfondo = profondita')
-  for (let i = 0; i < state.stars.length; i += 2) {
+  for (let i = 0; !xmasStage && i < state.stars.length; i += 2) {
     const star = state.stars[i];
     const parallax = star.layer === 0 ? 0.2 : star.layer === 1 ? 0.4 : 0.7;
     const px = ((star.x - camera.x * parallax) % width + width) % width;
@@ -1512,7 +1504,6 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     ctx.beginPath(); ctx.arc(px, py, star.size * (star.layer === 2 ? 0.75 : 0.5), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  if (state.gameMode === 'christmas') drawSnowfall(ctx, state, width, height);
   ctx.save();
   if (isMobile) { ctx.translate(width / 2, height / 2); ctx.scale(scaleFactor, scaleFactor); ctx.translate(-width / 2, -height / 2); }
   ctx.translate(width / 2 - camera.x, height / 2 - camera.y);
@@ -2000,6 +1991,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   }
   if (player.shieldHits > 0) { ctx.strokeStyle = '#00ff8844'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 40 + Math.sin(state.time * 3) * 3, 0, Math.PI * 2); ctx.stroke(); }
   ctx.restore(); ctx.restore(); ctx.restore();
+  if (xmasStage) { drawSnow(ctx, state, width, height, true); drawVignette(ctx, width, height); }
   renderUI(ctx, state, width, height, lang);
 }
 
@@ -2063,61 +2055,98 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   ctx.save();
   ctx.textBaseline = 'middle';
 
-  // --- Pannello giocatore (alto a sinistra): livello, vita, esperienza ---
-  const panelW = Math.min(300 * s, width * 0.5);
-  const panelH = 58 * s;
-  hudPanel(ctx, m, m, panelW, panelH, 14 * s);
-  const badgeR = 19 * s;
-  const bx = m + 10 * s + badgeR, by = m + panelH / 2;
-  const badgeGrad = ctx.createLinearGradient(bx - badgeR, by - badgeR, bx + badgeR, by + badgeR);
-  badgeGrad.addColorStop(0, '#22d3ee'); badgeGrad.addColorStop(1, '#a855f7');
-  ctx.beginPath(); ctx.arc(bx, by, badgeR, 0, Math.PI * 2); ctx.fillStyle = badgeGrad; ctx.fill();
-  ctx.beginPath(); ctx.arc(bx, by, badgeR - 3 * s, 0, Math.PI * 2); ctx.fillStyle = '#0b0d22'; ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-  ctx.font = `800 ${(player.level >= 100 ? 11 : 14) * s}px ${HUD_FONT}`;
-  ctx.fillText(String(player.level), bx, by + 1 * s);
-  ctx.font = `700 ${6.5 * s}px ${HUD_FONT}`; ctx.fillStyle = '#7dd3fc';
-  ctx.fillText('LV', bx, by - 10 * s);
-
-  const barX = bx + badgeR + 10 * s;
-  const barW = m + panelW - 12 * s - barX;
-  const hpY = m + 11 * s, hpH = 16 * s;
-  const low = hpRatio < 0.3;
-  hudBar(ctx, barX, hpY, barW, hpH, hpRatio, low ? '#ff2d55' : '#10b981', low ? '#ff8a00' : '#6ee7b7');
-  ctx.font = `700 ${10.5 * s}px ${HUD_BODY_FONT}`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-  ctx.fillText(`${Math.max(0, Math.ceil(player.hp))} / ${Math.ceil(player.maxHp)}`, barX + barW / 2, hpY + hpH / 2 + 0.5);
-  if (player.shieldHits > 0) {
-    ctx.textAlign = 'right'; ctx.fillStyle = '#67e8f9'; ctx.font = `700 ${9.5 * s}px ${HUD_BODY_FONT}`;
-    ctx.fillText(`◈ ${player.shieldHits}`, barX + barW - 4 * s, hpY + hpH / 2 + 0.5);
+  // --- Barra dell'esperienza a tutta larghezza (in alto, come nei giochi "survivor") ---
+  const xpH = (compact ? 13 : 15) * s;
+  const xpX = m * 0.6, xpY = m * 0.5, xpW = width - xpX * 2;
+  const xpRatio = player.expToNext > 0 ? Math.min(1, player.exp / player.expToNext) : 0;
+  // la barra si riempie in modo morbido (solo grafica)
+  const hs = state as GameState & { __xpShown?: number; __xpLevel?: number; __lvFlash?: number };
+  if (hs.__xpLevel !== player.level) { if (hs.__xpLevel !== undefined) hs.__lvFlash = 1; hs.__xpLevel = player.level; hs.__xpShown = 0; }
+  hs.__xpShown = (hs.__xpShown ?? xpRatio) + (xpRatio - (hs.__xpShown ?? xpRatio)) * 0.2;
+  hudRoundRect(ctx, xpX - 2, xpY - 2, xpW + 4, xpH + 4, (xpH + 4) / 2);
+  ctx.fillStyle = 'rgba(6, 8, 22, 0.82)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.4)'; ctx.lineWidth = 1; ctx.stroke();
+  hudBar(ctx, xpX, xpY, xpW, xpH, hs.__xpShown, '#22d3ee', '#a855f7');
+  if ((hs.__lvFlash || 0) > 0) {
+    hs.__lvFlash = Math.max(0, (hs.__lvFlash || 0) - 0.03);
+    hudRoundRect(ctx, xpX, xpY, xpW, xpH, xpH / 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.6 * hs.__lvFlash})`; ctx.fill();
   }
-  const xpY = hpY + hpH + 7 * s, xpH = 8 * s;
-  hudBar(ctx, barX, xpY, barW, xpH, player.expToNext > 0 ? player.exp / player.expToNext : 0, '#22d3ee', '#a855f7');
+  ctx.font = `900 ${(compact ? 9.5 : 10.5) * s}px ${HUD_FONT}`; ctx.textAlign = 'right';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6, 8, 22, 0.9)'; ctx.lineJoin = 'round';
+  const lvText = `LV ${player.level}`;
+  ctx.strokeText(lvText, xpX + xpW - 8 * s, xpY + xpH / 2 + 0.5); ctx.fillStyle = '#ffffff'; ctx.fillText(lvText, xpX + xpW - 8 * s, xpY + xpH / 2 + 0.5);
+  const topY = xpY + xpH + 8 * s;
 
-  // --- Pannello tempo / ondata / uccisioni (alto al centro) ---
+  // --- Vita (in alto a sinistra, sotto la barra) ---
+  const panelW = Math.min((compact ? 150 : 230) * s, width * 0.4);
+  const panelH = (compact ? 26 : 28) * s;
+  hudPanel(ctx, m, topY, panelW, panelH, panelH / 2, 'rgba(255, 90, 120, 0.3)');
+  // cuore
+  const hx = m + 15 * s, hy = topY + panelH / 2 + 1 * s, hr = 7 * s;
+  ctx.beginPath(); ctx.moveTo(hx, hy + hr * 0.95);
+  ctx.bezierCurveTo(hx - hr * 1.7, hy - hr * 0.1, hx - hr * 0.95, hy - hr * 1.5, hx, hy - hr * 0.55);
+  ctx.bezierCurveTo(hx + hr * 0.95, hy - hr * 1.5, hx + hr * 1.7, hy - hr * 0.1, hx, hy + hr * 0.95);
+  ctx.fillStyle = '#ff4d6d'; ctx.fill();
+  const low = hpRatio < 0.3;
+  const barX = hx + 13 * s, barW = m + panelW - 8 * s - barX, hpH = 14 * s, hpY = topY + (panelH - hpH) / 2;
+  hudBar(ctx, barX, hpY, barW, hpH, hpRatio, low ? '#ff2d55' : '#10b981', low ? '#ff8a00' : '#6ee7b7');
+  ctx.font = `800 ${9.5 * s}px ${HUD_BODY_FONT}`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+  ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(6, 8, 22, 0.75)';
+  const hpText = `${Math.max(0, Math.ceil(player.hp))} / ${Math.ceil(player.maxHp)}`;
+  ctx.strokeText(hpText, barX + barW / 2, hpY + hpH / 2 + 0.5); ctx.fillText(hpText, barX + barW / 2, hpY + hpH / 2 + 0.5);
+  if (player.shieldHits > 0) {
+    ctx.textAlign = 'left'; ctx.fillStyle = '#67e8f9'; ctx.font = `800 ${9.5 * s}px ${HUD_BODY_FONT}`;
+    ctx.fillText(`◈ ${player.shieldHits}`, m + 4 * s, topY + panelH + 10 * s);
+  }
+
+  // --- Tempo al centro, grande, con l'ondata sotto ---
   const minutes = Math.floor(state.time / 60); const seconds = Math.floor(state.time % 60);
   const timeText = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   const waveText = `${L('ONDATA', 'WAVE', 'OLEADA', 'VAGUE', '波次')} ${state.wave}`;
-  const killText = `✦ ${state.kills}`;
-  // a destra c'e' il pulsante pausa (HTML): il pannello sta prima
-  const pauseSpace = 56 * s;
-  const tW = (compact ? 104 : 132) * s, tH = 58 * s;
-  let tX = width - m - pauseSpace - tW;
-  if (tX < m + panelW + 8 * s) tX = Math.max(m + panelW + 8 * s, width - m - pauseSpace - tW);
-  const fitsTop = tX + tW <= width - m - pauseSpace + 1;
-  const tY = fitsTop ? m : m + panelH + 8 * s;
-  if (!fitsTop) tX = m;
-  hudPanel(ctx, tX, tY, tW, tH, 14 * s, 'rgba(168, 85, 247, 0.3)');
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
-  ctx.font = `800 ${19 * s}px ${HUD_FONT}`;
-  ctx.fillText(timeText, tX + tW / 2, tY + 20 * s);
-  let infoSize = 9.5 * s;
-  ctx.font = `700 ${infoSize}px ${HUD_FONT}`;
-  const infoW = ctx.measureText(waveText).width + ctx.measureText(killText).width + 30 * s;
-  if (infoW > tW) { infoSize *= tW / infoW; ctx.font = `700 ${infoSize}px ${HUD_FONT}`; }
-  ctx.fillStyle = '#c4b5fd'; ctx.textAlign = 'left';
-  ctx.fillText(waveText, tX + 12 * s, tY + 43 * s);
-  ctx.fillStyle = '#fca5a5'; ctx.textAlign = 'right';
-  ctx.fillText(killText, tX + tW - 12 * s, tY + 43 * s);
+  ctx.textAlign = 'center';
+  const timeSize = (compact ? 21 : 27) * s;
+  ctx.font = `900 ${timeSize}px ${HUD_FONT}`;
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(6, 8, 22, 0.85)';
+  const timeY = topY + timeSize * 0.55;
+  ctx.strokeText(timeText, width / 2, timeY); ctx.fillStyle = '#ffffff'; ctx.fillText(timeText, width / 2, timeY);
+  ctx.font = `800 ${(compact ? 8.5 : 9.5) * s}px ${HUD_FONT}`; ctx.lineWidth = 3;
+  const waveY = timeY + timeSize * 0.62 + 4 * s;
+  ctx.strokeText(waveText, width / 2, waveY); ctx.fillStyle = '#c4b5fd'; ctx.fillText(waveText, width / 2, waveY);
+  const tY = topY, tH = waveY + 6 * s - topY;
+
+  // --- Uccisioni e monete (in alto a destra, prima del pulsante pausa) ---
+  const pauseSpace = 58 * s;
+  const rx = width - m - pauseSpace;
+  ctx.font = `800 ${(compact ? 11 : 12.5) * s}px ${HUD_FONT}`; ctx.textAlign = 'right'; ctx.lineWidth = 3;
+  const statRow = (text: string, y: number, color: string, icon: 'skull' | 'coin') => {
+    ctx.strokeText(text, rx, y); ctx.fillStyle = color; ctx.fillText(text, rx, y);
+    const tw = ctx.measureText(text).width; const ix = rx - tw - 11 * s;
+    if (icon === 'coin') {
+      ctx.beginPath(); ctx.arc(ix, y, 6.5 * s, 0, Math.PI * 2); ctx.fillStyle = '#fbbf24'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#b45309'; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6, 8, 22, 0.85)';
+      ctx.beginPath(); ctx.arc(ix, y, 3.2 * s, 0, Math.PI * 2); ctx.fillStyle = '#fde68a'; ctx.fill();
+    } else {
+      ctx.fillStyle = '#e5e7eb';
+      ctx.beginPath(); ctx.arc(ix, y - 1.5 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(ix - 3.5 * s, y + 2.5 * s, 7 * s, 4 * s);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(ix - 2.4 * s, y - 1.5 * s, 1.7 * s, 0, Math.PI * 2); ctx.arc(ix + 2.4 * s, y - 1.5 * s, 1.7 * s, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  statRow(String(state.kills), topY + 9 * s, '#fecaca', 'skull');
+  statRow(String(state.coinsEarned), topY + 27 * s, '#fde68a', 'coin');
+
+  // --- Vita sotto la nave (solo quando si e' feriti): lo sguardo resta sulla nave ---
+  if (hpRatio < 0.999 && player.hp > 0) {
+    const z = getWorldZoom(width);
+    const sx = (player.pos.x - state.camera.x) * z + width / 2;
+    const sy = (player.pos.y - state.camera.y) * z + height / 2 + (player.radius * 2.2 + 6) * z;
+    const bw2 = 46 * s, bh2 = 5.5 * s;
+    hudRoundRect(ctx, sx - bw2 / 2 - 1.5, sy - 1.5, bw2 + 3, bh2 + 3, (bh2 + 3) / 2);
+    ctx.fillStyle = 'rgba(6, 8, 22, 0.8)'; ctx.fill();
+    hudBar(ctx, sx - bw2 / 2, sy, bw2, bh2, hpRatio, low ? '#ff2d55' : '#ef4444', low ? '#ff8a00' : '#fb7185');
+  }
 
   // --- Barra del boss (in alto al centro, sotto i pannelli) ---
   if (state.bossActive) {
@@ -2126,7 +2155,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       const bw = Math.min(520 * s, width - 2 * m - (width < 768 ? 120 : 0)); // su telefono lascia libero il pulsante AUTO
       const bh = 12 * s;
       const bX = (width - bw) / 2;
-      const bY = Math.max(m + panelH, fitsTop ? 0 : tY + tH) + 26 * s;
+      const bY = tY + tH + 16 * s;
       const name = state.currentBossType && christmasName(state.currentBossType, lang) ? christmasName(state.currentBossType, lang)!.toUpperCase() : state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
