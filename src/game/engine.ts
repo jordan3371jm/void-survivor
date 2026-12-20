@@ -12,6 +12,7 @@ import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewa
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, drawVignette, preloadStage, resetStageCaches } from './stage';
+import { updateCrates, drawCrates } from './crates';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
 
@@ -274,7 +275,7 @@ function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number
 preloadSprites();
 
 export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal'): GameState {
-  if (gameMode === 'christmas') preloadStage();
+  preloadStage(gameMode === 'christmas');
   const stars: Star[] = [];
   for (let i = 0; i < 100; i++) {
     stars.push({ x: Math.random() * 2000 - 1000, y: Math.random() * 2000 - 1000, size: Math.random() * 2 + 0.5, speed: Math.random() * 0.3 + 0.1, brightness: Math.random(), layer: Math.floor(Math.random() * 3) });
@@ -333,7 +334,7 @@ export function createInitialState(shipType: ShipType = 'starter', gameMode: Gam
     reviveUsed: false, revivePending: false, abilityDamageStats: {},
     speedMultiplier: 1.0, speedBoostTimer: 0,
     currentPlayTime: 0, currentLevel: 1, currentWave: 1, currentScore: 0, currentKills: 0,
-    gameMode, bossRushIndex: 0, bossesDefeated: 0, victory: false, pickups: [], chestPending: null, rerolls: 2
+    gameMode, bossRushIndex: 0, bossesDefeated: 0, victory: false, pickups: [], chestPending: null, rerolls: 2, banishes: 2
   };
 }
 
@@ -1054,6 +1055,8 @@ function updateEnemies(state: GameState, gameDt: number): void {
   for (const enemy of state.enemies) {
     if (enemy.freezeTimer && enemy.freezeTimer > 0) { enemy.freezeTimer -= gameDt; if (enemy.freezeTimer <= 0) { enemy.freezeTimer = 0; enemy.speed = enemy.baseSpeed || enemy.speed; } }
     if (enemy.slowTimer && enemy.slowTimer > 0) { enemy.slowTimer -= gameDt; if (enemy.slowTimer <= 0) { enemy.slowTimer = 0; if (!(enemy.freezeTimer && enemy.freezeTimer > 0) && enemy.baseSpeed) enemy.speed = enemy.baseSpeed; } }
+    // stasi (oggetto raccolto): i nemici normali restano congelati e innocui; boss e mini boss resistono
+    if ((state.stasisTimer || 0) > 0 && !enemy.isBoss && !enemy.isMini) { enemy.vel.x = 0; enemy.vel.y = 0; continue; }
     const toPlayer = normalize({ x: player.pos.x - enemy.pos.x, y: player.pos.y - enemy.pos.y });
     switch (enemy.pattern) {
       case 'chase': enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
@@ -1219,6 +1222,9 @@ export function updateGame(state: GameState, dt: number): void {
     }
   }
   updatePickups(state, gameDt, upgradeAbility, () => applyPassiveAbilities(player), playShoot);
+  updateCrates(state, gameDt, playShoot);
+  if (state.stasisTimer) state.stasisTimer = Math.max(0, state.stasisTimer - gameDt);
+  if (state.bombFlash) state.bombFlash = Math.max(0, state.bombFlash - gameDt * 2.2);
   if (player.exp >= player.expToNext && !state.levelUpPending) {
     if (player.level < 100) { 
       player.exp -= player.expToNext; 
@@ -1383,15 +1389,16 @@ function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
   // (prima: al massimo 2 potenziamenti e 2 nuove abilita' filtrate a caso, quindi spesso usciva l'oro anche con tanto da prendere)
   const pool: LevelUpChoice[] = [];
   const ownedTypes = ownedAbilities.map(a => a.type);
+  const banned = new Set<string>(state.banished || []);
   const shuffle = <T,>(arr: T[]) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
   let fresh: AbilityType[] = [];
   if (canOfferActive || canOfferPassive) {
-    const available = [...(canOfferActive ? activeTypes : []), ...(canOfferPassive ? passiveTypes : [])].filter(t => !ownedTypes.includes(t));
+    const available = [...(canOfferActive ? activeTypes : []), ...(canOfferPassive ? passiveTypes : [])].filter(t => !ownedTypes.includes(t) && !banned.has(t));
     // la rarita' decide l'ordine (le rare escono meno spesso), ma non elimina piu' le scelte
     const luck = state.player.rarityBonus + state.player.luckBonus * 10;
     fresh = available.map(type => { const info = getAbilityInfo(type); const rarity = (type === 'passive_quantum_reactor' && ownedTypes.includes('passive_pulsar_heart')) ? 100 : info.rarity; return { type, k: Math.random() * (rarity + luck) }; }).sort((x, y) => y.k - x.k).map(x => x.type);
   }
-  const upgradable = shuffle(ownedAbilities.filter(a => a.level < a.maxLevel));
+  const upgradable = shuffle(ownedAbilities.filter(a => a.level < a.maxLevel && !banned.has(a.type)));
   const newPick = (t: AbilityType): LevelUpChoice => { const info = getAbilityInfo(t); return { type: 'ability', abilityType: t, name: info.name, description: info.description, icon: '🆕', color: info.color }; };
   const upPick = (ab: Ability): LevelUpChoice => { const info = getAbilityInfo(ab.type); return { type: 'upgrade', abilityType: ab.type, name: info.name, description: info.description, icon: '⬆️', color: ab.color }; };
   // mescola: di solito 1-2 novita' e il resto potenziamenti, poi riempie con quello che resta
@@ -1403,6 +1410,30 @@ function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
   shuffle(pool);
   while (pool.length < 3) pool.push({ type: 'stat', stat: 'damage', name: 'gold_reward', description: 'gold_reward_desc', icon: '💰', color: '#ffd700' });
   return pool.slice(0, 3);
+}
+
+const GOLD_CHOICE: LevelUpChoice = { type: 'stat', stat: 'damage', name: 'gold_reward', description: 'gold_reward_desc', icon: '💰', color: '#ffd700' };
+
+/** "Salta": nessun potere, in cambio un po' di monete. Ritorna le monete guadagnate. */
+export function skipLevelUp(state: GameState): number {
+  if (!state.levelUpPending) return 0;
+  const coins = 15 + state.wave * 3;
+  state.coinsEarned += coins;
+  state.levelUpPending = false; state.levelUpChoices = [];
+  return coins;
+}
+
+/** "Escludi": il potere della carta non verra' piu' proposto in questa partita; al suo posto arriva un'altra carta. */
+export function banishLevelUpChoice(state: GameState, index: number): boolean {
+  if (!state.levelUpPending || (state.banishes ?? 2) <= 0) return false;
+  const c = state.levelUpChoices[index];
+  if (!c || !c.abilityType) return false;
+  state.banishes = (state.banishes ?? 2) - 1;
+  (state.banished ||= []).push(c.abilityType);
+  const others = state.levelUpChoices.filter((_, i) => i !== index);
+  const fresh = generateLevelUpChoices(state).find(n => n.type === 'stat' || !others.some(o => o.abilityType === n.abilityType)) || GOLD_CHOICE;
+  state.levelUpChoices = [...others.slice(0, index), fresh, ...others.slice(index)];
+  return true;
 }
 
 /** "Rigenera": nuove scelte di level up (consuma un utilizzo). */
@@ -1447,6 +1478,10 @@ function setLowFx(ctx: CanvasRenderingContext2D, on: boolean): void {
 }
 
 /** Evento di Natale: neve che cade lentamente sullo sfondo (in coordinate dello schermo, con parallasse). */
+
+const GEM_HALO = ['90, 240, 220', '150, 240, 90', '200, 140, 255', '255, 90, 110'];
+const GEM_FILL = ['#5ef2dc', '#a3e635', '#d4a5ff', '#ff5d73'];
+const GEM_SIZE = [4.6, 6, 7.4, 8.8];
 
 /** Barra della vita sopra boss e mini boss: bordo arrotondato, sfumatura e riflesso. */
 function drawEnemyBar(ctx: CanvasRenderingContext2D, w: number, y: number, h: number, frac: number, c1: string, c2: string): void {
@@ -1514,21 +1549,27 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   // Cristalli di esperienza: alone + rombo luminoso (niente shadowBlur, costa poco)
   const orbPulse = 1 + Math.sin(state.time * 6) * 0.12;
   for (const orb of state.expOrbs) {
-    const r = Math.max(4, orb.radius) * orbPulse;
+    const tier = orb.value < 5 ? 0 : orb.value < 20 ? 1 : orb.value < 100 ? 2 : 3;
+    const r = GEM_SIZE[tier] * orbPulse;
     if (!inView(orb.pos.x, orb.pos.y, r * 2.2)) continue;
-    const big = orb.value >= 10;
+    // colore in base al valore (come nei giochi "survivor"): azzurro, verde, viola, rosso
+    const halo = GEM_HALO[tier];
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = big ? 'rgba(168, 85, 247, 0.16)' : 'rgba(45, 212, 191, 0.14)';
-    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = big ? 'rgba(200, 140, 255, 0.22)' : 'rgba(90, 240, 220, 0.2)';
+    ctx.fillStyle = `rgba(${halo}, 0.15)`;
+    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(${halo}, 0.22)`;
     ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 1.35, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = big ? '#d4a5ff' : '#5ef2dc';
+    ctx.fillStyle = GEM_FILL[tier];
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.lineTo(orb.pos.x - r, orb.pos.y); ctx.closePath(); ctx.fill();
+    // lato in ombra: il cristallo sembra sfaccettato
+    ctx.fillStyle = 'rgba(10, 12, 40, 0.28)';
+    ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 0.8); ctx.lineTo(orb.pos.x + r * 0.35, orb.pos.y - r * 0.1); ctx.lineTo(orb.pos.x - r * 0.35, orb.pos.y - r * 0.1); ctx.closePath(); ctx.fill();
   }
   drawPickups(ctx, state);
+  drawCrates(ctx, state);
   for (const drone of state.drones) { ctx.fillStyle = drone.color; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius * 0.4, 0, Math.PI * 2); ctx.fill(); }
   for (const wave of state.gravityWaves) { const alpha = 1 - (wave.lifetime / wave.maxLifetime); ctx.strokeStyle = wave.color; ctx.lineWidth = 2; ctx.globalAlpha = alpha * 0.5; ctx.beginPath(); ctx.arc(wave.pos.x, wave.pos.y, wave.radius, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
   drawBossHazards(ctx, state, 'ground');
@@ -1541,6 +1582,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     if (!inView(enemy.pos.x, enemy.pos.y, r * 1.6)) continue;
     ctx.beginPath(); ctx.ellipse(enemy.pos.x + r * 0.18, enemy.pos.y + r * 0.42, r, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   }
+  const stasisOn = (state.stasisTimer || 0) > 0;
   for (const enemy of state.enemies) {
     // i boss restano sempre disegnati (aure e attacchi grandi); per gli altri basta un margine ampio
     if (!enemy.isBoss && !inView(enemy.pos.x, enemy.pos.y, enemy.radius * 2.5 + 40)) { (enemy as { __lastHp?: number }).__lastHp = enemy.hp; continue; }
@@ -1553,6 +1595,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     if (pose) { ctx.save(); ctx.translate(pose.dx, -pose.lift); ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha = pose.alpha; }
     const spriteDrawn = !pose || pose.alpha > 0.01 ? drawEnemySprite(ctx, enemy, state) : true;
     if (pose) { ctx.restore(); drawBossPoseFx(ctx, enemy, state.time); }
+    if (stasisOn && spriteDrawn && !enemy.isBoss && !enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(110, 210, 255, 0.3)'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     if (spriteDrawn) {
       if (pose && pose.alpha < 0.3) { ctx.restore(); continue; }
       if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
@@ -2052,6 +2095,12 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
   }
 
+  if ((state.stasisTimer || 0) > 0) {
+    const g = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.4, width / 2, height / 2, Math.max(width, height) * 0.72);
+    g.addColorStop(0, 'rgba(90, 200, 255, 0)'); g.addColorStop(1, `rgba(90, 200, 255, ${0.22 + 0.06 * Math.sin(state.time * 5)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
+  }
+  if ((state.bombFlash || 0) > 0) { ctx.fillStyle = `rgba(255, 248, 230, ${0.8 * (state.bombFlash || 0)})`; ctx.fillRect(0, 0, width, height); }
   ctx.save();
   ctx.textBaseline = 'middle';
 
@@ -2113,7 +2162,14 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   ctx.font = `800 ${(compact ? 8.5 : 9.5) * s}px ${HUD_FONT}`; ctx.lineWidth = 3;
   const waveY = timeY + timeSize * 0.62 + 4 * s;
   ctx.strokeText(waveText, width / 2, waveY); ctx.fillStyle = '#c4b5fd'; ctx.fillText(waveText, width / 2, waveY);
-  const tY = topY, tH = waveY + 6 * s - topY;
+  let tH0 = waveY + 6 * s - topY;
+  if ((state.stasisTimer || 0) > 0) {
+    const stY = waveY + 14 * s;
+    const stText = `${L('STASI', 'STASIS', 'ESTASIS', 'STASE', '静止')} ${Math.ceil(state.stasisTimer || 0)}`;
+    ctx.strokeText(stText, width / 2, stY); ctx.fillStyle = '#7dd3fc'; ctx.fillText(stText, width / 2, stY);
+    tH0 += 14 * s;
+  }
+  const tY = topY, tH = tH0;
 
   // --- Uccisioni e monete (in alto a destra, prima del pulsante pausa) ---
   const pauseSpace = 58 * s;

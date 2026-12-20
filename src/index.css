@@ -1457,3 +1457,52 @@ svg { flex-shrink: 0; }
 @media (max-width: 560px) {
   .vs-ach-chip { height: 28px; padding: 0 8px; gap: 4px; font-size: 0.72rem; }
 }
+
+/* Level up: pulsante "escludi" sulle carte e riga di azioni (Rigenera / Salta) */
+.vs-choice-wrap { position: relative; display: flex; min-width: 0; }
+.vs-choice-wrap > .vs-choice { flex: 1; min-width: 0; }
+.vs-choice-banish {
+  position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 10px; color: #fecaca;
+  background: rgba(40, 8, 20, 0.7); border: 1px solid rgba(255, 90, 120, 0.45);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.vs-choice-banish:hover { transform: scale(1.08); background: rgba(120, 20, 45, 0.85); }
+.vs-levelup-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.vs-levelup-actions .vs-reroll { min-width: 160px; }
+.vs-levelup-hint { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+
+/* Scrigno: raggi di luce che ruotano e pioggia di monete */
+.vs-chest { position: relative; }
+.vs-chest-rays {
+  position: absolute; top: -40px; left: 50%; width: 520px; height: 520px; margin-left: -260px; z-index: -1; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(251, 191, 36, 0.22) 0deg 10deg, transparent 10deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 62%); mask-image: radial-gradient(circle, #000 0%, transparent 62%);
+  animation: vs-rays-spin 9s linear infinite, vs-rays-in 0.6s ease-out;
+}
+@keyframes vs-rays-spin { to { transform: rotate(360deg); } }
+@keyframes vs-rays-in { from { opacity: 0; transform: scale(0.4); } }
+.vs-chest-coins { position: absolute; inset: -30px 0 auto 0; height: 260px; overflow: visible; pointer-events: none; z-index: 1; }
+.vs-chest-coins i {
+  position: absolute; top: 40px; left: var(--x); width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff7c2, #fbbf24 45%, #b45309 100%);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.6); opacity: 0; transform: scale(var(--s));
+  animation: vs-coin-pop 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--d) 2 both;
+}
+@keyframes vs-coin-pop {
+  0% { opacity: 0; transform: translate(0, 40px) scale(var(--s)) rotateY(0deg); }
+  15% { opacity: 1; }
+  45% { transform: translate(0, -70px) scale(var(--s)) rotateY(360deg); }
+  100% { opacity: 0; transform: translate(0, 140px) scale(var(--s)) rotateY(720deg); }
+}
+@media (prefers-reduced-motion: reduce) { .vs-chest-rays, .vs-chest-coins i { animation: none; } .vs-chest-coins { display: none; } }
+
+/* Fine partita: le 3 armi che hanno fatto piu' danni */
+.vs-damage-top { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.vs-damage-mini {
+  display: grid; grid-template-columns: 30px 1fr 56px; align-items: center; gap: 10px; padding: 4px 10px;
+  border-radius: 12px; background: rgba(var(--ink-rgb), 0.04); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  animation: vs-pop 0.35s ease-out both;
+}
+.vs-damage-mini .vs-progress > span { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); }
+.vs-damage-mini b { text-align: right; font-family: var(--font-display); font-size: 0.82rem; color: var(--text); }

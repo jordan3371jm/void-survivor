@@ -20,7 +20,10 @@ function img(name: string): HTMLImageElement | null {
 const STAGE_FILES = ['xmas_ground', 'pine_a', 'pine_b', 'pine_lit', 'rock_snow', 'ice_crystals', 'candy_lamp', 'holly', 'ice_patch_a', 'ice_patch_b', 'container_gift', 'container_capsule'];
 
 /** Scarica in anticipo le immagini dello scenario (chiamata quando parte una partita). */
-export function preloadStage(): void { for (const f of STAGE_FILES) img(f); }
+export function preloadStage(christmas: boolean): void {
+  if (christmas) { for (const f of STAGE_FILES) img(f); }
+  else { img('container_capsule'); }
+}
 
 /** Immagine di un contenitore da rompere (pacco regalo a Natale, capsula altrimenti). */
 export function stageImage(name: 'container_gift' | 'container_capsule'): HTMLImageElement | null { return img(name); }

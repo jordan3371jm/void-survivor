@@ -23,7 +23,7 @@ import type { Pack } from './ui/catalog';
 import { L, packTitle, clean, isWeakDevice, formatTime, Currency, TopBar, Toggle } from './ui/common';
 import { SettingsScreen } from './ui/SettingsScreen';
 import { isItch } from './game/target';
-import { ArrowLeft, CalendarDays, Shuffle, Heart, Clapperboard, Coins, Crosshair, Gem, Gift, Home, Infinity as InfinityIcon, Joystick, Lock, Music2, Pause, Play, RotateCcw, Rocket, Settings2, Shield, Skull, Sparkles, Star, Swords, Target, Timer, Trophy, UserRound, Volume2, X, Zap, FolderOpen, Check, SunMoon, ShoppingBag, Bot } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarDays, Shuffle, SkipForward, Heart, Clapperboard, Coins, Crosshair, Gem, Gift, Home, Infinity as InfinityIcon, Joystick, Lock, Music2, Pause, Play, RotateCcw, Rocket, Settings2, Shield, Skull, Sparkles, Star, Swords, Target, Timer, Trophy, UserRound, Volume2, X, Zap, FolderOpen, Check, SunMoon, ShoppingBag, Bot } from 'lucide-react';
 
 const ProfileModal = React.lazy(() => import('./profile').then((module) => ({ default: module.ProfileModal })));
 const LeaderboardModal = React.lazy(() => import('./profile').then((module) => ({ default: module.LeaderboardModal })));
@@ -96,6 +96,7 @@ export default function App() {
   const [adNotice, setAdNotice] = useState('');
   const [chestRewards, setChestRewards] = useState<ChestReward[] | null>(null);
   const [rerollsLeft, setRerollsLeft] = useState(0);
+  const [banishesLeft, setBanishesLeft] = useState(0);
 
   const pausedRef = useRef(false);
   const levelUpShownRef = useRef(false);
@@ -464,7 +465,7 @@ export default function App() {
     if (state.levelUpPending && !levelUpShownRef.current) {
       levelUpShownRef.current = true;
       setLevelUpChoices([...state.levelUpChoices]);
-      setRerollsLeft(state.rerolls || 0);
+      setRerollsLeft(state.rerolls || 0); setBanishesLeft(state.banishes ?? 2);
       setLevelUpPending(true);
     }
     if (state.revivePending && !reviveShownRef.current) {
@@ -663,7 +664,22 @@ export default function App() {
     const state = gameStateRef.current;
     if (state && gameEngineRef.current?.rerollLevelUp(state)) {
       setLevelUpChoices([...state.levelUpChoices]);
-      setRerollsLeft(state.rerolls || 0);
+      setRerollsLeft(state.rerolls || 0); setBanishesLeft(state.banishes ?? 2);
+    }
+  }, []);
+
+  const handleSkipLevelUp = useCallback(() => {
+    const state = gameStateRef.current;
+    if (!state || !state.levelUpPending) return;
+    gameEngineRef.current?.skipLevelUp(state);
+    levelUpShownRef.current = false; setLevelUpPending(false); setLevelUpChoices([]);
+  }, []);
+
+  const handleBanish = useCallback((i: number) => {
+    const state = gameStateRef.current;
+    if (state && gameEngineRef.current?.banishLevelUpChoice(state, i)) {
+      setLevelUpChoices([...state.levelUpChoices]);
+      setBanishesLeft(state.banishes ?? 0);
     }
   }, []);
 
@@ -870,6 +886,7 @@ export default function App() {
       if (!e.repeat && key === 'o') { toggleAutoPlay(); return; }
       if (state.chestPending && !e.repeat && (key === 'enter' || key === ' ')) { closeChest(); return; }
       if (state.levelUpPending && !e.repeat && key === 'r') { handleReroll(); return; }
+      if (state.levelUpPending && !e.repeat && key === 's') { handleSkipLevelUp(); return; }
       if (state.levelUpPending && !e.repeat && ['1', '2', '3'].includes(key)) {
         const choice = state.levelUpChoices[Number(key) - 1];
         if (choice) handleLevelUpChoice(choice);
@@ -952,7 +969,7 @@ export default function App() {
       canvas?.removeEventListener('touchend', onTouchEnd);
       canvas?.removeEventListener('touchcancel', onTouchEnd);
     };
-  }, [screen, togglePause, handleLevelUpChoice, setPausedState, closeChest, handleReroll, toggleAutoPlay]);
+  }, [screen, togglePause, handleLevelUpChoice, setPausedState, closeChest, handleReroll, handleSkipLevelUp, toggleAutoPlay]);
 
   // Se compare un pannello (level up, pausa, ecc.) il dito sollevato sopra di esso non arriva al canvas
   useEffect(() => {
@@ -1636,7 +1653,8 @@ export default function App() {
                   const curLvl = owned ? owned.level : 0;
                   const maxLvl = owned ? owned.maxLevel : 0;
                   return (
-                    <button key={i} type="button" className="vs-choice" style={{ ['--accent' as any]: choice.color, animationDelay: `${i * 70}ms` }} onClick={() => handleLevelUpChoice(choice)}>
+                    <div key={`${i}-${choice.abilityType || choice.name}`} className="vs-choice-wrap">
+                    <button type="button" className="vs-choice" style={{ ['--accent' as any]: choice.color, animationDelay: `${i * 70}ms` }} onClick={() => handleLevelUpChoice(choice)}>
                       <span className="vs-choice-key" aria-hidden="true">{i + 1}</span>
                       <span className={`vs-choice-tag${choice.type === 'ability' ? ' is-new' : isGold ? ' is-gold' : ''}`}>
                         {choice.type === 'ability' ? clean(t(lang, 'new_ability')) : choice.type === 'upgrade' ? clean(t(lang, 'upgrade_ability')) : clean(t(lang, 'gold_reward'))}
@@ -1661,13 +1679,29 @@ export default function App() {
                         )}
                       </span>
                     </button>
+                    {banishesLeft > 0 && choice.abilityType && (
+                      <button type="button" className="vs-choice-banish" onClick={() => handleBanish(i)}
+                        title={L(lang, 'Escludi: non comparira\' piu\' in questa partita', 'Banish: it will not appear again this run', 'Excluir: no volverá a salir en esta partida', 'Bannir : ne reviendra plus dans cette partie', '放逐：本局不再出现')}
+                        aria-label={L(lang, 'Escludi', 'Banish', 'Excluir', 'Bannir', '放逐')}>
+                        <Ban size={15} />
+                      </button>
+                    )}
+                    </div>
                   );
                 })}
               </div>
-              {rerollsLeft > 0 && (
-                <button type="button" className="vs-btn vs-btn--ghost vs-reroll" onClick={handleReroll} title="R">
-                  <Shuffle size={18} />{L(lang, 'Rigenera', 'Reroll', 'Cambiar', 'Relancer', '刷新')} ({rerollsLeft})
+              <div className="vs-levelup-actions">
+                {rerollsLeft > 0 && (
+                  <button type="button" className="vs-btn vs-btn--ghost vs-reroll" onClick={handleReroll} title="R">
+                    <Shuffle size={18} />{L(lang, 'Rigenera', 'Reroll', 'Cambiar', 'Relancer', '刷新')} ({rerollsLeft})
+                  </button>
+                )}
+                <button type="button" className="vs-btn vs-btn--ghost vs-reroll" onClick={handleSkipLevelUp} title="S">
+                  <SkipForward size={18} />{L(lang, 'Salta', 'Skip', 'Saltar', 'Passer', '跳过')} · +{15 + (gameStateRef.current?.wave || 1) * 3}<Coins size={14} />
                 </button>
+              </div>
+              {banishesLeft > 0 && (
+                <p className="vs-muted vs-small vs-levelup-hint"><Ban size={13} /> {L(lang, `Escludi un potere che non vuoi (${banishesLeft} rimasti)`, `Banish a power you don't want (${banishesLeft} left)`, `Excluye un poder que no quieras (quedan ${banishesLeft})`, `Bannis un pouvoir que tu ne veux pas (${banishesLeft} restants)`, `放逐不想要的能力（剩余${banishesLeft}次）`)}</p>
               )}
             </div>
           </div>
@@ -1676,6 +1710,10 @@ export default function App() {
         {chestRewards && (
           <div className="vs-overlay vs-overlay--levelup">
             <div className="vs-chest">
+              <div className="vs-chest-rays" aria-hidden="true" />
+              <div className="vs-chest-coins" aria-hidden="true">
+                {Array.from({ length: 14 }, (_, k) => <i key={k} style={{ ['--x' as any]: `${(k * 37) % 100}%`, ['--d' as any]: `${(k % 7) * 0.18}s`, ['--s' as any]: `${0.7 + (k % 4) * 0.15}` }} />)}
+              </div>
               <div className="vs-chest-burst" aria-hidden="true"><Gift size={46} /></div>
               <h2 className="vs-levelup-title">{L(lang, 'TESORO!', 'TREASURE!', '¡TESORO!', 'TRÉSOR !', '宝藏！')}</h2>
               <div className="vs-chest-rewards">
@@ -1774,6 +1812,20 @@ export default function App() {
                 <div><span>{t(lang, 'kills')}</span><b className="vs-text-danger">{finalStats.kills}</b></div>
                 <div><span>{t(lang, 'score')}</span><b className="vs-text-gold">{Math.round(finalStats.score)}</b></div>
               </div>
+              {damageEntries.length > 0 && (
+                <div className="vs-damage-top" aria-label={clean(t(lang, 'total_damage'))}>
+                  {damageEntries.slice(0, 3).map(([abilityType, damage], k) => {
+                    const info = getAbilityInfo(abilityType as any);
+                    return (
+                      <div key={abilityType} className="vs-damage-mini" style={{ ['--accent' as any]: info.color, animationDelay: `${0.15 + k * 0.12}s` }}>
+                        <AbilityIcon type={abilityType} color={info.color} size={26} />
+                        <span className="vs-progress"><span style={{ width: `${(damage / maxDamage) * 100}%` }} /></span>
+                        <b>{damage >= 1e6 ? `${(damage / 1e6).toFixed(1)}M` : damage >= 1e4 ? `${Math.round(damage / 1e3)}K` : Math.round(damage)}</b>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="vs-rewards">
                 <span className="vs-chip vs-chip--coin"><Coins size={16} />+{finalStats.coins}</span>
                 <span className="vs-chip vs-chip--gem"><Gem size={16} />+{finalStats.diamonds}</span>

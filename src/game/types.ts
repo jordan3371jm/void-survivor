@@ -405,9 +405,15 @@ export interface GameState {
   victory?: boolean; // true se la partita e' finita con una vittoria
   bossHazards?: unknown[];
   pickups?: Pickup[]; // cuori, magneti e scrigni a terra
+  crates?: Crate[]; // contenitori da rompere sparsi nel mondo
+  crateTimer?: number; // secondi alla prossima comparsa di un contenitore
+  stasisTimer?: number; // secondi di stasi rimasti (nemici normali bloccati e innocui)
+  bombFlash?: number; // lampo bianco della bomba (1 -> 0)
   chestsOpened?: number;
   evolutionsDone?: number;
   chestPending?: ChestReward[] | null; // scrigno aperto: la partita aspetta che il giocatore veda le ricompense
+  banishes?: number; // "escludi" disponibili nel level up (toglie un potere per tutta la partita)
+  banished?: string[]; // poteri esclusi in questa partita
   rerolls?: number; // "rigenera" disponibili nel level up // zone di pericolo degli attacchi dei boss (vedi bosses.ts)
   touchDir?: Vector2 | null; // direzione analogica da touch/joystick (lunghezza 0..1)
   
@@ -429,9 +435,24 @@ export interface GameState {
 export interface PendingSwarm { at: number; a: number; n: number; }
 export interface Pickup {
   id: string;
-  type: 'heart' | 'magnet' | 'chest';
+  /** coin/coinbag: monete; bomb: distrugge i nemici sullo schermo; freeze: stasi (nemici bloccati) */
+  type: 'heart' | 'magnet' | 'chest' | 'coin' | 'coinbag' | 'bomb' | 'freeze';
   pos: Vector2;
   t: number;
+  /** monete contenute (coin e coinbag) */
+  value?: number;
+}
+
+/** Contenitore da rompere (pacco regalo a Natale, capsula di rifornimenti altrove): lascia un oggetto. */
+export interface Crate {
+  id: string;
+  kind: 'gift' | 'capsule';
+  pos: Vector2;
+  hp: number;
+  maxHp: number;
+  /** tempo di vita e lampeggio quando viene colpito */
+  t: number;
+  hit: number;
 }
 
 export interface ChestReward {
