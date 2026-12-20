@@ -2,7 +2,7 @@
 // Scenario dell'evento di Natale: un pianeta innevato di notte.
 // Terreno ripetibile ancorato al mondo (si muove con la nave, come il pavimento dei giochi
 // "survivor"), decorazioni sparse in modo deterministico (stessa posizione a ogni passaggio),
-// luci calde dei lampioni, neve che cade su due piani e vignettatura ai bordi.
+// luci calde dei lampioni e neve che cade su due piani.
 // Le immagini sono in public/assets/stage (create con uno script, nessun file esterno).
 // ---------------------------------------------------------------------------
 import type { GameState } from './types';
@@ -32,10 +32,22 @@ export function stageImage(name: 'container_gift' | 'container_capsule'): HTMLIm
 const GROUND_SCALE = 1.25;
 let patterns = new WeakMap<CanvasRenderingContext2D, { src: HTMLImageElement; p: CanvasPattern }>();
 let flakeSprite: HTMLCanvasElement | null = null;
-let vignette: { w: number; h: number; c: HTMLCanvasElement } | null = null;
+const glowCache: Record<string, HTMLCanvasElement> = {};
+/** Bagliore radiale pronto (64x64), disegnato scalato: molto piu' leggero di un gradiente nuovo a ogni frame. */
+function glowSprite(rgb: string): HTMLCanvasElement | null {
+  let c = glowCache[rgb];
+  if (c) return c;
+  if (typeof document === 'undefined') return null;
+  c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); if (!x) return null;
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, `rgba(${rgb}, 1)`); g.addColorStop(0.45, `rgba(${rgb}, 0.35)`); g.addColorStop(1, `rgba(${rgb}, 0)`);
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  glowCache[rgb] = c; return c;
+}
 
 /** Da chiamare quando il canvas perde o riprende il contesto (vedi resetRenderCaches). */
-export function resetStageCaches(): void { patterns = new WeakMap(); flakeSprite = null; vignette = null; }
+export function resetStageCaches(): void { patterns = new WeakMap(); flakeSprite = null; for (const k of Object.keys(glowCache)) delete glowCache[k]; }
 
 /** Numero pseudo-casuale stabile per una cella del mondo (0..1). */
 function hash(x: number, y: number, s: number): number {
@@ -127,16 +139,17 @@ export function drawChristmasStage(ctx: CanvasRenderingContext2D, state: GameSta
     ctx.beginPath(); ctx.ellipse(p.x + sw * 0.35, p.y - 1, sw, sw * 0.28, 0, 0, Math.PI * 2); ctx.fill();
   }
   // pozze di luce calda a terra (lampioni e alberi addobbati)
-  ctx.globalCompositeOperation = 'lighter';
-  for (const p of placed) {
-    if (p.kind !== 'candy_lamp' && p.kind !== 'pine_lit') continue;
-    const rad = p.kind === 'candy_lamp' ? 150 : 120;
-    const gx = p.x + (p.kind === 'candy_lamp' ? p.w * 0.3 * (p.flip ? -1 : 1) : 0), gy = p.y - 10;
-    const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
-    gr.addColorStop(0, 'rgba(255, 180, 100, 0.20)'); gr.addColorStop(1, 'rgba(255, 180, 100, 0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(gx, gy, rad, rad * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+  const warm = glowSprite('255, 180, 100');
+  if (warm && !state.lowFx) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of placed) {
+      if (p.kind !== 'candy_lamp' && p.kind !== 'pine_lit') continue;
+      const rad = p.kind === 'candy_lamp' ? 150 : 120;
+      const gx = p.x + (p.kind === 'candy_lamp' ? p.w * 0.3 * (p.flip ? -1 : 1) : 0), gy = p.y - 10;
+      ctx.globalAlpha = 0.2; ctx.drawImage(warm, gx - rad, gy - rad * 0.6, rad * 2, rad * 1.2);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  ctx.globalCompositeOperation = 'source-over';
   for (const p of placed) {
     const base = p.def.base;
     ctx.save(); ctx.translate(p.x, p.y); if (p.flip) ctx.scale(-1, 1);
@@ -144,18 +157,19 @@ export function drawChristmasStage(ctx: CanvasRenderingContext2D, state: GameSta
     ctx.restore();
   }
   // aloni luminosi che pulsano piano (lanterne, cristalli, lucine)
-  ctx.globalCompositeOperation = 'lighter';
-  for (const p of placed) {
-    if (!p.def.glow) continue;
-    const pulse = 0.75 + 0.25 * Math.sin(state.time * (p.kind === 'pine_lit' ? 3.1 : 1.6) + p.x * 0.01);
-    let gx = p.x, gy = p.y - p.h * p.def.base + p.h * (p.def.glowY || 0.5);
-    if (p.kind === 'candy_lamp') gx += p.w * 0.3 * (p.flip ? -1 : 1);
-    const rad = p.kind === 'candy_lamp' ? 46 : p.w * 0.6;
-    const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
-    gr.addColorStop(0, `rgba(${p.def.glow}, ${0.32 * pulse})`); gr.addColorStop(1, `rgba(${p.def.glow}, 0)`);
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(gx, gy, rad, 0, Math.PI * 2); ctx.fill();
+  if (!state.lowFx) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of placed) {
+      if (!p.def.glow) continue;
+      const gs = glowSprite(p.def.glow); if (!gs) continue;
+      const pulse = 0.75 + 0.25 * Math.sin(state.time * (p.kind === 'pine_lit' ? 3.1 : 1.6) + p.x * 0.01);
+      let gx = p.x; const gy = p.y - p.h * p.def.base + p.h * (p.def.glowY || 0.5);
+      if (p.kind === 'candy_lamp') gx += p.w * 0.3 * (p.flip ? -1 : 1);
+      const rad = p.kind === 'candy_lamp' ? 46 : p.w * 0.6;
+      ctx.globalAlpha = 0.32 * pulse; ctx.drawImage(gs, gx - rad, gy - rad, rad * 2, rad * 2);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  ctx.globalCompositeOperation = 'source-over';
   ctx.restore();
 }
 
@@ -195,19 +209,4 @@ export function drawSnow(ctx: CanvasRenderingContext2D, state: GameState, width:
     ctx.drawImage(f, x - 40 - r, y - 40 - r, r * 2, r * 2);
   }
   ctx.restore();
-}
-
-/** Velo scuro ai bordi dello schermo: porta lo sguardo al centro, dove c'e' la nave. */
-export function drawVignette(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  if (typeof document === 'undefined') return;
-  const w = Math.round(width), h = Math.round(height);
-  if (!vignette || vignette.w !== w || vignette.h !== h) {
-    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w / 4)); c.height = Math.max(1, Math.round(h / 4));
-    const x = c.getContext('2d'); if (!x) return;
-    const g = x.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.38, c.width / 2, c.height / 2, Math.hypot(c.width, c.height) * 0.56);
-    g.addColorStop(0, 'rgba(6, 8, 30, 0)'); g.addColorStop(1, 'rgba(6, 8, 30, 0.5)');
-    x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
-    vignette = { w, h, c };
-  }
-  ctx.drawImage(vignette.c, 0, 0, width, height);
 }

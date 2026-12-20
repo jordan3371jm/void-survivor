@@ -11,7 +11,7 @@ import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
 import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
-import { drawChristmasStage, drawSnow, drawVignette, preloadStage, resetStageCaches } from './stage';
+import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
@@ -865,6 +865,29 @@ const BOSS_FATIGUE_RATE = 0.003;
 const BOSS_ORDER: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
 
 /** Comparsa di boss, nemici normali ed eventi di ondata (sciami, mini boss). */
+/** Spinta all'indietro dei nemici normali colpiti da un proiettile (unita' del mondo per colpo). */
+const KNOCKBACK = 6;
+
+/**
+ * Accerchiamento: un anello di nemici compare tutto intorno alla nave e si stringe.
+ * Bisogna aprirsi un varco (come gli eventi "a cerchio" dei giochi survivor).
+ */
+function spawnRing(state: GameState, type: EnemyType, n: number): void {
+  const R = 640;
+  const count = Math.min(n, enemyRoom(state));
+  if (count < 8) return;
+  const off = Math.random() * Math.PI * 2;
+  for (let i = 0; i < count; i++) {
+    const a = off + (i / count) * Math.PI * 2;
+    const e = spawnEnemy(state, type);
+    e.pos = { x: state.player.pos.x + Math.cos(a) * R, y: state.player.pos.y + Math.sin(a) * R };
+    e.damage *= 0.7;
+    state.enemies.push(e);
+  }
+  state.eventBanner = { text: 'ring', t: 3 };
+  playShoot('boss_roar');
+}
+
 function updateSpawns(state: GameState, gameDt: number): void {
   // Logica spawn boss in base alla modalità di gioco
   
@@ -947,6 +970,8 @@ function updateSpawns(state: GameState, gameDt: number): void {
       state.eventBanner = { text: 'swarm', t: 3 };
       playShoot('boss_roar');
     }
+    // accerchiamento nelle ondate 7, 12, 17, 22 ... (e oltre in endless)
+    if (w >= 7 && w % 5 === 2) spawnRing(state, w >= 22 ? 'cosmic_squid' : 'star_jelly', Math.min(44, 26 + w));
     // mini boss nelle ondate 3, 8, 13, 18, 23, 28, 33, 38 (e oltre in endless)
     if (w >= 3 && w % 5 === 3) {
       const minis: EnemyType[] = ['mini_sentinel', 'mini_hunter', 'mini_warden', 'mini_reaper'];
@@ -1003,6 +1028,7 @@ function updateChristmasSpawns(state: GameState, gameDt: number): void {
   if (state.wave !== state.eventWave) {
     state.eventWave = state.wave;
     const w = state.wave;
+    if (w === 6 || w === 11) spawnRing(state, 'xmas_snowman', 24 + w);
     if (w === 4 || w === 7 || w === 12) {
       const total = Math.min(70, 26 + w * 2); const dirA = Math.random() * Math.PI * 2;
       for (let g = 0; g < 3; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 2.2, a: dirA + (g - 1) * 0.9, n: Math.round(total / 3) }];
@@ -1161,7 +1187,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
         break;
       }
       
-      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
+      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
     if (proj.type === 'prism_ray') {
       // il raggio si scompone in schegge arcobaleno che proseguono a ventaglio
       const shards = proj.aoeRadius || 3; const base = Math.atan2(proj.vel.y, proj.vel.x); const spd = Math.hypot(proj.vel.x, proj.vel.y) * 0.8;
@@ -2034,7 +2060,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   }
   if (player.shieldHits > 0) { ctx.strokeStyle = '#00ff8844'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 40 + Math.sin(state.time * 3) * 3, 0, Math.PI * 2); ctx.stroke(); }
   ctx.restore(); ctx.restore(); ctx.restore();
-  if (xmasStage) { drawSnow(ctx, state, width, height, true); drawVignette(ctx, width, height); }
+  if (xmasStage) drawSnow(ctx, state, width, height, true);
   renderUI(ctx, state, width, height, lang);
 }
 
@@ -2286,17 +2312,18 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     };
     const isSwarm = ev.text === 'swarm';
     const isWeak = ev.text === 'boss_weak';
-    const title = isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
+    const isRing = ev.text === 'ring';
+    const title = isRing ? L5('ACCERCHIATO!', 'SURROUNDED!', '¡RODEADO!', 'ENCERCLÉ !', '被包围了！') : isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
       : isWeak ? L5('IL BOSS SI INDEBOLISCE!', 'THE BOSS IS WEAKENING!', '¡EL JEFE SE DEBILITA!', 'LE BOSS FAIBLIT !', '头目正在衰弱！')
       : L5('MINI BOSS', 'MINI BOSS', 'MINI JEFE', 'MINI BOSS', '小头目');
-    const sub = christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
+    const sub = isRing ? L5('Apriti un varco prima che si chiudano', 'Break through before they close in', 'Abre un hueco antes de que se cierren', 'Perce le cercle avant qu’il se referme', '在包围圈合拢前杀出一条路') : christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
       : isWeak ? L5('Perde vita a ogni secondo', 'It loses health every second', 'Pierde vida cada segundo', 'Il perd de la vie chaque seconde', '每秒都在失去生命')
       : (MINI[ev.text] || ''));
     const a2 = Math.min(1, ev.t * 1.5, (3 - ev.t) * 4);
     ctx.save(); ctx.globalAlpha = Math.max(0, a2); ctx.textAlign = 'center';
     const cy = height * 0.28;
     ctx.font = `900 ${Math.round(Math.min(width, 900) * 0.055)}px Orbitron, sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = isSwarm ? '#7dff9a' : '#ffcf5a';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = isRing ? '#ff8a5c' : isSwarm ? '#7dff9a' : '#ffcf5a';
     ctx.shadowColor = ctx.fillStyle as string; ctx.shadowBlur = 18;
     ctx.strokeText(title, width / 2, cy); ctx.fillText(title, width / 2, cy);
     ctx.shadowBlur = 0; ctx.font = `800 ${Math.round(Math.min(width, 900) * 0.028)}px "Exo 2", sans-serif`; ctx.fillStyle = '#ffffff';
