@@ -5,6 +5,9 @@ import { Capacitor } from '@capacitor/core';
 import { isItch } from './target';
 import { trackPurchase } from './telemetry';
 
+/** Pausa minima tra la fine di una pubblicita' con premio e il prossimo interstitial (come il limite tra due interstitial). */
+export const REWARDED_INTERSTITIAL_GAP_MS = 60000;
+
 /** true quando il gioco gira come app Android/iOS (Capacitor), false sul web */
 export const isNativeApp = (): boolean => { try { return Capacitor.isNativePlatform(); } catch { return false; } };
 
@@ -103,7 +106,17 @@ class PlaygamaSDK {
     }
   }
 
+  // Dopo una pubblicita' con premio non parte subito un interstitial: due pubblicita' di fila
+  // (ad esempio revive chiuso prima della fine e poi il game over) sono fastidiose per il giocatore.
+  private rewardedOpen = false;
+  private lastRewardedAt = Number.NEGATIVE_INFINITY;
+  /** true mentre e' aperta una pubblicita' con premio o se ne e' chiusa una da meno di un minuto. */
+  rewardedRecently(): boolean {
+    return this.rewardedOpen || Date.now() - this.lastRewardedAt < REWARDED_INTERSTITIAL_GAP_MS;
+  }
+
   async showInterstitial(placement: string = 'game_over'): Promise<void> {
+    if (this.rewardedRecently()) return;
     if (!isItch && isNativeApp()) { const m = await import('./nativeAds'); return m.showNativeInterstitial(); }
     if (!this.isInitialized() || !this.bridge.advertisement) return;
 
@@ -120,6 +133,7 @@ class PlaygamaSDK {
    * (ad esempio perche' ne e' passata un'altra da meno di un minuto). Usato nelle pause naturali della partita.
    */
   showInterstitialAndWait(placement: string): Promise<void> {
+    if (this.rewardedRecently()) return Promise.resolve();
     if (!isItch && isNativeApp()) return import('./nativeAds').then(m => m.showNativeInterstitial()).catch(() => {});
     const ad = this.isInitialized() ? this.bridge?.advertisement : null;
     if (!ad || !ad.isInterstitialSupported) return Promise.resolve();
@@ -137,7 +151,10 @@ class PlaygamaSDK {
   }
 
   async showRewarded(placement: string = 'extra_life'): Promise<boolean> {
-    if (!isItch && isNativeApp()) { const m = await import('./nativeAds'); return m.showNativeRewarded(); }
+    if (!isItch && isNativeApp()) {
+      const m = await import('./nativeAds');
+      try { return await m.showNativeRewarded(); } finally { this.lastRewardedAt = Date.now(); }
+    }
     if (!this.isInitialized() || !this.bridge.advertisement) return false;
 
     return new Promise((resolve) => {
@@ -145,6 +162,8 @@ class PlaygamaSDK {
       let resolved = false;
 
       const safeResolve = (value: boolean) => {
+        if (this.rewardedOpen) this.lastRewardedAt = Date.now();
+        this.rewardedOpen = false;
         if (!resolved) {
           resolved = true;
           resolve(value);
@@ -158,7 +177,10 @@ class PlaygamaSDK {
         }
 
         const handler = (state: string) => {
-          if (state === 'rewarded') {
+          if (state === 'opened') {
+            this.rewardedOpen = true;
+            this.lastRewardedAt = Date.now();
+          } else if (state === 'rewarded') {
             rewarded = true;
           } else if (state === 'closed' || state === 'failed') {
             if (this.bridge.EVENT_NAME?.REWARDED_STATE_CHANGED) {
