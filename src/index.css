@@ -1530,6 +1530,13 @@ svg { flex-shrink: 0; }
   .vs-damage-mini b { text-align: left; font-size: 0.76rem; }
   .vs-modal--game .vs-panel--inset { padding: 8px 10px; }
   .vs-modal--game .vs-small { display: none; }
+  /* fine partita su un telefono in orizzontale: tutto nella finestra, "Danni totali" compreso, senza scorrere */
+  .vs-modal--game { gap: 6px; padding-top: 10px; padding-bottom: 10px; }
+  .vs-modal--game .vs-stats > div { padding: 4px 6px; gap: 0; }
+  .vs-modal--game .vs-stats span { font-size: 0.66rem; }
+  .vs-modal--game .vs-chip { height: 28px; }
+  .vs-modal--game .vs-btn { min-height: 40px; }
+  .vs-modal--game .vs-link { margin-top: 0; padding: 3px 10px; }
   /* level up: la riga di aiuto di "Escludi" non serve (il pulsante ha il suo suggerimento) e coprirebbe l'HUD */
   .vs-levelup-hint { display: none; }
 }
