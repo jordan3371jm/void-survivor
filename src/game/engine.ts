@@ -1534,7 +1534,31 @@ function lightenColor(c: string): string {
   lightCache.set(c, v); return v;
 }
 
+// Numeri pseudo-casuali legati al tempo di gioco (mulberry32): a tempo fermo danno sempre la stessa sequenza.
+function frameRandom(time: number): () => number {
+  let a = (Math.floor(time * 1000) ^ 0x9e3779b9) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = a;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Disegna un fotogramma. In pausa (menu, pubblicita', level up, pausa chiesta dalla piattaforma) l'immagine deve
+ * restare ferma: gli effetti casuali del disegno (tremolio dello schermo, scintille dei boss) usano numeri legati
+ * al tempo di gioco, cosi' a tempo fermo ogni fotogramma e' identico al precedente.
+ */
 export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string = 'it', showDamageNumbers: boolean = true): void {
+  const realRandom = Math.random;
+  Math.random = frameRandom(state.time);
+  try { renderGameFrame(ctx, state, width, height, lang, showDamageNumbers); }
+  finally { Math.random = realRandom; }
+}
+
+function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string, showDamageNumbers: boolean): void {
   setLowFx(ctx, !!state.lowFx);
   const { player, camera } = state;
   const scaleFactor = getWorldZoom(width);
