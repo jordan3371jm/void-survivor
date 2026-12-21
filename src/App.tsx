@@ -1194,6 +1194,9 @@ export default function App() {
 
         {showSpeedModal && (() => {
           const bosses = store.userProfile?.totalBossesDefeated || 0;
+          // senza pubblicita' con premio ne' acquisti sulla piattaforma, x2 si sblocca come su itch.io (8 boss)
+          const adsOk = playgama.isRewardedSupported();
+          const payOk = !!iapPrices;
           const speedOptions = [
             { value: 1, label: clean(t(lang, 'speed_normal')), unlocked: true, note: '' },
             // x1.5: sconfiggendo il 4o boss. x2: con una pubblicita' (10 minuti) o comprato per sempre nel negozio
@@ -1201,7 +1204,8 @@ export default function App() {
             // itch.io: niente pubblicita' ne' acquisti, quindi x2 si sblocca sconfiggendo tutti gli 8 boss
             isItch
               ? { value: 2, label: clean(t(lang, 'speed_ultra')), unlocked: bosses >= 8, note: L(lang, 'Sconfiggi tutti gli 8 boss per sbloccare x2', 'Defeat all 8 bosses to unlock x2', 'Derrota a los 8 jefes para desbloquear x2', 'Bats les 8 boss pour débloquer x2', '击败全部8个头目解锁x2') }
-              : { value: 2, label: clean(t(lang, 'speed_ultra')), unlocked: !!store.speedX2Owned || store.settings.speedBoostTimer > 0, note: t(lang, 'speed_requirement_ads') },
+              : { value: 2, label: clean(t(lang, 'speed_ultra')), unlocked: !!store.speedX2Owned || store.settings.speedBoostTimer > 0 || (!adsOk && !payOk && bosses >= 8),
+                  note: adsOk ? t(lang, 'speed_requirement_ads') : payOk ? L(lang, 'x2 per sempre nel negozio', 'x2 forever in the shop', 'x2 para siempre en la tienda', 'x2 pour toujours dans la boutique', '商店永久x2') : L(lang, 'Sconfiggi tutti gli 8 boss per sbloccare x2', 'Defeat all 8 bosses to unlock x2', 'Derrota a los 8 jefes para desbloquear x2', 'Bats les 8 boss pour débloquer x2', '击败全部8个头目解锁x2') },
           ];
           return (
             <div className="vs-modal-backdrop" onClick={() => setShowSpeedModal(false)}>
@@ -1239,13 +1243,15 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                {!store.speedX2Owned && !isItch && (
+                {!store.speedX2Owned && !isItch && (adsOk || payOk) && (
                   <div className="vs-panel vs-panel--inset vs-center">
-                    <span>{t(lang, 'speed_requirement_ads')}</span>
-                    <button type="button" className="vs-btn vs-btn--gold" onClick={watchSpeedAd}>
-                      <Clapperboard size={18} />{clean(t(lang, 'speed_activate_ads'))}
-                    </button>
-                    {iapPrices && (
+                    {adsOk && (<>
+                      <span>{t(lang, 'speed_requirement_ads')}</span>
+                      <button type="button" className="vs-btn vs-btn--gold" onClick={watchSpeedAd}>
+                        <Clapperboard size={18} />{clean(t(lang, 'speed_activate_ads'))}
+                      </button>
+                    </>)}
+                    {payOk && (
                       <button type="button" className="vs-btn vs-btn--primary" onClick={() => { setShowSpeedModal(false); goTo('shop'); }}>
                         <ShoppingBag size={18} />{L(lang, 'x2 per sempre nel negozio', 'x2 forever in the shop', 'x2 para siempre en la tienda', 'x2 pour toujours dans la boutique', '商店永久x2')}
                       </button>
