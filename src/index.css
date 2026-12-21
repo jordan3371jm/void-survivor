@@ -1506,3 +1506,30 @@ svg { flex-shrink: 0; }
 }
 .vs-damage-mini .vs-progress > span { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); }
 .vs-damage-mini b { text-align: right; font-family: var(--font-display); font-size: 0.82rem; color: var(--text); }
+
+/* --------------------------------------------------------------------------
+   Schermi quasi quadrati o bassi (QA Playgama 640x640 e 844x390, con il banner in basso)
+   -------------------------------------------------------------------------- */
+/* Home: su schermi bassi e larghi almeno 3/4 dell'altezza tutto deve stare sopra il banner */
+@media (max-height: 700px) and (min-aspect-ratio: 3/4) and (min-height: 561px) {
+  .vs-screen--home { gap: 6px; }
+  .vs-home-main { gap: 10px; }
+  .vs-hero-ship { width: clamp(70px, 13vh, 120px); }
+  .vs-logo-top { font-size: clamp(1.8rem, 7.5vh, 3rem); }
+  .vs-logo-bottom { font-size: clamp(0.95rem, 3.6vh, 1.5rem); }
+  .vs-btn--xl { min-height: 50px; }
+  .vs-menu-btn { min-height: 62px; gap: 4px; padding: 8px 4px; }
+  .vs-dock { padding: 5px; }
+  .vs-dock-icon { width: 36px; height: 36px; }
+}
+/* Fine partita su schermi bassi: le 3 armi su una riga, cosi' Riprova e Home restano visibili */
+@media (max-height: 520px) {
+  .vs-damage-top { flex-direction: row; gap: 6px; }
+  .vs-damage-mini { flex: 1; grid-template-columns: 22px 1fr; gap: 6px; padding: 3px 8px; }
+  .vs-damage-mini .vs-progress { display: none; }
+  .vs-damage-mini b { text-align: left; font-size: 0.76rem; }
+  .vs-modal--game .vs-panel--inset { padding: 8px 10px; }
+  .vs-modal--game .vs-small { display: none; }
+  /* level up: la riga di aiuto di "Escludi" non serve (il pulsante ha il suo suggerimento) e coprirebbe l'HUD */
+  .vs-levelup-hint { display: none; }
+}
