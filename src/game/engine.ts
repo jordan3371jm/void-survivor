@@ -11,6 +11,8 @@ import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
 import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
+import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
+import { updateCrates, drawCrates } from './crates';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
 
@@ -170,6 +172,7 @@ function isLost(c: HTMLCanvasElement): boolean {
 export function resetRenderCaches(): void {
   mipCache = new WeakMap();
   bgTile = null;
+  resetStageCaches();
 }
 
 function mipFor(img: HTMLImageElement, px: number): Drawable {
@@ -272,6 +275,7 @@ function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number
 preloadSprites();
 
 export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal'): GameState {
+  preloadStage(gameMode === 'christmas');
   const stars: Star[] = [];
   for (let i = 0; i < 100; i++) {
     stars.push({ x: Math.random() * 2000 - 1000, y: Math.random() * 2000 - 1000, size: Math.random() * 2 + 0.5, speed: Math.random() * 0.3 + 0.1, brightness: Math.random(), layer: Math.floor(Math.random() * 3) });
@@ -330,7 +334,7 @@ export function createInitialState(shipType: ShipType = 'starter', gameMode: Gam
     reviveUsed: false, revivePending: false, abilityDamageStats: {},
     speedMultiplier: 1.0, speedBoostTimer: 0,
     currentPlayTime: 0, currentLevel: 1, currentWave: 1, currentScore: 0, currentKills: 0,
-    gameMode, bossRushIndex: 0, bossesDefeated: 0, victory: false, pickups: [], chestPending: null, rerolls: 2
+    gameMode, bossRushIndex: 0, bossesDefeated: 0, victory: false, pickups: [], chestPending: null, rerolls: 2, banishes: 2
   };
 }
 
@@ -861,6 +865,29 @@ const BOSS_FATIGUE_RATE = 0.003;
 const BOSS_ORDER: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
 
 /** Comparsa di boss, nemici normali ed eventi di ondata (sciami, mini boss). */
+/** Spinta all'indietro dei nemici normali colpiti da un proiettile (unita' del mondo per colpo). */
+const KNOCKBACK = 6;
+
+/**
+ * Accerchiamento: un anello di nemici compare tutto intorno alla nave e si stringe.
+ * Bisogna aprirsi un varco (come gli eventi "a cerchio" dei giochi survivor).
+ */
+function spawnRing(state: GameState, type: EnemyType, n: number): void {
+  const R = 640;
+  const count = Math.min(n, enemyRoom(state));
+  if (count < 8) return;
+  const off = Math.random() * Math.PI * 2;
+  for (let i = 0; i < count; i++) {
+    const a = off + (i / count) * Math.PI * 2;
+    const e = spawnEnemy(state, type);
+    e.pos = { x: state.player.pos.x + Math.cos(a) * R, y: state.player.pos.y + Math.sin(a) * R };
+    e.damage *= 0.7;
+    state.enemies.push(e);
+  }
+  state.eventBanner = { text: 'ring', t: 3 };
+  playShoot('boss_roar');
+}
+
 function updateSpawns(state: GameState, gameDt: number): void {
   // Logica spawn boss in base alla modalità di gioco
   
@@ -943,6 +970,8 @@ function updateSpawns(state: GameState, gameDt: number): void {
       state.eventBanner = { text: 'swarm', t: 3 };
       playShoot('boss_roar');
     }
+    // accerchiamento nelle ondate 7, 12, 17, 22 ... (e oltre in endless)
+    if (w >= 7 && w % 5 === 2) spawnRing(state, w >= 22 ? 'cosmic_squid' : 'star_jelly', Math.min(44, 26 + w));
     // mini boss nelle ondate 3, 8, 13, 18, 23, 28, 33, 38 (e oltre in endless)
     if (w >= 3 && w % 5 === 3) {
       const minis: EnemyType[] = ['mini_sentinel', 'mini_hunter', 'mini_warden', 'mini_reaper'];
@@ -999,6 +1028,7 @@ function updateChristmasSpawns(state: GameState, gameDt: number): void {
   if (state.wave !== state.eventWave) {
     state.eventWave = state.wave;
     const w = state.wave;
+    if (w === 6 || w === 11) spawnRing(state, 'xmas_snowman', 24 + w);
     if (w === 4 || w === 7 || w === 12) {
       const total = Math.min(70, 26 + w * 2); const dirA = Math.random() * Math.PI * 2;
       for (let g = 0; g < 3; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 2.2, a: dirA + (g - 1) * 0.9, n: Math.round(total / 3) }];
@@ -1051,6 +1081,8 @@ function updateEnemies(state: GameState, gameDt: number): void {
   for (const enemy of state.enemies) {
     if (enemy.freezeTimer && enemy.freezeTimer > 0) { enemy.freezeTimer -= gameDt; if (enemy.freezeTimer <= 0) { enemy.freezeTimer = 0; enemy.speed = enemy.baseSpeed || enemy.speed; } }
     if (enemy.slowTimer && enemy.slowTimer > 0) { enemy.slowTimer -= gameDt; if (enemy.slowTimer <= 0) { enemy.slowTimer = 0; if (!(enemy.freezeTimer && enemy.freezeTimer > 0) && enemy.baseSpeed) enemy.speed = enemy.baseSpeed; } }
+    // stasi (oggetto raccolto): i nemici normali restano congelati e innocui; boss e mini boss resistono
+    if ((state.stasisTimer || 0) > 0 && !enemy.isBoss && !enemy.isMini) { enemy.vel.x = 0; enemy.vel.y = 0; continue; }
     const toPlayer = normalize({ x: player.pos.x - enemy.pos.x, y: player.pos.y - enemy.pos.y });
     switch (enemy.pattern) {
       case 'chase': enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
@@ -1155,7 +1187,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
         break;
       }
       
-      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
+      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
     if (proj.type === 'prism_ray') {
       // il raggio si scompone in schegge arcobaleno che proseguono a ventaglio
       const shards = proj.aoeRadius || 3; const base = Math.atan2(proj.vel.y, proj.vel.x); const spd = Math.hypot(proj.vel.x, proj.vel.y) * 0.8;
@@ -1216,6 +1248,9 @@ export function updateGame(state: GameState, dt: number): void {
     }
   }
   updatePickups(state, gameDt, upgradeAbility, () => applyPassiveAbilities(player), playShoot);
+  updateCrates(state, gameDt, playShoot);
+  if (state.stasisTimer) state.stasisTimer = Math.max(0, state.stasisTimer - gameDt);
+  if (state.bombFlash) state.bombFlash = Math.max(0, state.bombFlash - gameDt * 2.2);
   if (player.exp >= player.expToNext && !state.levelUpPending) {
     if (player.level < 100) { 
       player.exp -= player.expToNext; 
@@ -1380,15 +1415,16 @@ function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
   // (prima: al massimo 2 potenziamenti e 2 nuove abilita' filtrate a caso, quindi spesso usciva l'oro anche con tanto da prendere)
   const pool: LevelUpChoice[] = [];
   const ownedTypes = ownedAbilities.map(a => a.type);
+  const banned = new Set<string>(state.banished || []);
   const shuffle = <T,>(arr: T[]) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
   let fresh: AbilityType[] = [];
   if (canOfferActive || canOfferPassive) {
-    const available = [...(canOfferActive ? activeTypes : []), ...(canOfferPassive ? passiveTypes : [])].filter(t => !ownedTypes.includes(t));
+    const available = [...(canOfferActive ? activeTypes : []), ...(canOfferPassive ? passiveTypes : [])].filter(t => !ownedTypes.includes(t) && !banned.has(t));
     // la rarita' decide l'ordine (le rare escono meno spesso), ma non elimina piu' le scelte
     const luck = state.player.rarityBonus + state.player.luckBonus * 10;
     fresh = available.map(type => { const info = getAbilityInfo(type); const rarity = (type === 'passive_quantum_reactor' && ownedTypes.includes('passive_pulsar_heart')) ? 100 : info.rarity; return { type, k: Math.random() * (rarity + luck) }; }).sort((x, y) => y.k - x.k).map(x => x.type);
   }
-  const upgradable = shuffle(ownedAbilities.filter(a => a.level < a.maxLevel));
+  const upgradable = shuffle(ownedAbilities.filter(a => a.level < a.maxLevel && !banned.has(a.type)));
   const newPick = (t: AbilityType): LevelUpChoice => { const info = getAbilityInfo(t); return { type: 'ability', abilityType: t, name: info.name, description: info.description, icon: '🆕', color: info.color }; };
   const upPick = (ab: Ability): LevelUpChoice => { const info = getAbilityInfo(ab.type); return { type: 'upgrade', abilityType: ab.type, name: info.name, description: info.description, icon: '⬆️', color: ab.color }; };
   // mescola: di solito 1-2 novita' e il resto potenziamenti, poi riempie con quello che resta
@@ -1400,6 +1436,30 @@ function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
   shuffle(pool);
   while (pool.length < 3) pool.push({ type: 'stat', stat: 'damage', name: 'gold_reward', description: 'gold_reward_desc', icon: '💰', color: '#ffd700' });
   return pool.slice(0, 3);
+}
+
+const GOLD_CHOICE: LevelUpChoice = { type: 'stat', stat: 'damage', name: 'gold_reward', description: 'gold_reward_desc', icon: '💰', color: '#ffd700' };
+
+/** "Salta": nessun potere, in cambio un po' di monete. Ritorna le monete guadagnate. */
+export function skipLevelUp(state: GameState): number {
+  if (!state.levelUpPending) return 0;
+  const coins = 15 + state.wave * 3;
+  state.coinsEarned += coins;
+  state.levelUpPending = false; state.levelUpChoices = [];
+  return coins;
+}
+
+/** "Escludi": il potere della carta non verra' piu' proposto in questa partita; al suo posto arriva un'altra carta. */
+export function banishLevelUpChoice(state: GameState, index: number): boolean {
+  if (!state.levelUpPending || (state.banishes ?? 2) <= 0) return false;
+  const c = state.levelUpChoices[index];
+  if (!c || !c.abilityType) return false;
+  state.banishes = (state.banishes ?? 2) - 1;
+  (state.banished ||= []).push(c.abilityType);
+  const others = state.levelUpChoices.filter((_, i) => i !== index);
+  const fresh = generateLevelUpChoices(state).find(n => n.type === 'stat' || !others.some(o => o.abilityType === n.abilityType)) || GOLD_CHOICE;
+  state.levelUpChoices = [...others.slice(0, index), fresh, ...others.slice(index)];
+  return true;
 }
 
 /** "Rigenera": nuove scelte di level up (consuma un utilizzo). */
@@ -1444,20 +1504,10 @@ function setLowFx(ctx: CanvasRenderingContext2D, on: boolean): void {
 }
 
 /** Evento di Natale: neve che cade lentamente sullo sfondo (in coordinate dello schermo, con parallasse). */
-function drawSnowfall(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number): void {
-  const n = state.lowFx ? 40 : 90;
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < n; i++) {
-    const depth = 0.4 + ((i * 37) % 10) / 16; // fiocchi vicini: piu' grandi e veloci
-    const sx = (i * 173.7 + Math.sin(state.time * 0.8 + i) * 25 * depth - state.camera.x * 0.3 * depth) % width;
-    const sy = (i * 91.3 + state.time * 38 * depth - state.camera.y * 0.3 * depth) % height;
-    // fiocchi abbastanza grandi da non confondersi con le stelle dello sfondo
-    const x = (sx + width) % width, y = (sy + height) % height, r = 1.3 + depth * 2.2;
-    ctx.globalAlpha = 0.5 + depth * 0.3;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
+
+const GEM_HALO = ['90, 240, 220', '150, 240, 90', '200, 140, 255', '255, 90, 110'];
+const GEM_FILL = ['#5ef2dc', '#a3e635', '#d4a5ff', '#ff5d73'];
+const GEM_SIZE = [4.6, 6, 7.4, 8.8];
 
 /** Barra della vita sopra boss e mini boss: bordo arrotondato, sfumatura e riflesso. */
 function drawEnemyBar(ctx: CanvasRenderingContext2D, w: number, y: number, h: number, frac: number, c1: string, c2: string): void {
@@ -1484,7 +1534,31 @@ function lightenColor(c: string): string {
   lightCache.set(c, v); return v;
 }
 
+// Numeri pseudo-casuali legati al tempo di gioco (mulberry32): a tempo fermo danno sempre la stessa sequenza.
+function frameRandom(time: number): () => number {
+  let a = (Math.floor(time * 1000) ^ 0x9e3779b9) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = a;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Disegna un fotogramma. In pausa (menu, pubblicita', level up, pausa chiesta dalla piattaforma) l'immagine deve
+ * restare ferma: gli effetti casuali del disegno (tremolio dello schermo, scintille dei boss) usano numeri legati
+ * al tempo di gioco, cosi' a tempo fermo ogni fotogramma e' identico al precedente.
+ */
 export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string = 'it', showDamageNumbers: boolean = true): void {
+  const realRandom = Math.random;
+  Math.random = frameRandom(state.time);
+  try { renderGameFrame(ctx, state, width, height, lang, showDamageNumbers); }
+  finally { Math.random = realRandom; }
+}
+
+function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string, showDamageNumbers: boolean): void {
   setLowFx(ctx, !!state.lowFx);
   const { player, camera } = state;
   const scaleFactor = getWorldZoom(width);
@@ -1500,9 +1574,12 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   // Fondo pieno sempre (costa pochissimo): anche se lo sfondo in cache fosse vuoto, il frame precedente
   // viene coperto e non si accumulano scie fino allo schermo bianco.
   ctx.fillStyle = '#0a0a1a'; ctx.fillRect(-20, -20, width + 40, height + 40);
-  drawNebulaBackground(ctx, camera, width, height);
+  const xmasStage = state.gameMode === 'christmas';
+  // Evento di Natale: pianeta innevato (terreno, decorazioni e neve); altrimenti lo spazio
+  if (xmasStage) { drawChristmasStage(ctx, state, width, height, scaleFactor); drawSnow(ctx, state, width, height, false); }
+  else drawNebulaBackground(ctx, camera, width, height);
   // stelle vicine in primo piano (parallasse piu' veloce dello sfondo = profondita')
-  for (let i = 0; i < state.stars.length; i += 2) {
+  for (let i = 0; !xmasStage && i < state.stars.length; i += 2) {
     const star = state.stars[i];
     const parallax = star.layer === 0 ? 0.2 : star.layer === 1 ? 0.4 : 0.7;
     const px = ((star.x - camera.x * parallax) % width + width) % width;
@@ -1512,7 +1589,6 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     ctx.beginPath(); ctx.arc(px, py, star.size * (star.layer === 2 ? 0.75 : 0.5), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  if (state.gameMode === 'christmas') drawSnowfall(ctx, state, width, height);
   ctx.save();
   if (isMobile) { ctx.translate(width / 2, height / 2); ctx.scale(scaleFactor, scaleFactor); ctx.translate(-width / 2, -height / 2); }
   ctx.translate(width / 2 - camera.x, height / 2 - camera.y);
@@ -1523,21 +1599,27 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   // Cristalli di esperienza: alone + rombo luminoso (niente shadowBlur, costa poco)
   const orbPulse = 1 + Math.sin(state.time * 6) * 0.12;
   for (const orb of state.expOrbs) {
-    const r = Math.max(4, orb.radius) * orbPulse;
+    const tier = orb.value < 5 ? 0 : orb.value < 20 ? 1 : orb.value < 100 ? 2 : 3;
+    const r = GEM_SIZE[tier] * orbPulse;
     if (!inView(orb.pos.x, orb.pos.y, r * 2.2)) continue;
-    const big = orb.value >= 10;
+    // colore in base al valore (come nei giochi "survivor"): azzurro, verde, viola, rosso
+    const halo = GEM_HALO[tier];
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = big ? 'rgba(168, 85, 247, 0.16)' : 'rgba(45, 212, 191, 0.14)';
-    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = big ? 'rgba(200, 140, 255, 0.22)' : 'rgba(90, 240, 220, 0.2)';
+    ctx.fillStyle = `rgba(${halo}, 0.15)`;
+    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(${halo}, 0.22)`;
     ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 1.35, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = big ? '#d4a5ff' : '#5ef2dc';
+    ctx.fillStyle = GEM_FILL[tier];
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.lineTo(orb.pos.x - r, orb.pos.y); ctx.closePath(); ctx.fill();
+    // lato in ombra: il cristallo sembra sfaccettato
+    ctx.fillStyle = 'rgba(10, 12, 40, 0.28)';
+    ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 0.8); ctx.lineTo(orb.pos.x + r * 0.35, orb.pos.y - r * 0.1); ctx.lineTo(orb.pos.x - r * 0.35, orb.pos.y - r * 0.1); ctx.closePath(); ctx.fill();
   }
   drawPickups(ctx, state);
+  drawCrates(ctx, state);
   for (const drone of state.drones) { ctx.fillStyle = drone.color; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius * 0.4, 0, Math.PI * 2); ctx.fill(); }
   for (const wave of state.gravityWaves) { const alpha = 1 - (wave.lifetime / wave.maxLifetime); ctx.strokeStyle = wave.color; ctx.lineWidth = 2; ctx.globalAlpha = alpha * 0.5; ctx.beginPath(); ctx.arc(wave.pos.x, wave.pos.y, wave.radius, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
   drawBossHazards(ctx, state, 'ground');
@@ -1550,6 +1632,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     if (!inView(enemy.pos.x, enemy.pos.y, r * 1.6)) continue;
     ctx.beginPath(); ctx.ellipse(enemy.pos.x + r * 0.18, enemy.pos.y + r * 0.42, r, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   }
+  const stasisOn = (state.stasisTimer || 0) > 0;
   for (const enemy of state.enemies) {
     // i boss restano sempre disegnati (aure e attacchi grandi); per gli altri basta un margine ampio
     if (!enemy.isBoss && !inView(enemy.pos.x, enemy.pos.y, enemy.radius * 2.5 + 40)) { (enemy as { __lastHp?: number }).__lastHp = enemy.hp; continue; }
@@ -1562,6 +1645,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
     if (pose) { ctx.save(); ctx.translate(pose.dx, -pose.lift); ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha = pose.alpha; }
     const spriteDrawn = !pose || pose.alpha > 0.01 ? drawEnemySprite(ctx, enemy, state) : true;
     if (pose) { ctx.restore(); drawBossPoseFx(ctx, enemy, state.time); }
+    if (stasisOn && spriteDrawn && !enemy.isBoss && !enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(110, 210, 255, 0.3)'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     if (spriteDrawn) {
       if (pose && pose.alpha < 0.3) { ctx.restore(); continue; }
       if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
@@ -2000,6 +2084,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
   }
   if (player.shieldHits > 0) { ctx.strokeStyle = '#00ff8844'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 40 + Math.sin(state.time * 3) * 3, 0, Math.PI * 2); ctx.stroke(); }
   ctx.restore(); ctx.restore(); ctx.restore();
+  if (xmasStage) drawSnow(ctx, state, width, height, true);
   renderUI(ctx, state, width, height, lang);
 }
 
@@ -2060,64 +2145,114 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
   }
 
+  if ((state.stasisTimer || 0) > 0) {
+    const g = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.4, width / 2, height / 2, Math.max(width, height) * 0.72);
+    g.addColorStop(0, 'rgba(90, 200, 255, 0)'); g.addColorStop(1, `rgba(90, 200, 255, ${0.22 + 0.06 * Math.sin(state.time * 5)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
+  }
+  if ((state.bombFlash || 0) > 0) { ctx.fillStyle = `rgba(255, 248, 230, ${0.8 * (state.bombFlash || 0)})`; ctx.fillRect(0, 0, width, height); }
   ctx.save();
   ctx.textBaseline = 'middle';
 
-  // --- Pannello giocatore (alto a sinistra): livello, vita, esperienza ---
-  const panelW = Math.min(300 * s, width * 0.5);
-  const panelH = 58 * s;
-  hudPanel(ctx, m, m, panelW, panelH, 14 * s);
-  const badgeR = 19 * s;
-  const bx = m + 10 * s + badgeR, by = m + panelH / 2;
-  const badgeGrad = ctx.createLinearGradient(bx - badgeR, by - badgeR, bx + badgeR, by + badgeR);
-  badgeGrad.addColorStop(0, '#22d3ee'); badgeGrad.addColorStop(1, '#a855f7');
-  ctx.beginPath(); ctx.arc(bx, by, badgeR, 0, Math.PI * 2); ctx.fillStyle = badgeGrad; ctx.fill();
-  ctx.beginPath(); ctx.arc(bx, by, badgeR - 3 * s, 0, Math.PI * 2); ctx.fillStyle = '#0b0d22'; ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-  ctx.font = `800 ${(player.level >= 100 ? 11 : 14) * s}px ${HUD_FONT}`;
-  ctx.fillText(String(player.level), bx, by + 1 * s);
-  ctx.font = `700 ${6.5 * s}px ${HUD_FONT}`; ctx.fillStyle = '#7dd3fc';
-  ctx.fillText('LV', bx, by - 10 * s);
-
-  const barX = bx + badgeR + 10 * s;
-  const barW = m + panelW - 12 * s - barX;
-  const hpY = m + 11 * s, hpH = 16 * s;
-  const low = hpRatio < 0.3;
-  hudBar(ctx, barX, hpY, barW, hpH, hpRatio, low ? '#ff2d55' : '#10b981', low ? '#ff8a00' : '#6ee7b7');
-  ctx.font = `700 ${10.5 * s}px ${HUD_BODY_FONT}`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-  ctx.fillText(`${Math.max(0, Math.ceil(player.hp))} / ${Math.ceil(player.maxHp)}`, barX + barW / 2, hpY + hpH / 2 + 0.5);
-  if (player.shieldHits > 0) {
-    ctx.textAlign = 'right'; ctx.fillStyle = '#67e8f9'; ctx.font = `700 ${9.5 * s}px ${HUD_BODY_FONT}`;
-    ctx.fillText(`◈ ${player.shieldHits}`, barX + barW - 4 * s, hpY + hpH / 2 + 0.5);
+  // --- Barra dell'esperienza a tutta larghezza (in alto, come nei giochi "survivor") ---
+  const xpH = (compact ? 13 : 15) * s;
+  const xpX = m * 0.6, xpY = m * 0.5, xpW = width - xpX * 2;
+  const xpRatio = player.expToNext > 0 ? Math.min(1, player.exp / player.expToNext) : 0;
+  // la barra si riempie in modo morbido (solo grafica)
+  const hs = state as GameState & { __xpShown?: number; __xpLevel?: number; __lvFlash?: number };
+  if (hs.__xpLevel !== player.level) { if (hs.__xpLevel !== undefined) hs.__lvFlash = 1; hs.__xpLevel = player.level; hs.__xpShown = 0; }
+  hs.__xpShown = (hs.__xpShown ?? xpRatio) + (xpRatio - (hs.__xpShown ?? xpRatio)) * 0.2;
+  hudRoundRect(ctx, xpX - 2, xpY - 2, xpW + 4, xpH + 4, (xpH + 4) / 2);
+  ctx.fillStyle = 'rgba(6, 8, 22, 0.82)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.4)'; ctx.lineWidth = 1; ctx.stroke();
+  hudBar(ctx, xpX, xpY, xpW, xpH, hs.__xpShown, '#22d3ee', '#a855f7');
+  if ((hs.__lvFlash || 0) > 0) {
+    hs.__lvFlash = Math.max(0, (hs.__lvFlash || 0) - 0.03);
+    hudRoundRect(ctx, xpX, xpY, xpW, xpH, xpH / 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.6 * hs.__lvFlash})`; ctx.fill();
   }
-  const xpY = hpY + hpH + 7 * s, xpH = 8 * s;
-  hudBar(ctx, barX, xpY, barW, xpH, player.expToNext > 0 ? player.exp / player.expToNext : 0, '#22d3ee', '#a855f7');
+  ctx.font = `900 ${(compact ? 9.5 : 10.5) * s}px ${HUD_FONT}`; ctx.textAlign = 'right';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6, 8, 22, 0.9)'; ctx.lineJoin = 'round';
+  const lvText = `LV ${player.level}`;
+  ctx.strokeText(lvText, xpX + xpW - 8 * s, xpY + xpH / 2 + 0.5); ctx.fillStyle = '#ffffff'; ctx.fillText(lvText, xpX + xpW - 8 * s, xpY + xpH / 2 + 0.5);
+  const topY = xpY + xpH + 8 * s;
 
-  // --- Pannello tempo / ondata / uccisioni (alto al centro) ---
+  // --- Vita (in alto a sinistra, sotto la barra) ---
+  const panelW = Math.min((compact ? 150 : 230) * s, width * 0.4);
+  const panelH = (compact ? 26 : 28) * s;
+  hudPanel(ctx, m, topY, panelW, panelH, panelH / 2, 'rgba(255, 90, 120, 0.3)');
+  // cuore
+  const hx = m + 15 * s, hy = topY + panelH / 2 + 1 * s, hr = 7 * s;
+  ctx.beginPath(); ctx.moveTo(hx, hy + hr * 0.95);
+  ctx.bezierCurveTo(hx - hr * 1.7, hy - hr * 0.1, hx - hr * 0.95, hy - hr * 1.5, hx, hy - hr * 0.55);
+  ctx.bezierCurveTo(hx + hr * 0.95, hy - hr * 1.5, hx + hr * 1.7, hy - hr * 0.1, hx, hy + hr * 0.95);
+  ctx.fillStyle = '#ff4d6d'; ctx.fill();
+  const low = hpRatio < 0.3;
+  const barX = hx + 13 * s, barW = m + panelW - 8 * s - barX, hpH = 14 * s, hpY = topY + (panelH - hpH) / 2;
+  hudBar(ctx, barX, hpY, barW, hpH, hpRatio, low ? '#ff2d55' : '#10b981', low ? '#ff8a00' : '#6ee7b7');
+  ctx.font = `800 ${9.5 * s}px ${HUD_BODY_FONT}`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+  ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(6, 8, 22, 0.75)';
+  const hpText = `${Math.max(0, Math.ceil(player.hp))} / ${Math.ceil(player.maxHp)}`;
+  ctx.strokeText(hpText, barX + barW / 2, hpY + hpH / 2 + 0.5); ctx.fillText(hpText, barX + barW / 2, hpY + hpH / 2 + 0.5);
+  if (player.shieldHits > 0) {
+    ctx.textAlign = 'left'; ctx.fillStyle = '#67e8f9'; ctx.font = `800 ${9.5 * s}px ${HUD_BODY_FONT}`;
+    ctx.fillText(`◈ ${player.shieldHits}`, m + 4 * s, topY + panelH + 10 * s);
+  }
+
+  // --- Tempo al centro, grande, con l'ondata sotto ---
   const minutes = Math.floor(state.time / 60); const seconds = Math.floor(state.time % 60);
   const timeText = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   const waveText = `${L('ONDATA', 'WAVE', 'OLEADA', 'VAGUE', '波次')} ${state.wave}`;
-  const killText = `✦ ${state.kills}`;
-  // a destra c'e' il pulsante pausa (HTML): il pannello sta prima
-  const pauseSpace = 56 * s;
-  const tW = (compact ? 104 : 132) * s, tH = 58 * s;
-  let tX = width - m - pauseSpace - tW;
-  if (tX < m + panelW + 8 * s) tX = Math.max(m + panelW + 8 * s, width - m - pauseSpace - tW);
-  const fitsTop = tX + tW <= width - m - pauseSpace + 1;
-  const tY = fitsTop ? m : m + panelH + 8 * s;
-  if (!fitsTop) tX = m;
-  hudPanel(ctx, tX, tY, tW, tH, 14 * s, 'rgba(168, 85, 247, 0.3)');
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff';
-  ctx.font = `800 ${19 * s}px ${HUD_FONT}`;
-  ctx.fillText(timeText, tX + tW / 2, tY + 20 * s);
-  let infoSize = 9.5 * s;
-  ctx.font = `700 ${infoSize}px ${HUD_FONT}`;
-  const infoW = ctx.measureText(waveText).width + ctx.measureText(killText).width + 30 * s;
-  if (infoW > tW) { infoSize *= tW / infoW; ctx.font = `700 ${infoSize}px ${HUD_FONT}`; }
-  ctx.fillStyle = '#c4b5fd'; ctx.textAlign = 'left';
-  ctx.fillText(waveText, tX + 12 * s, tY + 43 * s);
-  ctx.fillStyle = '#fca5a5'; ctx.textAlign = 'right';
-  ctx.fillText(killText, tX + tW - 12 * s, tY + 43 * s);
+  ctx.textAlign = 'center';
+  const timeSize = (compact ? 21 : 27) * s;
+  ctx.font = `900 ${timeSize}px ${HUD_FONT}`;
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(6, 8, 22, 0.85)';
+  const timeY = topY + timeSize * 0.55;
+  ctx.strokeText(timeText, width / 2, timeY); ctx.fillStyle = '#ffffff'; ctx.fillText(timeText, width / 2, timeY);
+  ctx.font = `800 ${(compact ? 8.5 : 9.5) * s}px ${HUD_FONT}`; ctx.lineWidth = 3;
+  const waveY = timeY + timeSize * 0.62 + 4 * s;
+  ctx.strokeText(waveText, width / 2, waveY); ctx.fillStyle = '#c4b5fd'; ctx.fillText(waveText, width / 2, waveY);
+  let tH0 = waveY + 6 * s - topY;
+  if ((state.stasisTimer || 0) > 0) {
+    const stY = waveY + 14 * s;
+    const stText = `${L('STASI', 'STASIS', 'ESTASIS', 'STASE', '静止')} ${Math.ceil(state.stasisTimer || 0)}`;
+    ctx.strokeText(stText, width / 2, stY); ctx.fillStyle = '#7dd3fc'; ctx.fillText(stText, width / 2, stY);
+    tH0 += 14 * s;
+  }
+  const tY = topY, tH = tH0;
+
+  // --- Uccisioni e monete (in alto a destra, prima del pulsante pausa) ---
+  const pauseSpace = 58 * s;
+  const rx = width - m - pauseSpace;
+  ctx.font = `800 ${(compact ? 11 : 12.5) * s}px ${HUD_FONT}`; ctx.textAlign = 'right'; ctx.lineWidth = 3;
+  const statRow = (text: string, y: number, color: string, icon: 'skull' | 'coin') => {
+    ctx.strokeText(text, rx, y); ctx.fillStyle = color; ctx.fillText(text, rx, y);
+    const tw = ctx.measureText(text).width; const ix = rx - tw - 11 * s;
+    if (icon === 'coin') {
+      ctx.beginPath(); ctx.arc(ix, y, 6.5 * s, 0, Math.PI * 2); ctx.fillStyle = '#fbbf24'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#b45309'; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6, 8, 22, 0.85)';
+      ctx.beginPath(); ctx.arc(ix, y, 3.2 * s, 0, Math.PI * 2); ctx.fillStyle = '#fde68a'; ctx.fill();
+    } else {
+      ctx.fillStyle = '#e5e7eb';
+      ctx.beginPath(); ctx.arc(ix, y - 1.5 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(ix - 3.5 * s, y + 2.5 * s, 7 * s, 4 * s);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(ix - 2.4 * s, y - 1.5 * s, 1.7 * s, 0, Math.PI * 2); ctx.arc(ix + 2.4 * s, y - 1.5 * s, 1.7 * s, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  statRow(String(state.kills), topY + 9 * s, '#fecaca', 'skull');
+  statRow(String(state.coinsEarned), topY + 27 * s, '#fde68a', 'coin');
+
+  // --- Vita sotto la nave (solo quando si e' feriti): lo sguardo resta sulla nave ---
+  if (hpRatio < 0.999 && player.hp > 0) {
+    const z = getWorldZoom(width);
+    const sx = (player.pos.x - state.camera.x) * z + width / 2;
+    const sy = (player.pos.y - state.camera.y) * z + height / 2 + (player.radius * 2.2 + 6) * z;
+    const bw2 = 46 * s, bh2 = 5.5 * s;
+    hudRoundRect(ctx, sx - bw2 / 2 - 1.5, sy - 1.5, bw2 + 3, bh2 + 3, (bh2 + 3) / 2);
+    ctx.fillStyle = 'rgba(6, 8, 22, 0.8)'; ctx.fill();
+    hudBar(ctx, sx - bw2 / 2, sy, bw2, bh2, hpRatio, low ? '#ff2d55' : '#ef4444', low ? '#ff8a00' : '#fb7185');
+  }
 
   // --- Barra del boss (in alto al centro, sotto i pannelli) ---
   if (state.bossActive) {
@@ -2126,7 +2261,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       const bw = Math.min(520 * s, width - 2 * m - (width < 768 ? 120 : 0)); // su telefono lascia libero il pulsante AUTO
       const bh = 12 * s;
       const bX = (width - bw) / 2;
-      const bY = Math.max(m + panelH, fitsTop ? 0 : tY + tH) + 26 * s;
+      const bY = tY + tH + 16 * s;
       const name = state.currentBossType && christmasName(state.currentBossType, lang) ? christmasName(state.currentBossType, lang)!.toUpperCase() : state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
@@ -2201,17 +2336,18 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     };
     const isSwarm = ev.text === 'swarm';
     const isWeak = ev.text === 'boss_weak';
-    const title = isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
+    const isRing = ev.text === 'ring';
+    const title = isRing ? L5('ACCERCHIATO!', 'SURROUNDED!', '¡RODEADO!', 'ENCERCLÉ !', '被包围了！') : isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
       : isWeak ? L5('IL BOSS SI INDEBOLISCE!', 'THE BOSS IS WEAKENING!', '¡EL JEFE SE DEBILITA!', 'LE BOSS FAIBLIT !', '头目正在衰弱！')
       : L5('MINI BOSS', 'MINI BOSS', 'MINI JEFE', 'MINI BOSS', '小头目');
-    const sub = christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
+    const sub = isRing ? L5('Apriti un varco prima che si chiudano', 'Break through before they close in', 'Abre un hueco antes de que se cierren', 'Perce le cercle avant qu’il se referme', '在包围圈合拢前杀出一条路') : christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
       : isWeak ? L5('Perde vita a ogni secondo', 'It loses health every second', 'Pierde vida cada segundo', 'Il perd de la vie chaque seconde', '每秒都在失去生命')
       : (MINI[ev.text] || ''));
     const a2 = Math.min(1, ev.t * 1.5, (3 - ev.t) * 4);
     ctx.save(); ctx.globalAlpha = Math.max(0, a2); ctx.textAlign = 'center';
     const cy = height * 0.28;
     ctx.font = `900 ${Math.round(Math.min(width, 900) * 0.055)}px Orbitron, sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = isSwarm ? '#7dff9a' : '#ffcf5a';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = isRing ? '#ff8a5c' : isSwarm ? '#7dff9a' : '#ffcf5a';
     ctx.shadowColor = ctx.fillStyle as string; ctx.shadowBlur = 18;
     ctx.strokeText(title, width / 2, cy); ctx.fillText(title, width / 2, cy);
     ctx.shadowBlur = 0; ctx.font = `800 ${Math.round(Math.min(width, 900) * 0.028)}px "Exo 2", sans-serif`; ctx.fillStyle = '#ffffff';

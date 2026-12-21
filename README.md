@@ -41,6 +41,9 @@ src/App.tsx             interfaccia: home, modalità, astronavi, potenziamenti, 
 src/ui/                 catalogo del negozio, componenti condivisi, schermata impostazioni
 src/index.css           grafica (design system, responsive PC / telefono)
 src/game/engine.ts      motore di gioco e HUD
+src/game/stage.ts       scenario dell'evento di Natale (terreno innevato, decorazioni, neve)
+src/game/crates.ts      contenitori da rompere e i loro oggetti
+public/assets/stage/    terreno e decorazioni (create con uno script Python, nessun file esterno)
 src/game/spatial.ts     griglia spaziale per le collisioni proiettili-nemici
 src/game/__tests__/     test automatici (vitest)
 src/game/bosses.ts      mosse e attacchi dei boss (preavvisi, seconda fase, difficoltà crescente)
@@ -51,7 +54,7 @@ src/*Modal.tsx, profile.tsx   finestre (premi, sfide, obiettivi, profilo, classi
 
 ## Comandi in partita
 
-- PC: WASD / frecce per muoversi, Esc o P per la pausa, 1-2-3 per scegliere il level up.
+- PC: WASD / frecce per muoversi, Esc o P per la pausa, 1-2-3 per scegliere il level up, R per rigenerare, S per saltare.
 - Telefono: trascina il dito in un punto qualsiasi dello schermo (joystick visibile opzionale nelle impostazioni).
 
 ## Boss
@@ -74,7 +77,9 @@ Ogni boss successivo nella stessa partita è più forte.
 ## Evento di Natale (1 dicembre 2026 - 10 gennaio 2027)
 
 Durante l'evento compare la modalità **Natale** nella scelta della partita e un banner nella home.
-Nevica, e tutti i nemici sono natalizi: pupazzi di neve, omini di pan di zenzero, palline
+La partita si svolge su un pianeta innevato di notte: terreno che si muove con la nave, lastre di
+ghiaccio, abeti (anche addobbati), cristalli di ghiaccio, lampioni a bastoncino di zucchero con luce
+calda, rocce e agrifoglio, e la neve che cade su due piani. Tutti i nemici sono natalizi: pupazzi di neve, omini di pan di zenzero, palline
 esplosive, caccia degli elfi (sparano), sciami di bastoncini di zucchero e renne cyborg.
 
 Le mosse dei boss di Natale sono tutte diverse da quelle degli altri boss e hanno animazioni proprie:
@@ -102,6 +107,18 @@ Bomba di Antimateria). Si compra con soldi veri se nel catalogo Playgama esiste 
 - **Evoluzione delle armi**: arma al livello massimo + passiva abbinata + scrigno di un boss =
   arma **EVOLUTA** (danno x2,2, ricarica più rapida). L'abbinamento è indicato nel negozio
   (scheda Attive) e nelle carte del level up.
+- **Cristalli di esperienza**: cambiano colore e misura con il valore (azzurro, verde, viola, rosso).
+- **Contenitori da rompere** (capsule di rifornimenti, pacchi regalo a Natale): compaiono intorno alla nave
+  e si aprono passandoci sopra o colpendoli. Dentro: monete, sacchetto di monete, cuore, magnete,
+  **bomba** (elimina i nemici normali sullo schermo, toglie un po' di vita a boss e mini boss) o
+  **stasi** (nemici normali congelati e innocui per 6 secondi). Non ci sono nella Boss Rush.
 - **Oggetti a terra**: cuori (curano il 25%) e magneti (raccolgono tutta l'esperienza).
+- **Accerchiamento**: alle ondate 7, 12, 17... (6 e 11 a Natale) un anello di nemici compare
+  tutto intorno alla nave e si stringe: bisogna aprirsi un varco.
+- **HUD**: barra dell'esperienza a tutta larghezza con il livello, tempo al centro, uccisioni e monete
+  a destra, vita a sinistra e una piccola barra sotto la nave quando si è feriti.
 - **Rigenera**: nel level up si possono cambiare le 3 scelte (2 volte per partita, +1 per ogni boss; tasto R su PC).
+- **Salta**: si rinuncia al potere e si prendono un po' di monete (tasto S su PC).
+- **Escludi**: il pulsante sulla carta toglie quel potere dalle scelte per il resto della partita (2 volte per partita).
+- **Fine partita**: mostra le 3 armi che hanno fatto più danni (l'elenco completo è in «Danni totali»).
 - **Boss Rush**: si parte con 300 di vita, senza potenziamenti del negozio e senza Buco Nero. I boss diventano un po' piu' forti e piu' resistenti uno dopo l'altro.

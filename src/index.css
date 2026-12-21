@@ -1003,7 +1003,7 @@ svg { flex-shrink: 0; }
 .vs-game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .vs-pause-btn {
   position: absolute;
-  top: calc(10px + var(--safe-t));
+  top: calc(26px + var(--safe-t));
   right: calc(10px + var(--safe-r));
   z-index: 20;
   display: grid;
@@ -1321,7 +1321,7 @@ svg { flex-shrink: 0; }
 /* Pulsante del gioco automatico, sotto la pausa */
 .vs-auto-btn {
   position: absolute;
-  top: calc(64px + var(--safe-t));
+  top: calc(80px + var(--safe-t));
   right: calc(10px + var(--safe-r));
   z-index: 20;
   display: flex;
@@ -1456,4 +1456,87 @@ svg { flex-shrink: 0; }
 .vs-ach-chip.is-on { color: #0b0d1c; background: var(--chip); box-shadow: 0 0 14px color-mix(in srgb, var(--chip) 45%, transparent); }
 @media (max-width: 560px) {
   .vs-ach-chip { height: 28px; padding: 0 8px; gap: 4px; font-size: 0.72rem; }
+}
+
+/* Level up: pulsante "escludi" sulle carte e riga di azioni (Rigenera / Salta) */
+.vs-choice-wrap { position: relative; display: flex; min-width: 0; }
+.vs-choice-wrap > .vs-choice { flex: 1; min-width: 0; }
+.vs-choice-banish {
+  position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 10px; color: #fecaca;
+  background: rgba(40, 8, 20, 0.7); border: 1px solid rgba(255, 90, 120, 0.45);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.vs-choice-banish:hover { transform: scale(1.08); background: rgba(120, 20, 45, 0.85); }
+.vs-levelup-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.vs-levelup-actions .vs-reroll { min-width: 160px; }
+.vs-levelup-hint { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+
+/* Scrigno: raggi di luce che ruotano e pioggia di monete */
+.vs-chest { position: relative; }
+.vs-chest-rays {
+  position: absolute; top: -40px; left: 50%; width: 520px; height: 520px; margin-left: -260px; z-index: -1; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(251, 191, 36, 0.22) 0deg 10deg, transparent 10deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 62%); mask-image: radial-gradient(circle, #000 0%, transparent 62%);
+  animation: vs-rays-spin 9s linear infinite, vs-rays-in 0.6s ease-out;
+}
+@keyframes vs-rays-spin { to { transform: rotate(360deg); } }
+@keyframes vs-rays-in { from { opacity: 0; transform: scale(0.4); } }
+.vs-chest-coins { position: absolute; inset: -30px 0 auto 0; height: 260px; overflow: visible; pointer-events: none; z-index: 1; }
+.vs-chest-coins i {
+  position: absolute; top: 40px; left: var(--x); width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff7c2, #fbbf24 45%, #b45309 100%);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.6); opacity: 0; transform: scale(var(--s));
+  animation: vs-coin-pop 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--d) 2 both;
+}
+@keyframes vs-coin-pop {
+  0% { opacity: 0; transform: translate(0, 40px) scale(var(--s)) rotateY(0deg); }
+  15% { opacity: 1; }
+  45% { transform: translate(0, -70px) scale(var(--s)) rotateY(360deg); }
+  100% { opacity: 0; transform: translate(0, 140px) scale(var(--s)) rotateY(720deg); }
+}
+@media (prefers-reduced-motion: reduce) { .vs-chest-rays, .vs-chest-coins i { animation: none; } .vs-chest-coins { display: none; } }
+
+/* Fine partita: le 3 armi che hanno fatto piu' danni */
+.vs-damage-top { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.vs-damage-mini {
+  display: grid; grid-template-columns: 30px 1fr 56px; align-items: center; gap: 10px; padding: 4px 10px;
+  border-radius: 12px; background: rgba(var(--ink-rgb), 0.04); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  animation: vs-pop 0.35s ease-out both;
+}
+.vs-damage-mini .vs-progress > span { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); }
+.vs-damage-mini b { text-align: right; font-family: var(--font-display); font-size: 0.82rem; color: var(--text); }
+
+/* --------------------------------------------------------------------------
+   Schermi quasi quadrati o bassi (QA Playgama 640x640 e 844x390, con il banner in basso)
+   -------------------------------------------------------------------------- */
+/* Home: su schermi bassi e larghi almeno 3/4 dell'altezza tutto deve stare sopra il banner */
+@media (max-height: 700px) and (min-aspect-ratio: 3/4) and (min-height: 561px) {
+  .vs-screen--home { gap: 6px; }
+  .vs-home-main { gap: 10px; }
+  .vs-hero-ship { width: clamp(70px, 13vh, 120px); }
+  .vs-logo-top { font-size: clamp(1.8rem, 7.5vh, 3rem); }
+  .vs-logo-bottom { font-size: clamp(0.95rem, 3.6vh, 1.5rem); }
+  .vs-btn--xl { min-height: 50px; }
+  .vs-menu-btn { min-height: 62px; gap: 4px; padding: 8px 4px; }
+  .vs-dock { padding: 5px; }
+  .vs-dock-icon { width: 36px; height: 36px; }
+}
+/* Fine partita su schermi bassi: le 3 armi su una riga, cosi' Riprova e Home restano visibili */
+@media (max-height: 520px) {
+  .vs-damage-top { flex-direction: row; gap: 6px; }
+  .vs-damage-mini { flex: 1; grid-template-columns: 22px 1fr; gap: 6px; padding: 3px 8px; }
+  .vs-damage-mini .vs-progress { display: none; }
+  .vs-damage-mini b { text-align: left; font-size: 0.76rem; }
+  .vs-modal--game .vs-panel--inset { padding: 8px 10px; }
+  .vs-modal--game .vs-small { display: none; }
+  /* fine partita su un telefono in orizzontale: tutto nella finestra, "Danni totali" compreso, senza scorrere */
+  .vs-modal--game { gap: 6px; padding-top: 10px; padding-bottom: 10px; }
+  .vs-modal--game .vs-stats > div { padding: 4px 6px; gap: 0; }
+  .vs-modal--game .vs-stats span { font-size: 0.66rem; }
+  .vs-modal--game .vs-chip { height: 28px; }
+  .vs-modal--game .vs-btn { min-height: 40px; }
+  .vs-modal--game .vs-link { margin-top: 0; padding: 3px 10px; }
+  /* level up: la riga di aiuto di "Escludi" non serve (il pulsante ha il suo suggerimento) e coprirebbe l'HUD */
+  .vs-levelup-hint { display: none; }
 }

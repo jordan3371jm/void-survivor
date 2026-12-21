@@ -41,7 +41,13 @@ function pickTarget(state: GameState): Vector2 | null {
     if (k.type === 'chest') consider(k.pos, 40);
     else if (k.type === 'magnet') consider(k.pos, 25);
     else if (k.type === 'heart' && hpLoss > 0.15) consider(k.pos, 4 + hpLoss * 40);
+    else if (k.type === 'bomb') consider(k.pos, 22);
+    else if (k.type === 'freeze') consider(k.pos, 16);
+    else if (k.type === 'coin') consider(k.pos, 6);
+    else if (k.type === 'coinbag') consider(k.pos, 12);
   }
+  // contenitori da rompere (lasciano un oggetto)
+  for (const c of state.crates || []) consider(c.pos, 14);
   return best;
 }
 
