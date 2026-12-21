@@ -27,12 +27,44 @@ function getAudioContext(): AudioContext {
   return audioCtx;
 }
 
+// Audio disattivato dalla piattaforma (Playgama): separato dai volumi scelti dal giocatore, che restano salvati.
+let platformMuted = false;
+// Tutti gli effetti passano da qui: azzerandolo si zittiscono subito anche i suoni gia' in corso.
+let sfxMaster: GainNode | null = null;
+function sfxOut(ctx: AudioContext): AudioNode {
+  if (!sfxMaster || sfxMaster.context !== ctx) {
+    sfxMaster = ctx.createGain();
+    sfxMaster.gain.value = platformMuted ? 0 : 1;
+    sfxMaster.connect(ctx.destination);
+  }
+  return sfxMaster;
+}
+/** Volume della musica effettivo (0 se la piattaforma ha tolto l'audio). */
+function musicLevel(): number { return platformMuted ? 0 : musicVolume; }
+function applyMusicVolume(): void {
+  const v = musicLevel();
+  if (customAudioElement) customAudioElement.volume = v * TRACK_GAIN;
+  if (trackAudio) trackAudio.volume = v * TRACK_GAIN;
+  if (musicMaster) musicMaster.gain.value = v * 0.2;
+}
+
+/** La piattaforma toglie o ridà l'audio: effetti zittiti all'istante (anche quelli gia' partiti) e musica a zero. */
+export function setPlatformMuted(muted: boolean): void {
+  platformMuted = muted;
+  try {
+    if (sfxMaster) {
+      const t = sfxMaster.context.currentTime;
+      sfxMaster.gain.cancelScheduledValues(t);
+      sfxMaster.gain.setValueAtTime(muted ? 0 : 1, t);
+    }
+  } catch { /* audio non disponibile */ }
+  applyMusicVolume();
+}
+
 export function setSfxVolume(volume: number) { sfxVolume = Math.max(0, Math.min(1, volume)); }
 export function setMusicVolume(volume: number) {
   musicVolume = Math.max(0, Math.min(1, volume));
-  if (customAudioElement) customAudioElement.volume = musicVolume * TRACK_GAIN;
-  if (trackAudio) trackAudio.volume = musicVolume * TRACK_GAIN;
-  if (musicMaster) musicMaster.gain.value = musicVolume * 0.2;
+  applyMusicVolume();
 }
 
 export function loadCustomMusic(file: File): Promise<void> {
@@ -43,7 +75,7 @@ export function loadCustomMusic(file: File): Promise<void> {
       customAudioElement = new Audio();
       customAudioElement.src = audioUrl;
       customAudioElement.loop = true;
-      customAudioElement.volume = musicVolume * TRACK_GAIN;
+      customAudioElement.volume = musicLevel() * TRACK_GAIN;
       useCustomMusic = true;
       customAudioElement.addEventListener('canplaythrough', () => resolve());
       customAudioElement.addEventListener('error', () => reject(new Error('Errore nel caricamento del file audio')));
@@ -59,7 +91,7 @@ export function startBackgroundMusic() {
   if (useCustomMusic && customAudioElement) {
     try {
       customAudioElement.currentTime = 0;
-      customAudioElement.volume = musicVolume * TRACK_GAIN;
+      customAudioElement.volume = musicLevel() * TRACK_GAIN;
       customAudioElement.play().catch(e => console.error('Errore play musica custom:', e));
       isMusicPlaying = true;
       return;
@@ -74,7 +106,7 @@ export function startBackgroundMusic() {
         // se il file non si carica si torna alla musica sintetizzata
         trackAudio.addEventListener('error', () => { trackFailed = true; trackAudio = null; if (isMusicPlaying) { isMusicPlaying = false; startBackgroundMusic(); } });
       }
-      trackAudio.volume = musicVolume * TRACK_GAIN;
+      trackAudio.volume = musicLevel() * TRACK_GAIN;
       trackAudio.currentTime = 0; // ogni partita riparte dall'inizio del brano
       trackAudio.play().catch(e => console.warn('[Audio] musica in attesa di un tocco:', e));
       isMusicPlaying = true;
@@ -95,7 +127,7 @@ export function startBackgroundMusic() {
 
 function createMusicNodes(ctx: AudioContext) {
   const masterGain = ctx.createGain();
-  masterGain.gain.value = musicVolume * 0.2;
+  masterGain.gain.value = musicLevel() * 0.2;
   musicMaster = masterGain;
   masterGain.connect(ctx.destination);
   musicNodes.push(masterGain);
@@ -396,7 +428,7 @@ function loadSamples(ctx: AudioContext): void {
 
 /** Suona un effetto: volume relativo e lieve variazione di altezza per non sentire sempre lo stesso colpo. */
 function playSample(name: string, volume: number, rate = 1): void {
-  if (sfxVolume <= 0 || audioUnavailable) return;
+  if (sfxVolume <= 0 || platformMuted || audioUnavailable) return;
   const ctx = getAudioContext();
   loadSamples(ctx);
   if (ctx.state !== 'running' || activeVoices >= MAX_VOICES) return;
@@ -407,7 +439,7 @@ function playSample(name: string, volume: number, rate = 1): void {
   src.buffer = buffer;
   src.playbackRate.value = rate * (0.94 + Math.random() * 0.12);
   gain.gain.value = volume * sfxVolume;
-  src.connect(gain); gain.connect(ctx.destination);
+  src.connect(gain); gain.connect(sfxOut(ctx));
   activeVoices++;
   src.onended = () => { activeVoices = Math.max(0, activeVoices - 1); try { gain.disconnect(); } catch { /* ignora */ } };
   src.start();

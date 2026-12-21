@@ -3,7 +3,7 @@ import type { GameState, LevelUpChoice, AbilityType, ChestReward } from './game/
 import { EVOLUTIONS } from './game/progression';
 import { getEvolutionName } from './game/evolutions';
 import { getAbilityInfo } from './game/abilityInfo';
-import { resumeAudio, setSfxVolume, setMusicVolume, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
+import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
 import { t, Language, languageNames } from './game/i18n';
 import { plFromEn } from './game/pl';
 import { loadStore, saveStore, applyUpgrade, getUpgradeCost, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, applyDiamondUpgrade, getDiamondUpgradeCost, applyCoinUpgrade, getCoinUpgradeCost, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile } from './game/store';
@@ -143,11 +143,8 @@ export default function App() {
       if (playgama.isInitialized()) {
         // Pausa e audio richiesti dalla piattaforma (obbligatorio per la moderazione Playgama)
         playgama.onPauseChanged((isPaused) => { platformPausedRef.current = isPaused; setAudioPaused(isPaused || pausedRef.current || document.hidden); });
-        playgama.onAudioChanged((enabled) => {
-          const s = storeRef.current.settings;
-          if (enabled) { setSfxVolume(s.sfxVolume); setMusicVolume(s.musicVolume); }
-          else { setSfxVolume(0); setMusicVolume(0); }
-        });
+        // audio tolto dalla piattaforma: si zittisce tutto subito (anche i suoni gia' partiti), i volumi del giocatore restano
+        playgama.onAudioChanged((enabled) => { setPlatformMuted(!enabled); });
         // Checklist Playgama: la lingua si sceglie da sola da quella della piattaforma (finche' il giocatore non la cambia)
         const pl = playgama.getLanguage();
         const cur = storeRef.current;
@@ -439,11 +436,13 @@ export default function App() {
     canvasSizeRef.current = { w, h, dpr };
   }, []);
 
-  // La partita avanza? Con il pilota automatico la pausa chiesta dalla piattaforma (es. scheda in secondo piano)
-  // non ferma il gioco: il pilota continua a giocare anche mentre si guarda altro. Le pubblicita' invece lo fermano.
+  // La partita avanza? Con il pilota automatico la pausa chiesta dalla piattaforma non ferma il gioco solo
+  // quando la scheda e' davvero nascosta (il pilota continua a giocare mentre si guarda altro). Se la pagina e'
+  // visibile (pubblicita', finestre della piattaforma, segnale di pausa) il gioco si ferma sempre, come chiede Playgama.
   const isGameActive = (state: any): boolean => {
     const auto = !!storeRef.current.settings.autoPlay;
-    const platformStop = platformPausedRef.current && (!auto || performance.now() <= adGuardUntilRef.current);
+    const hidden = typeof document !== 'undefined' && document.hidden;
+    const platformStop = platformPausedRef.current && (!auto || !hidden || performance.now() <= adGuardUntilRef.current);
     return !pausedRef.current && !tutorialOpenRef.current && countdownRef.current <= 0 && !platformStop && !state.gameOver && !state.levelUpPending && !state.revivePending && !state.chestPending;
   };
 
