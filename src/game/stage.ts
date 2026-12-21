@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
-// Scenario dell'evento di Natale: un pianeta innevato di notte.
-// Terreno ripetibile ancorato al mondo (si muove con la nave, come il pavimento dei giochi
-// "survivor"), decorazioni sparse in modo deterministico (stessa posizione a ogni passaggio),
-// luci calde dei lampioni e neve che cade su due piani.
+// Scenario dell'evento di Natale: lo spazio in versione natalizia.
+// Nebulosa rossa e verde che scorre piano (come lo sfondo normale), un pianeta ghiacciato lontano,
+// palline di Natale e asteroidi innevati che fluttuano su due piani di profondita' dietro l'azione,
+// e neve spaziale che cade su due piani.
 // Le immagini sono in public/assets/stage (create con uno script, nessun file esterno).
 // ---------------------------------------------------------------------------
 import type { GameState } from './types';
@@ -17,7 +17,7 @@ function img(name: string): HTMLImageElement | null {
   return i.complete && i.naturalWidth > 0 ? i : null;
 }
 
-const STAGE_FILES = ['xmas_ground', 'pine_a', 'pine_b', 'pine_lit', 'rock_snow', 'ice_crystals', 'candy_lamp', 'holly', 'ice_patch_a', 'ice_patch_b', 'container_gift', 'container_capsule'];
+const STAGE_FILES = ['xmas_nebula', 'frozen_planet', 'bauble_red', 'bauble_gold', 'bauble_green', 'ice_rock_a', 'ice_rock_b', 'container_gift', 'container_capsule'];
 
 /** Scarica in anticipo le immagini dello scenario (chiamata quando parte una partita). */
 export function preloadStage(christmas: boolean): void {
@@ -28,28 +28,13 @@ export function preloadStage(christmas: boolean): void {
 /** Immagine di un contenitore da rompere (pacco regalo a Natale, capsula altrimenti). */
 export function stageImage(name: 'container_gift' | 'container_capsule'): HTMLImageElement | null { return img(name); }
 
-/** Un tile del terreno copre 1280 unita' del mondo. */
-const GROUND_SCALE = 1.25;
-let patterns = new WeakMap<CanvasRenderingContext2D, { src: HTMLImageElement; p: CanvasPattern }>();
+let nebTile: { src: HTMLImageElement; w: number; h: number; c: HTMLCanvasElement } | null = null;
 let flakeSprite: HTMLCanvasElement | null = null;
-const glowCache: Record<string, HTMLCanvasElement> = {};
-/** Bagliore radiale pronto (64x64), disegnato scalato: molto piu' leggero di un gradiente nuovo a ogni frame. */
-function glowSprite(rgb: string): HTMLCanvasElement | null {
-  let c = glowCache[rgb];
-  if (c) return c;
-  if (typeof document === 'undefined') return null;
-  c = document.createElement('canvas'); c.width = c.height = 64;
-  const x = c.getContext('2d'); if (!x) return null;
-  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, `rgba(${rgb}, 1)`); g.addColorStop(0.45, `rgba(${rgb}, 0.35)`); g.addColorStop(1, `rgba(${rgb}, 0)`);
-  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-  glowCache[rgb] = c; return c;
-}
 
 /** Da chiamare quando il canvas perde o riprende il contesto (vedi resetRenderCaches). */
-export function resetStageCaches(): void { patterns = new WeakMap(); flakeSprite = null; for (const k of Object.keys(glowCache)) delete glowCache[k]; }
+export function resetStageCaches(): void { nebTile = null; flakeSprite = null; }
 
-/** Numero pseudo-casuale stabile per una cella del mondo (0..1). */
+/** Numero pseudo-casuale stabile per una cella (0..1). */
 function hash(x: number, y: number, s: number): number {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1103515245);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -57,120 +42,86 @@ function hash(x: number, y: number, s: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-type PropKind = 'pine_a' | 'pine_b' | 'pine_lit' | 'rock_snow' | 'ice_crystals' | 'candy_lamp' | 'holly';
-/** w: larghezza di disegno di base; base: punto d'appoggio (frazione dell'altezza dell'immagine). */
-const PROPS: { kind: PropKind; weight: number; w: number; base: number; glow?: string; glowY?: number }[] = [
-  { kind: 'pine_a', weight: 0.24, w: 150, base: 0.96 },
-  { kind: 'pine_b', weight: 0.2, w: 135, base: 0.96 },
-  { kind: 'pine_lit', weight: 0.1, w: 160, base: 0.96, glow: '255, 190, 120', glowY: 0.5 },
-  { kind: 'rock_snow', weight: 0.14, w: 105, base: 0.92 },
-  { kind: 'ice_crystals', weight: 0.12, w: 110, base: 0.9, glow: '120, 220, 255', glowY: 0.55 },
-  { kind: 'candy_lamp', weight: 0.1, w: 62, base: 0.93, glow: '255, 196, 110', glowY: 0.2 },
-  { kind: 'holly', weight: 0.1, w: 92, base: 0.86 },
-];
-const PROP_TOTAL = PROPS.reduce((s, p) => s + p.weight, 0);
-const CELL = 290;
+/** Nebulosa gia' ridotta alla misura del tile, con un velo scuro perche' non competa con nemici e colpi. */
+function nebulaTile(src: HTMLImageElement, w: number, h: number): HTMLCanvasElement | null {
+  const pw = Math.max(1, Math.round(w)), ph = Math.max(1, Math.round(h));
+  if (nebTile && nebTile.src === src && nebTile.w === pw && nebTile.h === ph) return nebTile.c;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = pw; c.height = ph;
+  const x = c.getContext('2d'); if (!x) return null;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, pw, ph);
+  x.fillStyle = 'rgba(4, 5, 14, 0.3)'; x.fillRect(0, 0, pw, ph);
+  nebTile = { src, w: pw, h: ph, c };
+  return c;
+}
 
-interface Placed { kind: PropKind; x: number; y: number; w: number; h: number; flip: boolean; def: typeof PROPS[number]; img: HTMLImageElement }
+const DECOS = ['bauble_red', 'bauble_gold', 'bauble_green', 'ice_rock_a', 'ice_rock_b'] as const;
 
 /**
- * Terreno, lastre di ghiaccio e decorazioni. Disegnato prima di tutto il resto, con la stessa
- * trasformazione del mondo usata da renderGame (zoom sugli schermi piccoli compreso).
+ * Un piano di decorazioni che fluttuano: si muovono con la telecamera piu' lentamente del gioco
+ * (parallasse), quindi si leggono come sfondo lontano e non come nemici.
  */
-export function drawChristmasStage(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, zoom: number): void {
-  const cam = state.camera;
-  const halfW = width / 2 / zoom + 40, halfH = height / 2 / zoom + 40;
-  const x0 = cam.x - halfW, y0 = cam.y - halfH, x1 = cam.x + halfW, y1 = cam.y + halfH;
-  ctx.save();
-  ctx.translate(width / 2, height / 2); ctx.scale(zoom, zoom); ctx.translate(-cam.x, -cam.y);
-
-  // --- terreno ---
-  const g = img('xmas_ground');
-  let filled = false;
-  if (g) {
-    let pc = patterns.get(ctx);
-    if (!pc || pc.src !== g) {
-      const p = ctx.createPattern(g, 'repeat');
-      if (p) { pc = { src: g, p }; patterns.set(ctx, pc); }
-    }
-    if (pc) {
-      if (typeof DOMMatrix !== 'undefined' && pc.p.setTransform) pc.p.setTransform(new DOMMatrix([GROUND_SCALE, 0, 0, GROUND_SCALE, 0, 0]));
-      ctx.fillStyle = pc.p; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); filled = true;
-    }
-  }
-  if (!filled) { ctx.fillStyle = '#4e6396'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
-
-  // --- celle visibili: lastre di ghiaccio (piatte) e decorazioni ---
-  const cx0 = Math.floor((x0 - 200) / CELL), cx1 = Math.floor((x1 + 200) / CELL);
-  const cy0 = Math.floor((y0 - 200) / CELL), cy1 = Math.floor((y1 + 300) / CELL);
-  const placed: Placed[] = [];
+function decoLayer(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number,
+  par: number, cell: number, minS: number, maxS: number, alpha: number, prob: number, seed: number): void {
+  const ox = state.camera.x * par - width / 2, oy = state.camera.y * par - height / 2;
+  const cx0 = Math.floor((ox - maxS) / cell), cx1 = Math.floor((ox + width + maxS) / cell);
+  const cy0 = Math.floor((oy - maxS) / cell), cy1 = Math.floor((oy + height + maxS) / cell);
+  ctx.globalAlpha = alpha;
   for (let cy = cy0; cy <= cy1; cy++) {
     for (let cx = cx0; cx <= cx1; cx++) {
-      // lastra di ghiaccio
-      if (hash(cx, cy, 11) < 0.075) {
-        const pi = img(hash(cx, cy, 12) < 0.5 ? 'ice_patch_a' : 'ice_patch_b');
-        if (pi) {
-          const s = 0.9 + hash(cx, cy, 13) * 0.7;
-          const w = 300 * s, h = 200 * s;
-          const px = (cx + 0.2 + hash(cx, cy, 14) * 0.6) * CELL, py = (cy + 0.2 + hash(cx, cy, 15) * 0.6) * CELL;
-          ctx.save(); ctx.translate(px, py); if (hash(cx, cy, 16) < 0.5) ctx.scale(-1, 1);
-          ctx.globalAlpha = 0.92; ctx.drawImage(pi, -w / 2, -h / 2, w, h); ctx.restore();
-        }
+      if (hash(cx, cy, seed) > prob) continue;
+      if (Math.abs(cx + 0.5) < 1.2 && Math.abs(cy + 0.5) < 1.2) continue; // niente decorazioni sotto la nave alla partenza
+      const kind = DECOS[Math.floor(hash(cx, cy, seed + 1) * DECOS.length)];
+      const im = img(kind); if (!im) continue;
+      const size = minS + hash(cx, cy, seed + 2) * (maxS - minS);
+      const phase = hash(cx, cy, seed + 3) * 6.28;
+      const x = (cx + 0.15 + hash(cx, cy, seed + 4) * 0.7) * cell - ox;
+      const y = (cy + 0.15 + hash(cx, cy, seed + 5) * 0.7) * cell - oy + Math.sin(state.time * 0.5 + phase) * 6;
+      const w = size, h = size * im.naturalHeight / im.naturalWidth;
+      const isRock = kind.startsWith('ice_rock');
+      // palline: dondolano appese al nulla; asteroidi: ruotano piano
+      const rot = isRock ? phase + state.time * (hash(cx, cy, seed + 6) < 0.5 ? 0.12 : -0.12) : Math.sin(state.time * 0.7 + phase) * 0.14;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+      ctx.drawImage(im, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Sfondo dell'evento di Natale, disegnato in coordinate dello schermo prima del mondo di gioco.
+ * (zoom e' accettato per compatibilita': lo sfondo non si ingrandisce, come quello normale)
+ */
+export function drawChristmasStage(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, _zoom: number): void {
+  const cam = state.camera;
+  // --- nebulosa natalizia con parallasse lenta ---
+  const bg = img('xmas_nebula');
+  if (bg) {
+    const s = Math.max(0.75, Math.min(width, height) / 1100);
+    const tw = bg.naturalWidth * s, th = bg.naturalHeight * s;
+    const ds = typeof ctx.getTransform === 'function' ? (ctx.getTransform().a || 1) : 1;
+    const tile = nebulaTile(bg, (tw + 1) * ds, (th + 1) * ds);
+    if (tile) {
+      const offX = ((cam.x * 0.08) % tw + tw) % tw, offY = ((cam.y * 0.08) % th + th) % th;
+      for (let y = -offY; y < height; y += th) {
+        for (let x = -offX; x < width; x += tw) ctx.drawImage(tile, Math.round(x * ds) / ds, Math.round(y * ds) / ds, tile.width / ds, tile.height / ds);
       }
-      // decorazione (la cella del punto di partenza resta libera)
-      if ((cx === 0 || cx === -1) && (cy === 0 || cy === -1)) continue;
-      if (hash(cx, cy, 1) > 0.62) continue;
-      let r = hash(cx, cy, 2) * PROP_TOTAL; let def = PROPS[0];
-      for (const p of PROPS) { if (r < p.weight) { def = p; break; } r -= p.weight; }
-      const im = img(def.kind);
-      if (!im) continue;
-      const s = 0.85 + hash(cx, cy, 3) * 0.45;
-      const w = def.w * s, h = w * im.naturalHeight / im.naturalWidth;
-      placed.push({ kind: def.kind, def, img: im, w, h, flip: hash(cx, cy, 4) < 0.5,
-        x: (cx + 0.15 + hash(cx, cy, 5) * 0.7) * CELL, y: (cy + 0.15 + hash(cx, cy, 6) * 0.7) * CELL });
     }
   }
-  // dall'alto verso il basso: quelle piu' in basso coprono quelle dietro (vista di tre quarti)
-  placed.sort((a, b) => a.y - b.y);
-  // ombre (luce della luna dall'alto a sinistra)
-  ctx.fillStyle = 'rgba(10, 14, 44, 0.26)';
-  for (const p of placed) {
-    const sw = p.kind === 'candy_lamp' ? p.w * 0.5 : p.w * 0.36;
-    ctx.beginPath(); ctx.ellipse(p.x + sw * 0.35, p.y - 1, sw, sw * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+  // --- pianeta ghiacciato lontanissimo: torna in vista ogni qualche schermo ---
+  const pl = img('frozen_planet');
+  if (pl) {
+    const pw = Math.min(width, height) * 0.4, ph = pw * pl.naturalHeight / pl.naturalWidth;
+    const spanX = width + pw * 4, spanY = height + ph * 4;
+    let px = (width * 0.74 - cam.x * 0.035 + pw) % spanX; if (px < 0) px += spanX; px -= pw;
+    let py = (height * 0.24 - cam.y * 0.035 + ph) % spanY; if (py < 0) py += spanY; py -= ph;
+    ctx.globalAlpha = 0.55; ctx.drawImage(pl, px - pw / 2, py - ph / 2, pw, ph); ctx.globalAlpha = 1;
   }
-  // pozze di luce calda a terra (lampioni e alberi addobbati)
-  const warm = glowSprite('255, 180, 100');
-  if (warm && !state.lowFx) {
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of placed) {
-      if (p.kind !== 'candy_lamp' && p.kind !== 'pine_lit') continue;
-      const rad = p.kind === 'candy_lamp' ? 150 : 120;
-      const gx = p.x + (p.kind === 'candy_lamp' ? p.w * 0.3 * (p.flip ? -1 : 1) : 0), gy = p.y - 10;
-      ctx.globalAlpha = 0.2; ctx.drawImage(warm, gx - rad, gy - rad * 0.6, rad * 2, rad * 1.2);
-    }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  }
-  for (const p of placed) {
-    const base = p.def.base;
-    ctx.save(); ctx.translate(p.x, p.y); if (p.flip) ctx.scale(-1, 1);
-    ctx.drawImage(p.img, -p.w / 2, -p.h * base, p.w, p.h);
-    ctx.restore();
-  }
-  // aloni luminosi che pulsano piano (lanterne, cristalli, lucine)
-  if (!state.lowFx) {
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of placed) {
-      if (!p.def.glow) continue;
-      const gs = glowSprite(p.def.glow); if (!gs) continue;
-      const pulse = 0.75 + 0.25 * Math.sin(state.time * (p.kind === 'pine_lit' ? 3.1 : 1.6) + p.x * 0.01);
-      let gx = p.x; const gy = p.y - p.h * p.def.base + p.h * (p.def.glowY || 0.5);
-      if (p.kind === 'candy_lamp') gx += p.w * 0.3 * (p.flip ? -1 : 1);
-      const rad = p.kind === 'candy_lamp' ? 46 : p.w * 0.6;
-      ctx.globalAlpha = 0.32 * pulse; ctx.drawImage(gs, gx - rad, gy - rad, rad * 2, rad * 2);
-    }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  }
-  ctx.restore();
+  // --- decorazioni che fluttuano: piano lontano (piccole e tenui) e piano medio ---
+  decoLayer(ctx, state, width, height, 0.2, 420, 30, 50, 0.38, 0.42, 31);
+  if (!state.lowFx) decoLayer(ctx, state, width, height, 0.42, 620, 56, 88, 0.55, 0.36, 57);
 }
 
 /** Fiocco morbido (sfumato) disegnato una volta sola. */

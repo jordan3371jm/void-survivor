@@ -1575,11 +1575,11 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   // viene coperto e non si accumulano scie fino allo schermo bianco.
   ctx.fillStyle = '#0a0a1a'; ctx.fillRect(-20, -20, width + 40, height + 40);
   const xmasStage = state.gameMode === 'christmas';
-  // Evento di Natale: pianeta innevato (terreno, decorazioni e neve); altrimenti lo spazio
-  if (xmasStage) { drawChristmasStage(ctx, state, width, height, scaleFactor); drawSnow(ctx, state, width, height, false); }
+  // Evento di Natale: spazio natalizio (nebulosa rossa e verde, pianeta ghiacciato, decorazioni che fluttuano)
+  if (xmasStage) drawChristmasStage(ctx, state, width, height, scaleFactor);
   else drawNebulaBackground(ctx, camera, width, height);
   // stelle vicine in primo piano (parallasse piu' veloce dello sfondo = profondita')
-  for (let i = 0; !xmasStage && i < state.stars.length; i += 2) {
+  for (let i = 0; i < state.stars.length; i += 2) {
     const star = state.stars[i];
     const parallax = star.layer === 0 ? 0.2 : star.layer === 1 ? 0.4 : 0.7;
     const px = ((star.x - camera.x * parallax) % width + width) % width;
@@ -1589,6 +1589,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     ctx.beginPath(); ctx.arc(px, py, star.size * (star.layer === 2 ? 0.75 : 0.5), 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  if (xmasStage) drawSnow(ctx, state, width, height, false);
   ctx.save();
   if (isMobile) { ctx.translate(width / 2, height / 2); ctx.scale(scaleFactor, scaleFactor); ctx.translate(-width / 2, -height / 2); }
   ctx.translate(width / 2 - camera.x, height / 2 - camera.y);
