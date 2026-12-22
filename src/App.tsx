@@ -43,21 +43,6 @@ interface FinalStats {
   coins: number; diamonds: number; points: number; victory: boolean;
 }
 
-/**
- * Esc: chiude la finestra in primo piano con il suo pulsante di chiusura (o con un clic sullo sfondo).
- * Le schermate sopra la partita (.vs-overlay: pausa, level up, fine partita) contano solo se hanno una X,
- * come "Danni totali": la pausa la gestisce chi chiama.
- */
-function closeTopModal(): boolean {
-  const layers = document.querySelectorAll<HTMLElement>('.vs-modal-backdrop, .vs-legacy-backdrop, .vs-overlay');
-  for (let i = layers.length - 1; i >= 0; i--) {
-    const close = layers[i].querySelector<HTMLElement>('button[aria-label="Close"]');
-    if (close) { close.click(); return true; }
-    if (!layers[i].classList.contains('vs-overlay')) { layers[i].click(); return true; }
-  }
-  return false;
-}
-
 // Dalla nave piu' debole alla piu' forte (in base all'arma di partenza), prezzo crescente.
 // La nave Buco Nero e' stata tolta (store.ts rimborsa chi l'aveva comprata).
 // iap: astronavi in vendita con soldi veri (Playgama payments). Dove i pagamenti non ci sono restano acquistabili con le monete.
@@ -893,19 +878,6 @@ export default function App() {
     };
   }, [screen, gameLoop, resizeCanvas]);
 
-  // Esc nei menu: chiude la finestra aperta, altrimenti torna alla home
-  useEffect(() => {
-    if (screen === 'playing') return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.repeat) return;
-      if (closeTopModal()) return;
-      if (showModeSelection) { setShowModeSelection(false); return; }
-      if (screen !== 'home') setScreen('home');
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [screen, showModeSelection]);
-
   // Tastiera, touch e pausa automatica
   useEffect(() => {
     if (screen !== 'playing') return undefined;
@@ -918,7 +890,6 @@ export default function App() {
       const key = e.key.toLowerCase();
       if (MOVE_KEYS.has(key)) e.preventDefault();
       if (!e.repeat && key === 'p') { togglePause(); return; }
-      if (!e.repeat && key === 'escape') { if (!closeTopModal()) togglePause(); return; }
       if (!e.repeat && key === 'o') { toggleAutoPlay(); return; }
       if (state.chestPending && !e.repeat && (key === 'enter' || key === ' ')) { closeChest(); return; }
       // Appena compare il level up i tasti non scelgono nulla: S serve anche per muoversi (WASD) e un tocco

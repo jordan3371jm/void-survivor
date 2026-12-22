@@ -1613,8 +1613,9 @@ svg { flex-shrink: 0; }
   .vs-missions .vs-tab { padding: 0 4px; font-size: 0.78rem; }
 }
 
-/* Suggerimenti da tastiera ("Premi P per riprendere"): sui telefoni e sui tablet non servono */
-@media (pointer: coarse) and (hover: none) { .vs-keys-hint { display: none; } }
+/* Suggerimenti da tastiera ("Premi P per riprendere"): mai sui dispositivi touch (requisito Playgama 1.4.7);
+   stessa regola del tutorial, che sceglie i testi touch con (pointer: coarse) */
+@media (pointer: coarse), (hover: none) { .vs-keys-hint { display: none; } }
 
 /* --------------------------------------------------------------------------
    Telefoni stretti (320-380 px, es. Galaxy S9+ e iPhone SE): niente titoli o pulsanti tagliati
@@ -1695,3 +1696,8 @@ svg { flex-shrink: 0; }
 .vs-claim-btn { flex-wrap: wrap; row-gap: 0; }
 .vs-claim-part { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 @media (max-width: 380px) { .vs-claim-btn { gap: 6px; padding: 0 10px; font-size: 0.92rem; } }
+/* Scrigno in finestre basse ma non strette (es. quadrate 600x600): premi su due colonne, cosi' entrano
+   senza che l'ultimo sembri tagliato (la lista scorre comunque se il bottino e' doppio) */
+@media (min-width: 480px) and (max-height: 720px) {
+  .vs-chest-rewards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+}
