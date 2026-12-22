@@ -527,6 +527,13 @@ const PL_FROM_EN: Record<string, string> = {
   "COSMIC HORROR": "KOSMICZNY KOSZMAR",
   "BOSS": "BOSS",
   "Active ability upgrades coming soon!": "Ulepszenia umiejętności aktywnych już wkrótce!",
+  // etichette brevi della barra in basso della home ("Daily" e "Missions" ci sono gia')
+  "Awards": "Trofea",
+  "Speed": "Prędkość",
+  "Ranks": "Ranking",
+  // elenco di armi e passive nei potenziamenti
+  "Weapons you can find when you level up. At max level, a chest evolves them.": "Bronie, które możesz zdobyć przy awansie. Na maksymalnym poziomie skrzynia sprawia, że ewoluują.",
+  "Passive upgrades you can find when you level up.": "Ulepszenia pasywne, które możesz zdobyć przy awansie.",
 };
 
 /** Traduzione polacca di una frase inglese delle schermate (se manca resta in inglese) */

@@ -53,8 +53,11 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({ store, setSt
           })}
         </div>
         {canClaim ? (
-          <button type="button" className="vs-btn vs-btn--accent vs-btn--block vs-btn--lg" onClick={handleClaim}>
-            <Gift size={20} />{L(lang, 'Riscuoti', 'Claim', 'Reclamar', 'Réclamer', '领取')} · <Coins size={16} />{today!.coins} · <Gem size={16} />{today!.diamonds}
+          <button type="button" className="vs-btn vs-btn--accent vs-btn--block vs-btn--lg vs-claim-btn" onClick={handleClaim}>
+            {/* ogni puntino resta attaccato al suo premio: sui telefoni stretti finiva da solo sotto il testo */}
+            <Gift size={20} />{L(lang, 'Riscuoti', 'Claim', 'Reclamar', 'Réclamer', '领取')}
+            <span className="vs-claim-part">· <Coins size={16} />{today!.coins}</span>
+            <span className="vs-claim-part">· <Gem size={16} />{today!.diamonds}</span>
           </button>
         ) : (
           <div className="vs-daily-done"><Check size={18} />{justClaimed ? L(lang, 'Ricompensa riscossa!', 'Reward claimed!', '¡Recompensa reclamada!', 'Récompense obtenue !', '奖励已领取！') : L(lang, 'Già riscossa oggi, torna domani!', 'Already claimed today, come back tomorrow!', 'Ya reclamada hoy, ¡vuelve mañana!', "Déjà réclamée aujourd'hui, reviens demain !", '今天已领取，明天再来！')}</div>

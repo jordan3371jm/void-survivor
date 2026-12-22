@@ -2,9 +2,10 @@
 import type { AbilityType } from '../game/types';
 import type { GameStore } from '../game/store';
 
-export const SHIPS: { type: string; nameKey: string; price: number; color: string; ability: string; iap?: string; event?: boolean }[] = [
+/** ability: arma iniziale mostrata nella scheda; extra: seconda arma iniziale (deve combaciare con EXTRA_START_ABILITY del motore) */
+export const SHIPS: { type: string; nameKey: string; price: number; color: string; ability: string; extra?: string; iap?: string; event?: boolean }[] = [
   { type: 'starter', nameKey: 'ship_starter', price: 0, color: '#62f5cf', ability: 'homing_laser' },
-  { type: 'shield_ship', nameKey: 'ship_shield', price: 150, color: '#3dffaa', ability: 'energy_shield' },
+  { type: 'shield_ship', nameKey: 'ship_shield', price: 150, color: '#3dffaa', ability: 'energy_shield', extra: 'photon_gun' },
   { type: 'cryo_ship', nameKey: 'ship_cryo', price: 250, color: '#4ff0ff', ability: 'cryo_lance' },
   { type: 'mechanical_ship', nameKey: 'ship_mechanical', price: 350, color: '#c9d2e3', ability: 'orbiting_satellites' },
   { type: 'bio_ship', nameKey: 'ship_bio', price: 450, color: '#ff5f8f', ability: 'corrosive_nebula' },
@@ -29,7 +30,7 @@ export const SHIPS: { type: string; nameKey: string; price: number; color: strin
   { type: 'laser_ship', nameKey: 'ship_laser', price: 8500, color: '#ff4d5e', ability: 'laser_swords', iap: 'ship_laser' },
   { type: 'void_ship', nameKey: 'ship_void', price: 10000, color: '#e35bff', ability: 'stellar_blackhole', iap: 'ship_void' },
   // Evento di Natale: solo con il Pacchetto di Natale (parte con Zero Assoluto e Bomba di antimateria)
-  { type: 'sleigh_ship', nameKey: 'ship_sleigh', price: 0, color: '#ff4d5e', ability: 'cryo_lance', event: true },
+  { type: 'sleigh_ship', nameKey: 'ship_sleigh', price: 0, color: '#ff4d5e', ability: 'cryo_lance', extra: 'antimatter_bomb', event: true },
 ];
 
 // Cambio diamanti -> monete nel negozio (piu' diamanti, cambio piu' conveniente)

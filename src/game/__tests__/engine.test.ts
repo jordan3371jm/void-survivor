@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createInitialState, updateGame, spawnEnemy, applyLevelUpChoice, applyShopStats, createAbility, grantDoubleChest } from '../engine';
-import type { GameState, Projectile } from '../types';
+import type { GameState, Projectile, ShipType } from '../types';
+import { SHIPS } from '../../ui/catalog';
 
 const DT = 1 / 60;
 
@@ -119,5 +120,23 @@ describe('bottino doppio dello scrigno', () => {
     expect(s.coinsEarned - coins0).toBe(200);
     expect(s.player.abilities[0].level).toBe(2);
     expect(rewards.map(r => r.kind)).toEqual(['upgrade', 'coins']);
+  });
+});
+
+describe('armi iniziali delle navi', () => {
+  it('ogni nave parte con le armi mostrate nella sua scheda dell\'hangar', () => {
+    for (const ship of SHIPS) {
+      const s = createInitialState(ship.type as ShipType, 'normal');
+      expect(s.player.abilities.map(a => a.type)).toEqual([ship.ability, ...(ship.extra ? [ship.extra] : [])]);
+    }
+  });
+
+  it('la Nave Scudo uccide nemici anche senza farsi colpire (anche in Boss Rush)', () => {
+    for (const mode of ['normal', 'boss_rush'] as const) {
+      const s = createInitialState('shield_ship', mode);
+      s.player.hp = s.player.maxHp = 1e9;
+      run(s, 90, st => { st.player.invincibleTimer = 1; }); // nessun colpo assorbito: lo scudo non pulsa mai
+      expect(s.kills).toBeGreaterThan(0);
+    }
   });
 });

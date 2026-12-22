@@ -274,6 +274,13 @@ function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number
 
 preloadSprites();
 
+/**
+ * Seconda arma iniziale di alcune navi (la scheda nell'hangar la mostra: campo extra in ui/catalog.ts).
+ * Slitta Cometa: il gelo e le bombe-regalo. Nave Scudo: lo scudo da solo non fa danni, quindi senza
+ * un'arma la nave non uccideva nessuno se non si faceva colpire e in Boss Rush restava ferma al livello 1.
+ */
+export const EXTRA_START_ABILITY: Partial<Record<ShipType, AbilityType>> = { sleigh_ship: 'antimatter_bomb', shield_ship: 'photon_gun' };
+
 export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal'): GameState {
   preloadStage(gameMode === 'christmas');
   const stars: Star[] = [];
@@ -316,8 +323,8 @@ export function createInitialState(shipType: ShipType = 'starter', gameMode: Gam
   const player: Player = {
     id: 'player', pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, radius: 15, hp: 100, maxHp: 100, damage: 10,
     exp: 0, level: 1, expToNext: 10, speed: 200, magnetRange: 80,
-    // Slitta Cometa (Pacchetto di Natale): parte con due armi, il gelo e le bombe-regalo
-    abilities: shipType === 'sleigh_ship' ? [createAbility(initialAbility), createAbility('antimatter_bomb')] : [createAbility(initialAbility)], fusions: [],
+    // Alcune navi partono con due armi (vedi EXTRA_START_ABILITY)
+    abilities: [createAbility(initialAbility), ...(EXTRA_START_ABILITY[shipType] ? [createAbility(EXTRA_START_ABILITY[shipType]!)] : [])], fusions: [],
     invincibleTimer: 0, armor: 0, shootFlash: 0, shieldHits: 0, points: 0,
     currentShip: shipType, abilityAttackBonuses: {},
     weaponPower: 1.0, maxHealthBonus: 0, regenPerSecond: 0, cooldownReduction: 0,
