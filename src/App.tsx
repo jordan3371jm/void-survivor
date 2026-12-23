@@ -100,6 +100,7 @@ export default function App() {
 
   const pausedRef = useRef(false);
   const levelUpShownRef = useRef(false);
+  const levelUpAtRef = useRef(0); // quando e' comparso il level up: i tasti premuti subito dopo non contano
   const gameOverShownRef = useRef(false);
   const reviveShownRef = useRef(false);
   const chestShownRef = useRef(false);
@@ -128,6 +129,12 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Lingua della pagina su <html>: era sempre "it", cosi' i lettori di schermo leggevano ogni lingua con la voce
+  // italiana e il browser non sapeva come andare a capo nelle parole lunghe (vedi "hyphens" nel CSS)
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+  }, [lang]);
 
   // Banner su tutte le schermate (ai lati su computer larghi, striscia in basso altrove: vedi playgame.ts)
   useEffect(() => {
@@ -463,6 +470,7 @@ export default function App() {
 
     if (state.levelUpPending && !levelUpShownRef.current) {
       levelUpShownRef.current = true;
+      levelUpAtRef.current = performance.now();
       setLevelUpChoices([...state.levelUpChoices]);
       setRerollsLeft(state.rerolls || 0); setBanishesLeft(state.banishes ?? 2);
       setLevelUpPending(true);
@@ -884,6 +892,10 @@ export default function App() {
       if (!e.repeat && key === 'p') { togglePause(); return; }
       if (!e.repeat && key === 'o') { toggleAutoPlay(); return; }
       if (state.chestPending && !e.repeat && (key === 'enter' || key === ' ')) { closeChest(); return; }
+      // Appena compare il level up i tasti non scelgono nulla: S serve anche per muoversi (WASD) e un tocco
+      // dato per schivare nell'istante sbagliato saltava la scelta (o ne prendeva una con 1, 2, 3).
+      const levelUpFresh = performance.now() - levelUpAtRef.current < 450;
+      if (state.levelUpPending && levelUpFresh && ['r', 's', '1', '2', '3'].includes(key)) return;
       if (state.levelUpPending && !e.repeat && key === 'r') { handleReroll(); return; }
       if (state.levelUpPending && !e.repeat && key === 's') { handleSkipLevelUp(); return; }
       if (state.levelUpPending && !e.repeat && ['1', '2', '3'].includes(key)) {
@@ -1099,14 +1111,16 @@ export default function App() {
     const currentShipInfo = SHIPS.find(s => s.type === store.currentShip) || SHIPS[0];
     const boostActive = store.settings.speedMultiplier === 2 && store.settings.speedBoostTimer > 0 && !store.settings.speedBoostPaused;
     const boostPaused = store.settings.speedBoostPaused && store.settings.speedBoostTimer > 0;
+    // Nella barra le etichette sono brevi (le celle sono strette sui telefoni); il nome completo resta nel titolo
+    // del pulsante e nella finestra che si apre. Prima "Ricompensa Giornaliera" diventava "Ricom…".
     const dock = [
-      { key: 'shop', label: clean(t(lang, 'shop')), icon: <ShoppingBag size={20} />, onClick: () => goTo('shop'), tone: 'violet' },
-      { key: 'daily', label: clean(t(lang, 'daily_reward')), icon: <Gift size={20} />, onClick: () => setShowDailyRewardModal(true), tone: 'gold', badge: dailyReady ? 1 : 0 },
-      { key: 'events', label: clean(t(lang, 'daily_events')), icon: <CalendarDays size={20} />, onClick: () => setShowDailyEventsModal(true), tone: 'green', badge: missionsClaimable },
-      { key: 'achievements', label: clean(t(lang, 'achievements')), icon: <Target size={20} />, onClick: () => setShowAchievementsModal(true), tone: 'orange', badge: unclaimedAchievements },
-      { key: 'speed', label: clean(t(lang, 'speed_select')), icon: <Zap size={20} />, onClick: () => setShowSpeedModal(true), tone: 'cyan' },
-      { key: 'leaderboard', label: clean(t(lang, 'leaderboard')), icon: <Trophy size={20} />, onClick: () => setShowLeaderboardModal(true), tone: 'gold' },
-      { key: 'profile', label: clean(t(lang, 'profile')), icon: <UserRound size={20} />, onClick: () => setShowProfileModal(true), tone: 'violet' },
+      { key: 'shop', label: clean(t(lang, 'shop')), title: clean(t(lang, 'shop')), icon: <ShoppingBag size={20} />, onClick: () => goTo('shop'), tone: 'violet' },
+      { key: 'daily', label: L(lang, 'Premio', 'Daily', 'Regalo', 'Cadeau', '每日'), title: clean(t(lang, 'daily_reward')), icon: <Gift size={20} />, onClick: () => setShowDailyRewardModal(true), tone: 'gold', badge: dailyReady ? 1 : 0 },
+      { key: 'events', label: L(lang, 'Missioni', 'Missions', 'Misiones', 'Missions', '任务'), title: clean(t(lang, 'daily_events')), icon: <CalendarDays size={20} />, onClick: () => setShowDailyEventsModal(true), tone: 'green', badge: missionsClaimable },
+      { key: 'achievements', label: L(lang, 'Obiettivi', 'Awards', 'Logros', 'Succès', '成就'), title: clean(t(lang, 'achievements')), icon: <Target size={20} />, onClick: () => setShowAchievementsModal(true), tone: 'orange', badge: unclaimedAchievements },
+      { key: 'speed', label: L(lang, 'Velocità', 'Speed', 'Velocidad', 'Vitesse', '速度'), title: clean(t(lang, 'speed_select')), icon: <Zap size={20} />, onClick: () => setShowSpeedModal(true), tone: 'cyan' },
+      { key: 'leaderboard', label: L(lang, 'Record', 'Ranks', 'Ranking', 'Top', '排行'), title: clean(t(lang, 'leaderboard')), icon: <Trophy size={20} />, onClick: () => setShowLeaderboardModal(true), tone: 'gold' },
+      { key: 'profile', label: clean(t(lang, 'profile')), title: clean(t(lang, 'profile')), icon: <UserRound size={20} />, onClick: () => setShowProfileModal(true), tone: 'violet' },
     ];
 
     return (
@@ -1176,7 +1190,7 @@ export default function App() {
 
         <footer className="vs-dock" aria-label="Extra">
           {dock.map((d) => (
-            <button key={d.key} type="button" className={`vs-dock-btn vs-tone-${d.tone}`} onClick={d.onClick} title={d.label}>
+            <button key={d.key} type="button" className={`vs-dock-btn vs-tone-${d.tone}`} onClick={d.onClick} title={d.title} aria-label={d.title}>
               <span className="vs-dock-icon">{d.icon}{d.badge ? <span className="vs-badge">{d.badge > 99 ? '99+' : d.badge}</span> : null}</span>
               <span className="vs-dock-label">{d.label}</span>
             </button>
@@ -1351,9 +1365,9 @@ export default function App() {
 
           {upgradeTab === 'active' && (
             <>
+            {/* Elenco delle armi del gioco (prima c'era un "COMING SOON" che faceva sembrare la schermata incompiuta) */}
             <div className="vs-panel vs-panel--soon">
-              <strong>{clean(t(lang, 'coming_soon'))}</strong>
-              <span className="vs-muted">{L(lang, 'Potenziamenti delle abilità attive in arrivo!', 'Active ability upgrades coming soon!', '¡Mejoras de habilidades activas muy pronto!', 'Améliorations des capacités actives bientôt !', '主动技能升级即将推出!')}</span>
+              <span className="vs-muted">{L(lang, 'Le armi che puoi trovare nei level up. Al livello massimo, uno scrigno le fa evolvere.', 'Weapons you can find when you level up. At max level, a chest evolves them.', 'Armas que puedes encontrar al subir de nivel. Al nivel máximo, un cofre las hace evolucionar.', 'Armes que tu peux trouver en montant de niveau. Au niveau max, un coffre les fait évoluer.', '升级时可获得的武器。满级后，宝箱会让它们进化。')}</span>
             </div>
             <div className="vs-grid vs-grid--abilities">
               {ACTIVE_ABILITIES.map(type => {
@@ -1377,8 +1391,7 @@ export default function App() {
           {upgradeTab === 'passive' && (
             <>
               <div className="vs-panel vs-panel--soon">
-                <strong>{clean(t(lang, 'coming_soon'))}</strong>
-                <span className="vs-muted">{t(lang, 'coming_soon_desc')}</span>
+                <span className="vs-muted">{L(lang, 'I potenziamenti passivi che puoi trovare nei level up.', 'Passive upgrades you can find when you level up.', 'Mejoras pasivas que puedes encontrar al subir de nivel.', 'Améliorations passives que tu peux trouver en montant de niveau.', '升级时可获得的被动强化。')}</span>
               </div>
               <div className="vs-grid vs-grid--abilities">
                 {PASSIVE_ABILITIES.map(type => {
@@ -1419,6 +1432,12 @@ export default function App() {
           <AbilityIcon type={ship.ability} color={abilityInfo.color} size={22} />
           <span>{t(lang, abilityInfo.name)}</span>
         </div>
+        {ship.extra && (() => { const extraInfo = getAbilityInfo(ship.extra as AbilityType); return (
+          <div className="vs-ship-ability" style={{ ['--accent' as any]: extraInfo.color }}>
+            <AbilityIcon type={ship.extra} color={extraInfo.color} size={22} />
+            <span>{t(lang, extraInfo.name)}</span>
+          </div>
+        ); })()}
         {!owned && ship.event ? (
           <button type="button" className="vs-btn vs-btn--sm vs-btn--block vs-btn--primary" onClick={() => goTo('shop')}>
             <Gift size={15} />{packTitle(lang, 'christmas_pack')}
@@ -1671,7 +1690,8 @@ export default function App() {
                         <span className="vs-choice-name">{clean(t(lang, choice.name))}</span>
                         {choice.type === 'upgrade' && owned && (
                           <span className="vs-choice-level">
-                            {t(lang, 'level')} {curLvl} → <b>{curLvl + 1}</b>
+                            {/* testo e numero nello stesso elemento: nella colonna il "2" finiva da solo su una riga */}
+                            <span>{t(lang, 'level')} {curLvl} → <b>{curLvl + 1}</b></span>
                             <span className="vs-pips">{Array.from({ length: Math.min(maxLvl, 10) }, (_, k) => <i key={k} className={k < curLvl ? 'on' : k === curLvl ? 'next' : ''} />)}</span>
                           </span>
                         )}
@@ -1789,7 +1809,7 @@ export default function App() {
             <div className="vs-modal vs-modal--game">
               <span className="vs-modal-emblem"><Pause size={34} /></span>
               <h2 className="vs-modal-title vs-gradient-text">{t(lang, 'pause')}</h2>
-              <p className="vs-muted">{t(lang, 'pauseInfo')}</p>
+              <p className="vs-muted vs-keys-hint">{t(lang, 'pauseInfo')}</p>
               <div className="vs-stats">
                 <div><span>{t(lang, 'time')}</span><b className="vs-text-cyan">{formatTime(gameStateRef.current?.time || 0)}</b></div>
                 <div><span>{t(lang, 'level')}</span><b className="vs-text-violet">{player?.level ?? 1}</b></div>
