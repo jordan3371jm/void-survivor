@@ -46,7 +46,14 @@ src/game/crates.ts      contenitori da rompere e i loro oggetti
 public/assets/stage/    terreno e decorazioni (create con uno script Python, nessun file esterno)
 src/game/spatial.ts     griglia spaziale per le collisioni proiettili-nemici
 src/game/__tests__/     test automatici (vitest)
-src/game/bosses.ts      mosse e attacchi dei boss (preavvisi, seconda fase, difficoltà crescente)
+src/game/bosses.ts      mosse e attacchi dei boss (preavvisi, pose del corpo, seconda fase, difficoltà crescente)
+src/game/bossFx.ts      aspetto degli attacchi dei boss e dei mini boss (raggi, zone, fendenti, vortici)
+src/game/miniFx.ts      corazze, corone e lame dei mini boss
+src/game/weaponFx.ts    aspetto delle armi attive e dei proiettili nemici (evoFx.ts: armi evolute)
+src/game/fx.ts          effetti brevi: scintille, spari, esplosioni, entrata e morte dei boss
+src/game/glow.ts        bagliori pronti in cache (costano meno delle ombre del canvas)
+src/game/enemyAI.ts     movimento e animazione dei nemici normali
+src/game/waves.ts       quali nemici compaiono in ogni ondata
 src/game/*.ts           salvataggi, audio, traduzioni, obiettivi, sfide, Playgama
 src/components/         icone di navi e abilità
 src/*Modal.tsx, profile.tsx   finestre (premi, sfide, obiettivi, profilo, classifica)
@@ -61,7 +68,9 @@ src/*Modal.tsx, profile.tsx   finestre (premi, sfide, obiettivi, profilo, classi
 
 Ogni boss ha 4-5 mosse proprie, annunciate da un preavviso visivo (zone e linee che si
 caricano prima del colpo), e una seconda fase più aggressiva sotto il 50% di vita.
-Ogni boss successivo nella stessa partita è più forte.
+Ogni boss successivo nella stessa partita è più forte. I boss entrano da un varco vicino alla nave, muovono il
+corpo a ogni attacco e, quando cadono, esplodono con un breve rallentatore; dopo l'ultimo boss la schermata di
+vittoria arriva a esplosione finita (la nave nel frattempo è al sicuro).
 
 | Boss | Mosse |
 |---|---|
@@ -70,9 +79,24 @@ Ogni boss successivo nella stessa partita è più forte.
 | Cthulhu Cosmico | tentacoli, onde di follia, occhi, spirale degli abissi |
 | Cubo Assimilatore | raggio traente, droni, griglia laser, scudo di adattamento (fase 2) |
 | Kraken Spaziale | pioggia di tentacoli, inchiostro, gorgo, tentacoli rotanti |
-| Divoratore di Galassie | buco nero, braccia a spirale, raggi cosmici, pioggia di stelle |
-| Imperatore del Vuoto | lance del vuoto, nova oscura, giudizio a croce, teletrasporto |
-| Orrore Cosmico | sguardi della follia, squarci nella realtà, tempesta di occhi, evocazioni, abisso (fase 2) |
+| Divoratore di Galassie | buco nero, braccia a spirale, raggi cosmici, pioggia di stelle, corsie di comete |
+| Imperatore del Vuoto | lance del vuoto, nova oscura, giudizio a croce, teletrasporto, cerchio di lame |
+| Orrore Cosmico | sguardi della follia, squarci nella realtà, tempesta di occhi, spirale di occhi, evocazioni, abisso (fase 2) |
+
+| Mini boss (ondate 3, 8, 13, 18 e poi da capo) | Mosse |
+|---|---|
+| Sentinella | raffica a ventaglio, carica, raggi di scansione che si chiudono, sovraccarico |
+| Cacciatore | scatto, mine, pungiglione con veleno in linea, balzo |
+| Guardiano | croce di raggi, anelli, carica, bolle d'inchiostro |
+| Mietitore | falce rotante, ragnatela, fendenti, carica |
+
+## Nemici
+
+Ogni famiglia si avvicina a modo suo, con la stessa velocità media di prima: i ragni e i pungiglioni prendono la mira
+(freccia rossa) e scattano, calamari e meduse nuotano a colpi, i vermi serpeggiano, le falene vanno a zig-zag, i
+caccia superano la nave e tornano indietro, gli scorpioni arrivano di lato, gli spettri diventano intangibili per un
+attimo. Il granchio alterna guardia (scudo arancione: para i colpi di fronte) e attacco. Chi spara accende la bocca
+del cannone mezzo secondo prima. Dal minuto 3 i gruppi cambiano ogni 2 ondate: misto, flotta, alveare, abisso.
 
 ## Evento di Natale (1 dicembre 2026 - 10 gennaio 2027)
 

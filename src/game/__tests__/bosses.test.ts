@@ -103,6 +103,7 @@ describe('entrata del boss', () => {
         startBossEntrance(s, b);
         const zoom = w < 768 ? 0.7 : 1;
         expect(Math.abs(b.pos.x), `${w}x${h}`).toBeLessThan(w / 2 / zoom); expect(Math.abs(b.pos.y), `${w}x${h}`).toBeLessThan(h / 2 / zoom);
+        if (h > 800 && w < h) expect(h / 2 + (b.pos.y - b.radius) * zoom, 'sotto le barre in alto').toBeGreaterThan(90);
         expect(s.fx!.some(f => f.kind === 'warp')).toBe(true);
         const hp = s.player.hp;
         run(s, 1.4); expect(s.player.hp, `${w}x${h}`).toBe(hp);

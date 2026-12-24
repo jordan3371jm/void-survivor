@@ -238,7 +238,6 @@ export interface StormHitbox {
   color: string;
   lifetime: number;
   maxLifetime: number;
-  shape: 'circle' | 'star' | 'square';
   rotation: number;
 }
 

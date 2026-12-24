@@ -45,6 +45,18 @@ describe('movimento dei nemici', () => {
     }
   });
 
+  it('uno spettro congelato o in stasi mentre e\' trasparente si puo\' colpire', () => {
+    for (const how of ['freeze', 'stasis'] as const) {
+      const s = emptyState(); s.eventWave = 1; s.player.hp = s.player.maxHp = 1e9;
+      const e = place(s, 'nebula_wraith', 500, 0, { hp: 1e9, maxHp: 1e9 }) as ReturnType<typeof place> & { __intangible?: boolean };
+      for (let i = 0; i < 300 && !e.__intangible; i++) updateGame(s, DT);
+      expect(e.__intangible).toBe(true);
+      if (how === 'freeze') { e.baseSpeed = e.speed; e.speed = 0; e.freezeTimer = 5; } else s.stasisTimer = 5;
+      updateGame(s, DT);
+      expect(e.__intangible, how).toBe(false);
+    }
+  });
+
   it('i nemici di Natale si muovono come prima', () => {
     const s = emptyState('christmas');
     for (const type of ['xmas_snowman', 'xmas_gingerbread', 'xmas_bauble', 'xmas_elf_fighter', 'xmas_candy_swarm', 'xmas_reindeer'] as EnemyType[]) {

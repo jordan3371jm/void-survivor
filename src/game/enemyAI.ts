@@ -69,11 +69,16 @@ function moveOf(e: Enemy, to: number): EnemyMove {
   return e.mv;
 }
 
+/** Uno spettro bloccato (congelato o in stasi) torna solido: altrimenti resterebbe invulnerabile per tutto il tempo. */
+export function solidify(e: Enemy): void {
+  if (e.type === 'nebula_wraith') { (e as { __intangible?: boolean }).__intangible = false; if (e.mv) e.mv.phase = 0; }
+}
+
 /** Imposta la velocita' del nemico secondo la sua famiglia. false = il tipo non ha un movimento proprio. */
 export function steerEnemy(state: GameState, e: Enemy, dt: number, toPlayer: Vector2): boolean {
   const steer = STEER[e.type]; if (!steer) return false;
   const to = Math.atan2(toPlayer.y, toPlayer.x), m = moveOf(e, to);
-  if (e.speed <= 0) { e.vel.x = 0; e.vel.y = 0; return true; } // congelato: anche il suo orologio si ferma
+  if (e.speed <= 0) { e.vel.x = 0; e.vel.y = 0; solidify(e); return true; } // congelato: anche il suo orologio si ferma
   m.clock += dt;
   const d = Math.hypot(state.player.pos.x - e.pos.x, state.player.pos.y - e.pos.y);
   steer({ e, m, dt, d, to, go: (a, k) => { e.vel.x = Math.cos(a) * e.speed * k; e.vel.y = Math.sin(a) * e.speed * k; } });

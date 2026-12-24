@@ -1118,7 +1118,9 @@ function getAI(state: GameState, boss: Enemy): BossAI {
  */
 export function startBossEntrance(state: GameState, boss: Enemy): void {
   const zoom = getWorldZoom(window.innerWidth), hw = window.innerWidth / 2 / zoom, hh = window.innerHeight / 2 / zoom;
-  const d = Math.max(boss.radius + 150, Math.min(430, Math.max(hw, hh) - boss.radius - 25)), side = Math.random() < 0.5 ? -1 : 1;
+  // in verticale il boss arriva dall'alto: piu' vicino, per non finire sotto le barre della vita e del boss
+  const edge = hw >= hh ? 25 : 95 / zoom;
+  const d = Math.max(boss.radius + 150, Math.min(430, Math.max(hw, hh) - boss.radius - edge)), side = Math.random() < 0.5 ? -1 : 1;
   const p = state.player.pos;
   // sugli schermi larghi un po' in basso: sopra c'e' la fascia col nome, e di fianco esatto le armi a X non lo prenderebbero
   const down = Math.max(0, Math.min(d * 0.55, hh - boss.radius - 15));

@@ -18,7 +18,7 @@ import { drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
-import { enemyPose, frontGuard, steerEnemy } from './enemyAI';
+import { enemyPose, frontGuard, solidify, steerEnemy } from './enemyAI';
 import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP } from './waves';
 export { getAbilityInfo } from './abilityInfo';
 
@@ -849,7 +849,7 @@ function processAbilities(state: GameState, dt: number): void {
         } 
         playShoot('corrosive_nebula'); break; 
       }
-      case 'ion_storm': { const strikeCount = Math.floor((2 + lvl) * (1 + player.projectileCountBonus)); const radius = 40 * (1 + player.areaBonus); const duration = 2 * (1 + player.durationBonus); const shapes: ('circle' | 'star' | 'square')[] = ['circle', 'star', 'square']; for (let i = 0; i < strikeCount; i++) { const target = state.enemies[Math.floor(Math.random() * state.enemies.length)]; if (target) { state.projectiles.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y - 300 }, vel: { x: 0, y: 800 * (1 + player.projectileSpeedBonus) }, radius: 8, hp: 1, maxHp: 1, damage: 0, fromPlayer: true, lifetime: 0.5, maxLifetime: 0.5, type: 'lightning_bolt', aoeRadius: radius, color: ability.color, trail: [] }); state.stormHitboxes.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y }, radius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: duration, shape: shapes[Math.floor(Math.random() * shapes.length)], rotation: 0 }); } } playShoot('ion_storm'); break; }
+      case 'ion_storm': { const strikeCount = Math.floor((2 + lvl) * (1 + player.projectileCountBonus)); const radius = 40 * (1 + player.areaBonus); const duration = 2 * (1 + player.durationBonus); for (let i = 0; i < strikeCount; i++) { const target = state.enemies[Math.floor(Math.random() * state.enemies.length)]; if (target) { state.projectiles.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y - 300 }, vel: { x: 0, y: 800 * (1 + player.projectileSpeedBonus) }, radius: 8, hp: 1, maxHp: 1, damage: 0, fromPlayer: true, lifetime: 0.5, maxLifetime: 0.5, type: 'lightning_bolt', aoeRadius: radius, color: ability.color, trail: [] }); state.stormHitboxes.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y }, radius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: duration, rotation: 0 }); } } playShoot('ion_storm'); break; }
       case 'stellar_blackhole': {
         // Singolarita': un piccolo buco nero nel punto piu' affollato vicino al bersaglio, risucchia e stritola i nemici
         if (!nearest) break;
@@ -1139,7 +1139,7 @@ function updateEnemies(state: GameState, gameDt: number): void {
     if (enemy.freezeTimer && enemy.freezeTimer > 0) { enemy.freezeTimer -= gameDt; if (enemy.freezeTimer <= 0) { enemy.freezeTimer = 0; enemy.speed = enemy.baseSpeed || enemy.speed; } }
     if (enemy.slowTimer && enemy.slowTimer > 0) { enemy.slowTimer -= gameDt; if (enemy.slowTimer <= 0) { enemy.slowTimer = 0; if (!(enemy.freezeTimer && enemy.freezeTimer > 0) && enemy.baseSpeed) enemy.speed = enemy.baseSpeed; } }
     // stasi (oggetto raccolto): i nemici normali restano congelati e innocui; boss e mini boss resistono
-    if ((state.stasisTimer || 0) > 0 && !enemy.isBoss && !enemy.isMini) { enemy.vel.x = 0; enemy.vel.y = 0; continue; }
+    if ((state.stasisTimer || 0) > 0 && !enemy.isBoss && !enemy.isMini) { enemy.vel.x = 0; enemy.vel.y = 0; solidify(enemy); continue; }
     const toPlayer = normalize({ x: player.pos.x - enemy.pos.x, y: player.pos.y - enemy.pos.y });
     switch (enemy.pattern) {
       case 'chase': if (steerEnemy(state, enemy, gameDt, toPlayer)) break; enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
@@ -1149,7 +1149,7 @@ function updateEnemies(state: GameState, gameDt: number): void {
         const d = dist(player.pos, enemy.pos); 
         if (d > 200) { enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; } 
         else if (isChristmasType(enemy.type)) { enemy.vel.x *= 0.9; enemy.vel.y *= 0.9; }
-        else { const side = enemy.pos.x > player.pos.x ? 1 : -1; enemy.vel.x = -toPlayer.y * enemy.speed * 0.6 * side; enemy.vel.y = toPlayer.x * enemy.speed * 0.6 * side; } // a tiro: gira intorno invece di restare fermo
+        else { const side = enemy.id.charCodeAt(enemy.id.length - 1) % 2 ? 1 : -1; enemy.vel.x = -toPlayer.y * enemy.speed * 0.6 * side; enemy.vel.y = toPlayer.x * enemy.speed * 0.6 * side; } // a tiro: gira intorno invece di restare fermo
         if (!state.bossActive) {
           enemy.shootTimer = (enemy.shootTimer || 0) + gameDt; 
           if (enemy.shootTimer >= (enemy.shootInterval || 2)) { 
@@ -1390,7 +1390,7 @@ export function updateGame(state: GameState, dt: number): void {
         }
         
         // Ultimo boss: la vittoria e' decisa subito, la schermata finale arriva dopo l'esplosione
-        if (final) { state.victory = true; state.endTimer = ENDING_TIME; state.score += 10000; }
+        if (final) { clearBossHazards(state); state.victory = true; state.endTimer = ENDING_TIME; state.score += 10000; }
         
         // Assorbi tutta l'EXP presente sul campo quando muore un boss
         let totalExpFromOrbs = 0;
@@ -1412,7 +1412,7 @@ export function updateGame(state: GameState, dt: number): void {
         clearBossHazards(state, e.id, true);
         state.coinsEarned += 20 + state.wave * 2; state.diamondsEarned += 1;
         for (let i = 0; i < 4; i++) spawnExpOrb(state, { x: e.pos.x + (Math.random() - 0.5) * 80, y: e.pos.y + (Math.random() - 0.5) * 80 }, 6 + Math.floor(state.wave / 2));
-        spawnPickup(state, e.pos, 'chest'); // anche i mini boss lasciano uno scrigno (evoluzioni)
+        if (state.endTimer === undefined) spawnPickup(state, e.pos, 'chest'); // anche i mini boss lasciano uno scrigno (evoluzioni)
         spawnPickup(state, { x: e.pos.x + 50, y: e.pos.y }, Math.random() < 0.5 ? 'heart' : 'magnet');
         state.screenShake = Math.max(state.screenShake, 0.4); spawnParticles(state, e.pos, e.color, 16);
       }
