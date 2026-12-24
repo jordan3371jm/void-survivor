@@ -493,7 +493,7 @@ const PL_FROM_EN: Record<string, string> = {
   "Move": "Ruch",
   "Drag your finger on the screen to steer the ship. Avoid enemies: touching them hurts!": "Przeciągaj palcem po ekranie, aby sterować statkiem. Unikaj wrogów: kontakt z nimi zadaje obrażenia!",
   "Use WASD or the arrow keys to steer the ship. Avoid enemies: touching them hurts! P pauses.": "Steruj statkiem klawiszami WASD albo strzałkami. Unikaj wrogów: kontakt z nimi zadaje obrażenia! P włącza pauzę.",
-  "Auto-fire": "Systemowy ogień",
+  "Auto-fire": "Automatyczny ogień",
   "Your weapons fire on their own at nearby enemies. You just focus on moving and surviving.": "Twoje bronie same strzelają do pobliskich wrogów. Ty skup się na ruchu i przetrwaniu.",
   "Crystals and XP": "Kryształy i doświadczenie",
   "Enemies drop crystals: collect them to level up. Rare hearts and magnets heal you and pull in every crystal.": "Wrogowie zostawiają kryształy: zbieraj je, aby zdobywać poziomy. Rzadkie serca i magnesy leczą cię i przyciągają wszystkie kryształy.",
