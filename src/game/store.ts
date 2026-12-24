@@ -92,6 +92,8 @@ export interface GameStore {
     speedBoostTimer: number;
     adsWatchedForSpeed: number;
     speedBoostPaused: boolean;
+    /** audio spento con il pulsante (i volumi scelti restano) */
+    muted?: boolean;
     tutorialDone?: boolean;
     languageChosen?: boolean;
     theme?: 'auto' | 'light' | 'dark';

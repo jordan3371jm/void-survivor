@@ -1,6 +1,6 @@
 // Piccoli componenti e funzioni condivisi dalle schermate dell'interfaccia.
 import React from 'react';
-import { ArrowLeft, Coins, Gem, Star } from 'lucide-react';
+import { ArrowLeft, Coins, Gem, Star, Volume2, VolumeX } from 'lucide-react';
 import { t, type Language } from '../game/i18n';
 import { plFromEn } from '../game/pl';
 import type { GameStore } from '../game/store';
@@ -54,6 +54,16 @@ export function Currency({ store, compact }: { store: GameStore; compact?: boole
       <span className="vs-chip vs-chip--gem"><Gem size={15} aria-hidden="true" />{Math.round(store.diamonds)}</span>
       {store.points > 0 && <span className="vs-chip vs-chip--star"><Star size={15} aria-hidden="true" />{Math.round(store.points)}</span>}
     </div>
+  );
+}
+
+/** Accende e spegne tutto l'audio (requisito Playgama 3.3.3): nella home e nella pausa. */
+export function SoundButton({ muted, onToggle, lang, className }: { muted: boolean; onToggle: () => void; lang: Language; className?: string }) {
+  const label = muted ? L(lang, 'Attiva audio', 'Turn sound on', 'Activar sonido', 'Activer le son', '开启声音') : L(lang, 'Disattiva audio', 'Mute sound', 'Silenciar', 'Couper le son', '静音');
+  return (
+    <button type="button" className={`vs-icon-btn vs-sound${muted ? ' is-muted' : ''}${className ? ` ${className}` : ''}`} onClick={onToggle} aria-label={label} title={label} aria-pressed={muted}>
+      {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+    </button>
   );
 }
 

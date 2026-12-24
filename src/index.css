@@ -1889,3 +1889,8 @@ svg { flex-shrink: 0; }
   .vs-advice { flex-direction: row; align-items: center; }
   .vs-advice > * { flex: 1; min-width: 0; }
 }
+
+/* Pulsante audio */
+.vs-sound { flex: none; width: 40px; height: 40px; }
+.vs-sound.is-muted { color: var(--muted); }
+.vs-sound--corner { position: absolute; top: 10px; right: 10px; z-index: 1; }

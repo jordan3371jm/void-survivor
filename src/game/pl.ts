@@ -449,6 +449,8 @@ const PL_FROM_EN: Record<string, string> = {
   "Boss loot": "Łup z bossa",
   "Repairs": "Naprawa",
   "Continue": "Dalej",
+  "Turn sound on": "Włącz dźwięk",
+  "Mute sound": "Wycisz dźwięk",
   "Sectors": "Sektory",
   "Christmas Event": "Wydarzenie świąteczne",
   "15 waves of festive foes, 3 mini bosses and 3 bosses. The final boss is Santa!": "15 fal świątecznych wrogów, 3 minibossów i 3 bossów. Ostatni boss to Mikołaj!",

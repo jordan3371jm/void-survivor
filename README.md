@@ -181,6 +181,7 @@ Bomba di Antimateria). Si compra con soldi veri se nel catalogo Playgama esiste 
 - **HUD**: barra dell'esperienza a tutta larghezza con il livello, tempo al centro, uccisioni e monete
   a destra, vita a sinistra e una piccola barra sotto la nave quando si è feriti.
 - **Rigenera**: nel level up si possono cambiare le 3 scelte (2 volte per partita, +1 per ogni boss; tasto R su PC).
+- **Audio**: il pulsante con l'altoparlante (home e pausa) spegne e riaccende tutto; i volumi scelti nelle impostazioni restano.
 - **Salta**: si rinuncia al potere e si prendono un po' di monete (tasto S su PC).
 - **Escludi**: il pulsante sulla carta toglie quel potere dalle scelte per il resto della partita (2 volte per partita).
 - **Fine partita**: mostra le 3 armi che hanno fatto più danni (l'elenco completo è in «Danni totali»), quanto mancava al

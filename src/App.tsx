@@ -3,7 +3,7 @@ import type { GameState, LevelUpChoice, AbilityType, ChestReward } from './game/
 import { EVOLUTIONS } from './game/progression';
 import { getEvolutionName } from './game/evolutions';
 import { getAbilityInfo } from './game/abilityInfo';
-import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
+import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, setUserMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
 import { t, Language, languageNames } from './game/i18n';
 import { plFromEn } from './game/pl';
 import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
@@ -21,7 +21,7 @@ import { autopilotDir, autopilotChoice } from './game/autopilot';
 import { SHIPS, PACKS, grantPack, AD_REWARDS, DIAMOND_EXCHANGE, ACTIVE_ABILITIES, PASSIVE_ABILITIES, CHRISTMAS_PACK_DIAMOND_VERSION } from './ui/catalog';
 import { isChristmasEventActive, msUntilChristmasEnd, CHRISTMAS_PACK_DIAMONDS, CHRISTMAS_FIRST_WIN_REWARD, CHRISTMAS_BOSSES } from './game/christmas';
 import type { Pack } from './ui/catalog';
-import { L, packTitle, clean, isWeakDevice, formatTime, Currency, TopBar, Toggle } from './ui/common';
+import { L, packTitle, clean, isWeakDevice, formatTime, Currency, SoundButton, TopBar, Toggle } from './ui/common';
 import { SettingsScreen } from './ui/SettingsScreen';
 import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
 import { RunAdvice } from './ui/RunAdvice';
@@ -133,6 +133,11 @@ export default function App() {
     window.addEventListener(STORAGE_LATE_EVENT, onLate);
     return () => window.removeEventListener(STORAGE_LATE_EVENT, onLate);
   }, []);
+
+  // Pulsante audio: vale subito, anche per i suoni gia' partiti
+  const muted = !!store.settings.muted;
+  useEffect(() => { setUserMuted(muted); }, [muted]);
+  const toggleSound = useCallback(() => { const c = storeRef.current; commitStore({ ...c, settings: { ...c.settings, muted: !c.settings.muted } }); }, []);
 
   // Tema chiaro/scuro: attributo su <html> (il CSS fa il resto; "auto" segue il dispositivo)
   const theme = store.settings.theme || 'dark';
@@ -1171,6 +1176,7 @@ export default function App() {
               </button>
             )}
             <Currency store={store} />
+            <SoundButton muted={muted} onToggle={toggleSound} lang={lang} />
           </div>
         </header>
 
@@ -1836,6 +1842,7 @@ export default function App() {
         {paused && !gameOver && !levelUpPending && (
           <div className="vs-overlay">
             <div className="vs-modal vs-modal--game">
+              <SoundButton muted={muted} onToggle={toggleSound} lang={lang} className="vs-sound--corner" />
               <span className="vs-modal-emblem"><Pause size={34} /></span>
               <h2 className="vs-modal-title vs-gradient-text">{t(lang, 'pause')}</h2>
               <p className="vs-muted vs-keys-hint">{t(lang, 'pauseInfo')}</p>
