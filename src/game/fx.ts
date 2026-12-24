@@ -204,8 +204,10 @@ export function drawFx(ctx: CanvasRenderingContext2D, state: GameState, layer: '
         ctx.globalAlpha = (1 - k) * 0.6; const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.size);
         g.addColorStop(0, rgba(shade(f.color, 0.3), 0.9)); g.addColorStop(0.5, rgba(shade(f.color, -0.5), 0.7)); g.addColorStop(1, 'rgba(10,4,0,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, TAU); ctx.fill();
-        ctx.globalCompositeOperation = 'lighter'; ring(ctx, f.x, f.y, f.size * (0.3 + 1.1 * e), f.size * 0.2 * (1 - k), f.color, 1 - k);
-        sparks(ctx, f, low ? 6 : 12, f.size * 1.4, f.size * 0.35, 3.5, shade(f.color, 0.4)); break;
+        ctx.globalCompositeOperation = 'lighter'; if (k < 0.35) { ctx.globalAlpha = 1 - k / 0.35; drawGlow(ctx, f.x, f.y, f.size * (0.9 + 0.6 * e), f.color); }
+        ring(ctx, f.x, f.y, f.size * (0.3 + 1.1 * e), f.size * 0.22 * (1 - k), f.color, (1 - k) * 0.4);
+        ring(ctx, f.x, f.y, f.size * (0.3 + 1.1 * e), f.size * 0.06 * (1 - k), '#fff0d0', (1 - k) * 0.9);
+        sparks(ctx, f, low ? 6 : 14, f.size * 1.5, f.size * 0.3, 2.6, shade(f.color, 0.4)); break;
       }
       case 'block':
         // lampo ad arco sulla corazza che para il colpo

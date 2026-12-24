@@ -15,6 +15,7 @@ import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './
 import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
 import { resetGlowCache } from './glow';
+import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
 
@@ -1193,7 +1194,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
       state.nebulaPools.push({ id: genId(), pos: { x: proj.pos.x, y: proj.pos.y }, radius: proj.aoeRadius, damage: proj.damage * 0.9, color: proj.color, lifetime: 0, maxLifetime: proj.duration || 1.4, source: 'void_lance', kind: 'rift', pull: 90 });
       spawnParticles(state, proj.pos, proj.color, 8); proj.aoeRadius = 0;
     }
-    if (proj.type === 'meteor_proj' && proj.lifetime <= 0.5 && proj.vel.y > 0) { for (const enemy of state.enemies) { const d = dist(proj.pos, enemy.pos); if (d < (proj.aoeRadius || 60)) { enemy.hp -= proj.damage; spawnDamageNumber(state, enemy.pos, proj.damage, proj.color, false, 'meteor'); spawnParticles(state, enemy.pos, proj.color, 3); } } spawnParticles(state, proj.pos, proj.color, 10); state.screenShake = 0.3; proj.lifetime = 0; }
+    if (proj.type === 'meteor_proj' && proj.lifetime <= 0.5 && proj.vel.y > 0) { for (const enemy of state.enemies) { const d = dist(proj.pos, enemy.pos); if (d < (proj.aoeRadius || 60)) { enemy.hp -= proj.damage; spawnDamageNumber(state, enemy.pos, proj.damage, proj.color, false, 'meteor'); spawnParticles(state, enemy.pos, proj.color, 3); } } spawnParticles(state, proj.pos, proj.color, 10); addFx(state, 'impact', proj.pos.x, proj.pos.y, { color: '#ff8a3d', size: proj.aoeRadius || 60 }); state.screenShake = 0.3; proj.lifetime = 0; }
     if (proj.type === 'antimatter_bomb_proj' && proj.lifetime <= 0) {
       state.nebulaPools.push({ id: genId(), pos: { x: proj.pos.x, y: proj.pos.y }, radius: proj.aoeRadius || 100, damage: proj.damage, color: proj.color, lifetime: 0, maxLifetime: proj.duration || 5 });
       spawnParticles(state, proj.pos, proj.color, 12); state.screenShake = 0.4;
@@ -1658,8 +1659,8 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   }
   drawPickups(ctx, state);
   drawCrates(ctx, state);
-  for (const drone of state.drones) { ctx.fillStyle = drone.color; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius * 0.4, 0, Math.PI * 2); ctx.fill(); }
-  for (const wave of state.gravityWaves) { const alpha = 1 - (wave.lifetime / wave.maxLifetime); ctx.strokeStyle = wave.color; ctx.lineWidth = 2; ctx.globalAlpha = alpha * 0.5; ctx.beginPath(); ctx.arc(wave.pos.x, wave.pos.y, wave.radius, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  drawDrones(ctx, state);
+  drawGravityWaves(ctx, state.gravityWaves, state.time);
   drawFx(ctx, state, 'ground', inView, () => {});
   drawBossHazards(ctx, state, 'ground');
   // Ombre morbide sotto i nemici: li "appoggiano" sulla scena invece di sembrare incollati sullo sfondo
@@ -1831,24 +1832,30 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   // Scie luminose dei proiettili (prima erano pallini piatti, quasi invisibili)
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const proj of state.projectiles) {
     const tr = proj.trail;
-    if (!tr || tr.length < 2) continue;
+    if (!tr || tr.length < 2 || proj.type === 'lightning_bolt' || proj.type === 'meteor_proj' || !inView(proj.pos.x, proj.pos.y, 120)) continue; // saette e meteore hanno gia' la loro coda
     const w = Math.max(2, Math.min(proj.radius, 14));
-    ctx.strokeStyle = proj.color;
-    ctx.globalAlpha = proj.fromPlayer ? 0.28 : 0.22;
-    ctx.lineWidth = w * 1.6;
+    // scia affusolata: un'unica forma che si allarga dalla coda fino al proiettile
+    ctx.fillStyle = proj.color; ctx.globalAlpha = proj.fromPlayer ? 0.42 : 0.34;
+    const n = tr.length; let px = proj.pos.x - tr[n - 1].x, py = proj.pos.y - tr[n - 1].y;
     ctx.beginPath(); ctx.moveTo(tr[0].x, tr[0].y);
-    for (let k = 1; k < tr.length; k++) ctx.lineTo(tr[k].x, tr[k].y);
-    ctx.lineTo(proj.pos.x, proj.pos.y);
-    ctx.stroke();
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath(); ctx.arc(proj.pos.x, proj.pos.y, w * 1.9, 0, Math.PI * 2);
-    ctx.fillStyle = proj.color; ctx.fill();
+    const back: number[] = [];
+    for (let k = 1; k <= n; k++) {
+      const q = k < n ? tr[k] : proj.pos, o = tr[k - 1]; const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy);
+      if (d > 0.01) { px = dx / d; py = dy / d; }
+      const h = w * 0.75 * k / n; ctx.lineTo(q.x - py * h, q.y + px * h); back.push(q.x + py * h, q.y - px * h);
+    }
+    for (let k = back.length - 2; k >= 0; k -= 2) ctx.lineTo(back[k], back[k + 1]);
+    ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  for (const proj of state.projectiles) { if (proj.shape && drawXmasProjectile(ctx, proj, state.time)) continue; if (drawWeaponProjectile(ctx, proj, state)) continue; ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); if (proj.type === 'boomerang_proj') { const rotation = state.time * 10; ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-proj.radius, 0); ctx.lineTo(0, -proj.radius * 0.6); ctx.lineTo(proj.radius, 0); ctx.stroke(); } else if (proj.type === 'antimatter_bomb_proj') { ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'quantum_bounce_proj') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.beginPath(); ctx.moveTo(proj.radius * 1.5, 0); ctx.lineTo(0, -proj.radius); ctx.lineTo(-proj.radius * 1.5, 0); ctx.lineTo(0, proj.radius); ctx.closePath(); ctx.fill(); if (proj.bouncesLeft !== undefined && proj.maxBounces !== undefined) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(proj.bouncesLeft.toString(), 0, 0); } } else if (proj.type === 'boss_laser_big') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.5, proj.radius, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.5, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'boss_laser_small') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff4444'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.2, proj.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'acid_blob') { ctx.fillStyle = '#88ff00'; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'tractor_beam') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#00ff00'; ctx.fillRect(-proj.radius * 3, -proj.radius * 0.5, proj.radius * 3, proj.radius); ctx.fillStyle = '#88ff88'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.6, 0, Math.PI * 2); ctx.fill(); } else { if (proj.evolved) { const pulse = 1.6 + Math.sin(state.time * 12 + proj.pos.x * 0.05) * 0.25; ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, proj.radius * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; } ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
+  for (const proj of state.projectiles) {
+    // fuori dallo schermo non si disegna (la meteora si': la fiamma e il segno a terra arrivano lontano)
+    if (proj.type !== 'meteor_proj' && !inView(proj.pos.x, proj.pos.y, proj.radius * 3 + 60)) continue;
+    if (proj.shape && drawXmasProjectile(ctx, proj, state.time)) continue;
+    if (!drawWeaponProjectile(ctx, proj, state)) drawBaseProjectile(ctx, proj, state);
+  }
   // Particelle: scintille allungate nella direzione in cui volano
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
   for (const p of state.particles) {
@@ -1876,15 +1883,19 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     }
     ctx.restore();
   }
-  for (const nebula of state.nebulaPools) { if (nebula.kind) { drawSpecialPool(ctx, nebula, state); continue; } const alpha = 1 - (nebula.lifetime / nebula.maxLifetime); ctx.save(); ctx.globalAlpha = alpha * 0.5; const gradient = ctx.createRadialGradient(nebula.pos.x, nebula.pos.y, 0, nebula.pos.x, nebula.pos.y, nebula.radius); gradient.addColorStop(0, nebula.color + 'cc'); gradient.addColorStop(0.4, nebula.color + '88'); gradient.addColorStop(0.7, nebula.color + '44'); gradient.addColorStop(1, nebula.color + '00'); ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(nebula.pos.x, nebula.pos.y, nebula.radius, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = alpha * 0.3; ctx.strokeStyle = nebula.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(nebula.pos.x, nebula.pos.y, nebula.radius * (0.8 + Math.sin(state.time * 5) * 0.1), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = alpha * 0.4; for (let i = 0; i < 4; i++) { const angle = (i / 4) * Math.PI * 2 + state.time * 2; const dist = nebula.radius * 0.5; const px = nebula.pos.x + Math.cos(angle) * dist; const py = nebula.pos.y + Math.sin(angle) * dist; ctx.fillStyle = nebula.color; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
-  for (const hitbox of state.stormHitboxes) { const alpha = 1 - (hitbox.lifetime / hitbox.maxLifetime); ctx.save(); ctx.translate(hitbox.pos.x, hitbox.pos.y); ctx.rotate(hitbox.rotation); ctx.globalAlpha = alpha * 0.6; ctx.fillStyle = hitbox.color; ctx.strokeStyle = hitbox.color; ctx.lineWidth = 2; if (hitbox.shape === 'circle') { ctx.beginPath(); ctx.arc(0, 0, hitbox.radius, 0, Math.PI * 2); ctx.fill(); } else if (hitbox.shape === 'star') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const ang = (i * Math.PI) / 5 - Math.PI / 2; const radius = i % 2 === 0 ? hitbox.radius : hitbox.radius * 0.5; const x = Math.cos(ang) * radius; const y = Math.sin(ang) * radius; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.closePath(); ctx.fill(); } else if (hitbox.shape === 'square') { const size = hitbox.radius * 1.4; ctx.fillRect(-size / 2, -size / 2, size, size); } ctx.restore(); }
-  for (const sword of state.laserSwords) { const sx = player.pos.x + Math.cos(sword.angle) * sword.distance; const sy = player.pos.y + Math.sin(sword.angle) * sword.distance; const ex = sx + Math.cos(sword.angle + Math.PI / 2) * sword.length; const ey = sy + Math.sin(sword.angle + Math.PI / 2) * sword.length; ctx.strokeStyle = sword.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke(); }
+  for (const pool of state.nebulaPools) { if (pool.kind) drawSpecialPool(ctx, pool, state); else drawPool(ctx, pool, state); }
+  for (const zone of state.stormHitboxes) drawStormZone(ctx, zone, state.time);
+  drawSwords(ctx, state);
   const orbitingSatellitesAbility = player.abilities.find(a => a.type === 'orbiting_satellites');
-  if (orbitingSatellitesAbility) { const satLvl = orbitingSatellitesAbility.level; const satCount = getSatelliteCount(player, satLvl); const rotationSpeed = 2 * (1 + player.projectileSpeedBonus); const satDistance = Math.min((70 + satLvl * 10) * (1 + player.areaBonus), 200); const satRadius = 15 * (1 + player.areaBonus); for (let i = 0; i < satCount; i++) { const ang = (state.time * rotationSpeed) + (i * Math.PI * 2 / satCount); const satX = player.pos.x + Math.cos(ang) * satDistance; const satY = player.pos.y + Math.sin(ang) * satDistance; ctx.save(); ctx.translate(satX, satY); ctx.rotate(ang + Math.PI / 2); ctx.fillStyle = orbitingSatellitesAbility.color; ctx.beginPath(); ctx.arc(0, 0, satRadius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, satRadius * 0.4, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } }
+  if (orbitingSatellitesAbility) {
+    const lvl = orbitingSatellitesAbility.level;
+    drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.time);
+  }
   drawProbes(ctx, state);
   drawEvolvedOverlays(ctx, state);
   const gravityFieldAbility = player.abilities.find(a => a.type === 'gravity_field');
-  if (gravityFieldAbility) { const fieldLvl = gravityFieldAbility.level; const fieldRadius = (150 + fieldLvl * 20) * (1 + player.areaBonus); const pulse = Math.sin(state.time * 3) * 0.1 + 0.9; ctx.save(); ctx.globalAlpha = 0.25 * pulse; const gradient = ctx.createRadialGradient(player.pos.x, player.pos.y, 0, player.pos.x, player.pos.y, fieldRadius); gradient.addColorStop(0, gravityFieldAbility.color + '00'); gradient.addColorStop(0.5, gravityFieldAbility.color + '33'); gradient.addColorStop(0.8, gravityFieldAbility.color + '66'); gradient.addColorStop(1, gravityFieldAbility.color + '00'); ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(player.pos.x, player.pos.y, fieldRadius, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.5 * pulse; ctx.strokeStyle = gravityFieldAbility.color; ctx.lineWidth = 2; ctx.setLineDash([5, 10]); ctx.lineDashOffset = -state.time * 20; ctx.beginPath(); ctx.arc(player.pos.x, player.pos.y, fieldRadius * 0.9, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 0.3; for (let i = 0; i < 6; i++) { const ang = (i / 6) * Math.PI * 2 + state.time * 0.5; const innerRadius = fieldRadius * 0.3; const outerRadius = fieldRadius * 0.85; const x1 = player.pos.x + Math.cos(ang) * innerRadius; const y1 = player.pos.y + Math.sin(ang) * innerRadius; const x2 = player.pos.x + Math.cos(ang) * outerRadius; const y2 = player.pos.y + Math.sin(ang) * outerRadius; ctx.strokeStyle = gravityFieldAbility.color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); } ctx.restore(); }
+  if (gravityFieldAbility) drawGravityField(ctx, player.pos, (150 + gravityFieldAbility.level * 20) * (1 + player.areaBonus), gravityFieldAbility.color, state.time, !!state.lowFx);
+  if (player.shieldHits > 0) drawShield(ctx, player.pos, player.shieldHits, player.abilities.find(a => a.type === 'energy_shield')?.color || '#00ff88', state.time);
   drawBossHazards(ctx, state, 'top');
   ctx.save(); ctx.translate(player.pos.x, player.pos.y);
   const flash = player.invincibleTimer > 0 && Math.sin(state.time * 30) > 0;
@@ -2130,7 +2141,6 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -3, 3.5, 0, Math.PI * 2); ctx.fill();
     } 
   }
-  if (player.shieldHits > 0) { ctx.strokeStyle = '#00ff8844'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 40 + Math.sin(state.time * 3) * 3, 0, Math.PI * 2); ctx.stroke(); }
   ctx.restore(); ctx.restore(); ctx.restore();
   if (xmasStage) drawSnow(ctx, state, width, height, true);
   renderUI(ctx, state, width, height, lang);
