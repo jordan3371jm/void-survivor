@@ -130,6 +130,8 @@ export interface GameStore {
   currentShip: 'starter' | 'fire_ship' | 'laser_ship' | 'electric_ship' | 'nuclear_ship' | 'shadow_ship' | 'mechanical_ship' | 'bio_ship' | 'photon_ship' | 'ion_ship' | 'drone_ship' | 'gravity_ship' | 'void_ship' | 'cryo_ship' | 'shield_ship' | 'asteroid_ship' | 'kinetic_ship' | 'meteor_ship' | 'boomerang_ship' | 'quantum_ship' | 'blackhole_ship' | 'probe_x_ship' | 'probe_y_ship' | 'tie_fighter_ship' | 'viper_ship' | 'federation_ship' | 'sleigh_ship';
   /** evento di Natale: premio della prima vittoria gia' consegnato */
   christmasWinRewarded?: boolean;
+  /** Settori completati di fila, 0-8 (vedi sectors.ts) */
+  sectorsCleared?: number;
   userProfile: UserProfile | null;
   globalLeaderboard: GlobalHighScore[];
 }
@@ -268,7 +270,7 @@ export function getStatLevel(stat: UpgradeType, value: number): number {
 
 export type UpgradeStat = 'maxHp' | UpgradeType;
 const isDiamondStat = (stat: UpgradeStat): stat is DiamondUpgradeType => stat === 'luck' || stat === 'expBonus';
-const levelOf = (store: GameStore, stat: UpgradeStat) => stat === 'maxHp' ? store.upgrades.maxHp.level : getStatLevel(stat, store.stats[stat] ?? 0);
+export const statLevel = (store: GameStore, stat: UpgradeStat): number => stat === 'maxHp' ? store.upgrades.maxHp.level : getStatLevel(stat, store.stats[stat] ?? 0);
 const maxLevelOf = (store: GameStore, stat: UpgradeStat) => stat === 'maxHp' ? store.upgrades.maxHp.maxLevel : getStatMaxLevel(stat);
 const priceAt = (stat: UpgradeStat, level: number) => stat === 'maxHp' ? getUpgradeCost(level) : isDiamondStat(stat) ? getDiamondUpgradeCost(stat, level) : getCoinUpgradeCost(stat, level);
 
@@ -277,7 +279,7 @@ const priceAt = (stat: UpgradeStat, level: number) => stat === 'maxHp' ? getUpgr
  * ci si puo' permettere (se nessuno, il prossimo, cosi' la scheda mostra quanto manca).
  */
 export function bulkPrice(store: GameStore, stat: UpgradeStat, count: number | 'max'): { levels: number; cost: number } {
-  const level = levelOf(store, stat), left = Math.max(0, maxLevelOf(store, stat) - level), money = isDiamondStat(stat) ? store.diamonds : store.coins;
+  const level = statLevel(store, stat), left = Math.max(0, maxLevelOf(store, stat) - level), money = isDiamondStat(stat) ? store.diamonds : store.coins;
   let levels = 0, cost = 0;
   while (levels < (count === 'max' ? left : Math.min(count, left))) {
     const c = priceAt(stat, level + levels); if (count === 'max' && levels > 0 && cost + c > money) break;

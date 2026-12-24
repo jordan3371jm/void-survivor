@@ -23,6 +23,10 @@ import { isChristmasEventActive, msUntilChristmasEnd, CHRISTMAS_PACK_DIAMONDS, C
 import type { Pack } from './ui/catalog';
 import { L, packTitle, clean, isWeakDevice, formatTime, Currency, TopBar, Toggle } from './ui/common';
 import { SettingsScreen } from './ui/SettingsScreen';
+import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
+import { RunAdvice } from './ui/RunAdvice';
+import { SECTOR_COUNT, sectorName, sectorUnlocked, winSector } from './game/sectors';
+import { nextGoal, type NextGoal } from './game/runAdvice';
 import { isItch } from './game/target';
 import { ArrowLeft, Ban, CalendarDays, Shuffle, SkipForward, Heart, Clapperboard, Coins, Crosshair, Gem, Gift, Home, Infinity as InfinityIcon, Joystick, Lock, Music2, Pause, Play, RotateCcw, Rocket, Settings2, Shield, Skull, Sparkles, Star, Swords, Target, Timer, Trophy, UserRound, Volume2, X, Zap, FolderOpen, Check, SunMoon, ShoppingBag, Bot } from 'lucide-react';
 
@@ -37,7 +41,7 @@ const ASSET_BASE_URL: string = import.meta.env.BASE_URL || '/';
 const BOSS_ICON_LIST = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
 
 type Screen = 'home' | 'upgrades' | 'ships' | 'settings' | 'playing' | 'shop';
-type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas';
+type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas' | 'sectors';
 
 interface FinalStats {
   score: number; time: number; kills: number; level: number; wave: number;
@@ -60,6 +64,9 @@ export default function App() {
   // true quando i premi e le statistiche della partita corrente sono gia' stati salvati
   const runFinalizedRef = useRef(true);
   const lastModeRef = useRef<GameMode>('normal');
+  const lastSectorRef = useRef(0);
+  const [showSectors, setShowSectors] = useState(false);
+  const [runGoal, setRunGoal] = useState<NextGoal | null>(null);
 
   const [screen, setScreen] = useState<Screen>('home');
   // prezzi del negozio (dal catalogo della piattaforma); null = pagamenti non disponibili
@@ -382,6 +389,8 @@ export default function App() {
       ns = { ...ns, coins: ns.coins + CHRISTMAS_FIRST_WIN_REWARD.coins, diamonds: ns.diamonds + CHRISTMAS_FIRST_WIN_REWARD.diamonds, christmasWinRewarded: true };
       setChristmasRewardGranted(true);
     }
+    // Settori: la vittoria sblocca il successivo
+    if (state.gameMode === 'sectors' && state.victory) ns = { ...ns, sectorsCleared: winSector(ns.sectorsCleared || 0, state.sector || 0) };
     if (!ns.userProfile) ns = { ...ns, userProfile: createUserProfile('local@player.com', 'Giocatore Locale', DEFAULT_AVATAR) };
     ns = addHighScore(ns, score, state.kills, state.time, state.player.level);
 
@@ -490,6 +499,7 @@ export default function App() {
         level: state.player.level, wave: state.wave, coins: state.coinsEarned, diamonds: state.diamondsEarned,
         points: state.player.points, victory: !!state.victory,
       });
+      setRunGoal(nextGoal(state));
       finalizeRun();
       setGameOver(true);
     }
@@ -591,7 +601,7 @@ export default function App() {
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
   }, []);
 
-  const startRun = useCallback(async (mode: GameMode) => {
+  const startRun = useCallback(async (mode: GameMode, sector = 0) => {
     if (startRunPendingRef.current) return;
     startRunPendingRef.current = true;
     resumeAudio();
@@ -600,8 +610,9 @@ export default function App() {
       finalizeRun(); // sicurezza: la partita precedente viene sempre accreditata una sola volta
       const s = storeRef.current;
       if (mode === 'christmas' && !isChristmasEventActive()) mode = 'normal'; // evento finito
+      if (mode === 'sectors' && !sectorUnlocked(s.sectorsCleared || 0, sector)) sector = Math.min(s.sectorsCleared || 0, SECTOR_COUNT - 1);
       setChristmasRewardGranted(false);
-      const newState = engine.createInitialState(s.currentShip as any, mode);
+      const newState = engine.createInitialState(s.currentShip as any, mode, sector);
       // Potenziamenti del negozio: non valgono nella Boss Rush (senza nemici normali la renderebbero troppo facile)
       if (mode !== 'boss_rush') {
         engine.applyShopStats(newState, s.stats);
@@ -614,7 +625,7 @@ export default function App() {
       engine.applyShipBonus(newState); // dopo negozio e 300 di vita: vale in tutte le modalita'
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
 
-      lastModeRef.current = mode;
+      lastModeRef.current = mode; lastSectorRef.current = sector;
       gameStateRef.current = newState;
       runFinalizedRef.current = false;
       pausedRef.current = false;
@@ -624,7 +635,7 @@ export default function App() {
       chestShownRef.current = false;
       setChestRewards(null);
       joystickRef.current = { active: false, id: null, startX: 0, startY: 0, currentX: 0, currentY: 0 };
-      setShowModeSelection(false);
+      setShowModeSelection(false); setShowSectors(false);
       setGameOver(false);
       setLevelUpPending(false);
       setLevelUpChoices([]);
@@ -635,7 +646,7 @@ export default function App() {
       setScreen('playing');
       setAudioPaused(false);
       startBackgroundMusic();
-      trackRunStart(mode);
+      trackRunStart(mode, mode === 'sectors' ? sector + 1 : undefined);
       if (!s.settings.tutorialDone) { tutorialOpenRef.current = true; setShowTutorial(true); }
     } catch (error) {
       setGameLoadError(true);
@@ -647,7 +658,8 @@ export default function App() {
     }
   }, [ensureGameEngine, finalizeRun]);
 
-  const retryRun = useCallback(() => startRun(lastModeRef.current), [startRun]);
+  const retryRun = useCallback(() => startRun(lastModeRef.current, lastSectorRef.current), [startRun]);
+  const nextSector = useCallback(() => startRun('sectors', lastSectorRef.current + 1), [startRun]);
 
   const endRun = useCallback(() => {
     finalizeRun();
@@ -1007,12 +1019,24 @@ export default function App() {
     }
   }, [screen, commitStore]);
 
-  const goTo = (next: Screen) => { setShowModeSelection(false); setScreen(next); };
+  /** settore appena vinto, con un altro ancora da giocare dopo */
+  const wonSector = finalStats.victory && lastModeRef.current === 'sectors' && lastSectorRef.current + 1 < SECTOR_COUNT;
+  const goTo = (next: Screen) => { setShowModeSelection(false); setShowSectors(false); setScreen(next); };
 
   // ---------------------------------------------------------------------------
   // SELEZIONE MODALITA'
   // ---------------------------------------------------------------------------
+  if (showModeSelection && showSectors && screen === 'home') {
+    return (
+      <SectorScreen lang={lang} cleared={store.sectorsCleared || 0} busy={isStartingGame} onBack={() => setShowSectors(false)} right={<Currency store={store} compact />} onPlay={(i) => { void startRun('sectors', i); }}>
+        {isStartingGame && (
+          <div className="vs-status" role="status" aria-live="polite"><span className="vs-spinner" aria-hidden="true" />{L(lang, 'Preparazione partita…', 'Preparing your run…', 'Preparando partida…', 'Préparation de la partie…', '正在准备游戏…')}</div>
+        )}
+      </SectorScreen>
+    );
+  }
   if (showModeSelection && screen === 'home') {
+    const sectorsCleared = store.sectorsCleared || 0, sectorNow = Math.min(sectorsCleared, SECTOR_COUNT - 1);
     const maxWaveReached = store.userProfile?.maxWave || 0;
     const xmasDays = Math.ceil(msUntilChristmasEnd() / 86400000);
     const modes: { id: GameMode; unlocked: boolean; need: number; accent: string; title: string; desc: string; art: React.ReactNode; badge: string }[] = [
@@ -1027,8 +1051,15 @@ export default function App() {
             ))}
           </div>
         ),
-        badge: L(lang, `Fino al 10 gennaio · ancora ${xmasDays} g`, `Until January 10 · ${xmasDays}d left`, `Hasta el 10 de enero · quedan ${xmasDays} d`, `Jusqu’au 10 janvier · encore ${xmasDays} j`, `截至1月10日 · 剩余${xmasDays}天`),
+        badge: lang === 'pl' ? `Do 10 stycznia · zostało ${xmasDays} d` : L(lang, `Fino al 10 gennaio · ancora ${xmasDays} g`, `Until January 10 · ${xmasDays}d left`, `Hasta el 10 de enero · quedan ${xmasDays} d`, `Jusqu’au 10 janvier · encore ${xmasDays} j`, `截至1月10日 · 剩余${xmasDays}天`),
       }] : []),
+      {
+        id: 'sectors' as const, unlocked: true, need: 0, accent: 'cyan',
+        title: L(lang, 'Settori', 'Sectors', 'Sectores', 'Secteurs', '星区'),
+        desc: L(lang, 'Missioni brevi, ognuna col suo pianeta, i suoi nemici e i suoi boss. Vincine una per sbloccare la successiva.', 'Short missions, each with its own planet, enemies and bosses. Win one to unlock the next.', 'Misiones cortas, cada una con su planeta, sus enemigos y sus jefes. Gana una para desbloquear la siguiente.', 'Des missions courtes, chacune avec sa planète, ses ennemis et ses boss. Gagnes-en une pour débloquer la suivante.', '短任务，每个都有自己的行星、敌人和Boss。获胜后解锁下一个。'),
+        art: <SectorPlanet index={sectorNow} size={118} className="vs-mode-planet" />,
+        badge: sectorsCleared >= SECTOR_COUNT ? L(lang, 'Tutti i settori completati', 'All sectors completed', 'Todos los sectores completados', 'Tous les secteurs terminés', '所有星区已完成') : `${sectorNow + 1}/${SECTOR_COUNT} · ${sectorName(sectorNow, lang)}`,
+      },
       {
         id: 'normal' as const, unlocked: true, need: 0, accent: 'teal',
         title: t(lang, 'normal_mode'), desc: t(lang, 'normal_mode_desc'),
@@ -1060,14 +1091,14 @@ export default function App() {
         <TopBar title={t(lang, 'select_mode')} onBack={() => setShowModeSelection(false)} lang={lang} right={<Currency store={store} compact />} />
         <main className="vs-content vs-content--center">
           <p className="vs-eyebrow">{L(lang, 'SCEGLI LA TUA MISSIONE', 'SELECT YOUR MISSION', 'ELIGE TU MISIÓN', 'CHOISIS TA MISSION', '选择你的任务')}</p>
-          <div className={`vs-mode-grid${modes.length > 3 ? ' vs-mode-grid--4' : ''}`}>
+          <div className={`vs-mode-grid${modes.length > 3 ? ' vs-mode-grid--4' : ''}${modes.length > 4 ? ' vs-mode-grid--5' : ''}`}>
             {modes.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 className={`vs-mode-card vs-accent-${m.accent}${m.unlocked ? '' : ' is-locked'}`}
                 disabled={!m.unlocked || isStartingGame}
-                onClick={() => m.unlocked && startRun(m.id)}
+                onClick={() => { if (!m.unlocked) return; if (m.id === 'sectors') setShowSectors(true); else void startRun(m.id); }}
               >
                 <div className="vs-mode-art">{m.art}{!m.unlocked && <span className="vs-mode-lock"><Lock size={26} /></span>}</div>
                 <h2 className="vs-mode-title">{m.title}</h2>
@@ -1835,7 +1866,7 @@ export default function App() {
             <div className={`vs-modal vs-modal--game ${finalStats.victory ? 'vs-tone-victory' : 'vs-tone-danger'}`}>
               <span className={`vs-modal-emblem ${finalStats.victory ? 'vs-emblem-victory' : 'vs-emblem-danger'}`}>{finalStats.victory ? <Trophy size={40} /> : <Skull size={40} />}</span>
               <h2 className={`vs-modal-title ${finalStats.victory ? 'vs-text-gold' : 'vs-text-danger'}`}>
-                {finalStats.victory ? L(lang, 'VITTORIA!', 'VICTORY!', '¡VICTORIA!', 'VICTOIRE !', '胜利！') : clean(t(lang, 'gameOver'))}
+                {finalStats.victory ? (lastModeRef.current === 'sectors' ? L(lang, 'SETTORE COMPLETATO!', 'SECTOR COMPLETE!', '¡SECTOR COMPLETADO!', 'SECTEUR TERMINÉ !', '星区完成！') : L(lang, 'VITTORIA!', 'VICTORY!', '¡VICTORIA!', 'VICTOIRE !', '胜利！')) : clean(t(lang, 'gameOver'))}
               </h2>
               <div className="vs-stats">
                 <div><span>{t(lang, 'time')}</span><b>{formatTime(finalStats.time)}</b></div>
@@ -1876,8 +1907,17 @@ export default function App() {
                   <Clapperboard size={18} />{clean(t(lang, 'watch_ad_double_coins'))} (+{finalStats.coins})
                 </button>
               ))}
+              {wonSector && (
+                <div className="vs-sector-unlocked" style={{ ['--accent' as any]: sectorColor(lastSectorRef.current + 1) }}>
+                  <SectorPlanet index={lastSectorRef.current + 1} size={48} />
+                  <span><small>{L(lang, 'Sbloccato', 'Unlocked', 'Desbloqueado', 'Débloqué', '已解锁')}</small><b>{sectorName(lastSectorRef.current + 1, lang)}</b></span>
+                </div>
+              )}
+              <RunAdvice lang={lang} store={store} goal={runGoal} showUpgrade={!finalStats.victory && lastModeRef.current !== 'boss_rush'} onBuy={(stat, levels) => { const r = bulkBuy(storeRef.current, stat, levels); if (r) commitStore(r.store); }} />
               <div className="vs-btn-row">
-                <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={retryRun}><RotateCcw size={19} />{t(lang, 'retry')}</button>
+                {wonSector
+                  ? <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={nextSector}><Play size={19} fill="currentColor" />{L(lang, 'Prossimo', 'Next', 'Siguiente', 'Suivant', '下一个')}</button>
+                  : <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={retryRun}><RotateCcw size={19} />{t(lang, 'retry')}</button>}
                 <button type="button" className="vs-btn vs-btn--ghost vs-btn--lg" onClick={endRun}><Home size={19} />{t(lang, 'home')}</button>
               </div>
               <button type="button" className="vs-link" onClick={() => setShowDamageStats(true)}><Swords size={16} />{clean(t(lang, 'total_damage'))}</button>

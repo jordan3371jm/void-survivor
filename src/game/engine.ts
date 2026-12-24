@@ -2440,7 +2440,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   // --- Tempo al centro, grande, con l'ondata sotto ---
   const minutes = Math.floor(state.time / 60); const seconds = Math.floor(state.time % 60);
   const timeText = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-  const waveText = `${L('ONDATA', 'WAVE', 'OLEADA', 'VAGUE', '波次')} ${state.wave}`;
+  const waveText = `${L('ONDATA', 'WAVE', 'OLEADA', 'VAGUE', '波次')} ${state.wave}${state.gameMode === 'sectors' ? '/15' : ''}`;
   ctx.textAlign = 'center';
   const timeSize = (compact ? 21 : 27) * s;
   ctx.font = `900 ${timeSize}px ${HUD_FONT}`;

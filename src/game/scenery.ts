@@ -68,6 +68,12 @@ function paintPlanet(cx: Ctx, R: number, p: Scenery['planet'], seed: number): vo
   cx.fillStyle = sh; cx.beginPath(); cx.arc(0, 0, R * 1.005, 0, TAU); cx.fill(); ring(true);
 }
 
+/** Pianeta di uno scenario per l'interfaccia (scelta del settore): riempie un quadrato di lato `size`. */
+export function drawPlanetIcon(ctx: Ctx, i: number, size: number): void {
+  const p = SCENERIES[i].planet, R = size * (p.ring ? 0.235 : 0.36);
+  ctx.clearRect(0, 0, size, size); ctx.save(); ctx.translate(size / 2, size / 2); paintPlanet(ctx, R, p, i + 3); ctx.restore();
+}
+
 const CACHE_R = 170;
 interface Entry { canvas: HTMLCanvasElement; cx: Ctx & { isContextLost?: () => boolean } }
 const planets = new Map<number, Entry>();
