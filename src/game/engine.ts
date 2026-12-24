@@ -14,10 +14,12 @@ import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
-import { resetGlowCache } from './glow';
+import { drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
+import { enemyPose, frontGuard, steerEnemy } from './enemyAI';
+import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP } from './waves';
 export { getAbilityInfo } from './abilityInfo';
 
 let idCounter = 0;
@@ -144,7 +146,7 @@ export function getBossIcon(type: string): HTMLImageElement | null {
 // dimezzate (256, 128, 64, 32 px...), e a ogni frame si usa la copia piu' vicina alla misura sullo schermo.
 // ---------------------------------------------------------------------------
 type Drawable = HTMLImageElement | HTMLCanvasElement;
-let mipCache = new WeakMap<HTMLImageElement, HTMLCanvasElement[]>();
+let mipCache = new WeakMap<Drawable, HTMLCanvasElement[]>();
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
@@ -175,17 +177,21 @@ function isLost(c: HTMLCanvasElement): boolean {
 /** Svuota le cache delle immagini ridotte (da chiamare quando il canvas principale perde o riprende il contesto). */
 export function resetRenderCaches(): void {
   mipCache = new WeakMap();
+  rimCache.clear();
   bgTile = null;
   resetStageCaches();
   resetGlowCache();
 }
 
-function mipFor(img: HTMLImageElement, px: number): Drawable {
+const widthOf = (d: Drawable) => ('naturalWidth' in d ? d.naturalWidth : d.width);
+const heightOf = (d: Drawable) => ('naturalHeight' in d ? d.naturalHeight : d.height);
+
+function mipFor(img: Drawable, px: number): Drawable {
   let levels = mipCache.get(img);
   if (levels && levels.some(isLost)) levels = undefined;
   if (!levels) {
     levels = [];
-    let src: Drawable = img, w = img.naturalWidth, h = img.naturalHeight;
+    let src: Drawable = img, w = widthOf(img), h = heightOf(img);
     while (w >= 64 && h >= 64) {
       const c = makeCanvas(w / 2, h / 2);
       const cx = c?.getContext('2d');
@@ -203,8 +209,36 @@ function mipFor(img: HTMLImageElement, px: number): Drawable {
 }
 
 /** drawImage con la copia ridotta adatta alla misura finale (stesso risultato, molto meno lavoro). */
-function drawSprite(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number): void {
+function drawSprite(ctx: CanvasRenderingContext2D, img: Drawable, x: number, y: number, w: number, h: number): void {
   ctx.drawImage(mipFor(img, Math.max(w, h) * deviceScale(ctx)), x, y, w, h);
+}
+
+/**
+ * Contorno luminoso per i nemici scuri, che si perdevano sullo sfondo: la sagoma colorata si disegna una volta
+ * sola intorno all'immagine (in un canvas un po' piu' grande) e a ogni frame costa come un'immagine normale.
+ */
+const RIM: Partial<Record<EnemyType, string>> = {
+  void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#ff7a6b', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
+  void_worm: '#ff7ad0', star_destroyer: '#8fc8ff', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
+  mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff',
+};
+/** margine intorno all'immagine, in parti della sua larghezza */
+const RIM_PAD = 0.06;
+const rimCache = new Map<string, HTMLCanvasElement>();
+function rimmed(img: HTMLImageElement, color: string): Drawable | null {
+  const key = img.src + color; const old = rimCache.get(key);
+  if (old && !isLost(old)) return old;
+  const w = img.naturalWidth, pad = Math.round(w * RIM_PAD), c = makeCanvas(w + pad * 2, w + pad * 2), glow = makeCanvas(w + pad * 2, w + pad * 2);
+  const cx = c?.getContext('2d'), gx = glow?.getContext('2d');
+  if (!c || !cx || !glow || !gx) return null;
+  // sagoma allargata in 16 direzioni: un alone largo e tenue piu' un filo sottile (di piu' riempirebbe le zampe)
+  for (const [r, a] of [[pad * 0.8, 0.045], [pad * 0.45, 0.06], [pad * 0.16, 0.5]]) {
+    gx.globalAlpha = a; for (let i = 0; i < 16; i++) gx.drawImage(img, pad + Math.cos(i / 16 * Math.PI * 2) * r, pad + Math.sin(i / 16 * Math.PI * 2) * r, w, w);
+  }
+  gx.globalAlpha = 1; gx.globalCompositeOperation = 'source-in'; gx.fillStyle = color; gx.fillRect(0, 0, glow.width, glow.height);
+  cx.globalAlpha = 0.9; cx.drawImage(glow, 0, 0); cx.globalAlpha = 1; cx.drawImage(img, pad, pad, w, w);
+  cacheCtx.set(c, cx); rimCache.set(key, c);
+  return c;
 }
 
 /** Sfondo gia' ridotto alla misura del tile e con il velo scuro incluso (si rifa' solo se cambia la misura). */
@@ -235,9 +269,10 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
   const size = Math.max(enemy.radius * 2 * def.scale, enemy.isBoss ? 0 : 44);
   let seed = 0;
   for (let i = 0; i < enemy.id.length; i++) seed = (seed * 31 + enemy.id.charCodeAt(i)) % 997;
+  const pose = enemy.isBoss || enemy.isMini ? null : enemyPose(enemy, state.time);
   ctx.save();
   if (def.mode === 'up' || def.mode === 'down') {
-    const ang = Math.atan2(state.player.pos.y - enemy.pos.y, state.player.pos.x - enemy.pos.x);
+    const ang = pose?.face ?? Math.atan2(state.player.pos.y - enemy.pos.y, state.player.pos.x - enemy.pos.x);
     ctx.rotate(ang + (def.mode === 'up' ? Math.PI / 2 : -Math.PI / 2));
   } else if (def.mode === 'spin') {
     ctx.rotate(seed + state.time * (enemy.isBoss ? 0.25 : 0.6));
@@ -245,8 +280,10 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
   // leggero "respiro" per dare vita agli sprite statici
   const pulse = 1 + Math.sin(state.time * (enemy.isBoss ? 1.5 : 3) + seed) * (enemy.isBoss ? 0.02 : 0.04);
   ctx.scale(pulse, pulse);
+  if (pose) { ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha *= pose.alpha; }
   if (enemy.isBoss) { ctx.shadowColor = enemy.color; ctx.shadowBlur = 25; }
-  drawSprite(ctx, img, -size / 2, -size / 2, size, size);
+  const rim = RIM[enemy.type] ? rimmed(img, RIM[enemy.type]!) : null, rs = size * (1 + RIM_PAD * 2);
+  if (rim) drawSprite(ctx, rim, -rs / 2, -rs / 2, rs, rs); else drawSprite(ctx, img, -size / 2, -size / 2, size, size);
   // lampo bianco quando il nemico viene colpito
   const ee = enemy as any;
   if (ee.__lastHp !== undefined && enemy.hp < ee.__lastHp - 0.5) ee.__flash = 0.09;
@@ -254,7 +291,7 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
   if (ee.__flash > 0) {
     ee.__flash -= 1 / 60;
     ctx.shadowBlur = 0;
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5;
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= 0.65;
     drawSprite(ctx, img, -size / 2, -size / 2, size, size);
   }
   ctx.restore();
@@ -961,19 +998,17 @@ function updateSpawns(state: GameState, gameDt: number): void {
     // piu' si va avanti di ondata piu' nemici arrivano (prima il ritmo si fermava a 8 al secondo dopo 2 minuti)
     const spawnRate = Math.min(1 + state.time / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * (1 + postBossStep(state) * 0.2) * curseSpawn * (state.bossActive ? 0.3 : 1);
     if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
-      const wave1: EnemyType[] = ['asteroid_small', 'swarm', 'drone_sentinel', 'cosmic_leech', 'star_beetle'];
-      const wave2: EnemyType[] = ['asteroid_small', 'asteroid_medium', 'drone_sentinel', 'star_raider', 'void_crawler', 'star_fish'];
-      const wave3: EnemyType[] = ['asteroid_medium', 'asteroid_large', 'star_raider', 'nebula_wraith', 'star_jelly', 'star_scorpion'];
-      const wave4: EnemyType[] = ['asteroid_large', 'nebula_wraith', 'void_worm', 'cosmic_squid', 'void_spider', 'cosmic_moth'];
-      const wave5: EnemyType[] = ['asteroid_large', 'void_worm', 'cosmic_squid', 'void_spider', 'star_destroyer', 'imperial_probe', 'kamikaze', 'guardian', 'parasite'];
-      let types: EnemyType[];
-      if (state.time < 30) types = wave1; else if (state.time < 60) types = wave2; else if (state.time < 120) types = wave3; else if (state.time < 180) types = wave4; else types = wave5;
+      const types = enemyPool(state.time, state.wave);
       const type = types[Math.floor(Math.random() * types.length)];
       if (type === 'swarm') { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, 'swarm')); }
       else {
         const extra = curseSpawn - 1; // quantita': 1 nemico + quota di maledizione (parte frazionaria casuale)
         const copies = 1 + Math.floor(extra) + (Math.random() < extra - Math.floor(extra) ? 1 : 0) + (state.wave >= 8 && Math.random() < Math.min(0.6, (state.wave - 7) * 0.03) ? 1 : 0);
-        for (let i = 0; i < Math.min(copies, enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type));
+        for (let i = 0; i < Math.min(copies, enemyRoom(state)); i++) {
+          const e = spawnEnemy(state, type);
+          if (isVeteran(type, state.time)) { e.hp = e.maxHp *= VETERAN_HP; e.expValue = Math.round(e.expValue * VETERAN_EXP); }
+          state.enemies.push(e);
+        }
       }
     }
   }
@@ -1107,13 +1142,14 @@ function updateEnemies(state: GameState, gameDt: number): void {
     if ((state.stasisTimer || 0) > 0 && !enemy.isBoss && !enemy.isMini) { enemy.vel.x = 0; enemy.vel.y = 0; continue; }
     const toPlayer = normalize({ x: player.pos.x - enemy.pos.x, y: player.pos.y - enemy.pos.y });
     switch (enemy.pattern) {
-      case 'chase': enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
-      case 'kamikaze': enemy.vel.x = toPlayer.x * enemy.speed * 1.5; enemy.vel.y = toPlayer.y * enemy.speed * 1.5; break;
-      case 'parasite': enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
+      case 'chase': if (steerEnemy(state, enemy, gameDt, toPlayer)) break; enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
+      case 'kamikaze': if (steerEnemy(state, enemy, gameDt, toPlayer)) break; enemy.vel.x = toPlayer.x * enemy.speed * 1.5; enemy.vel.y = toPlayer.y * enemy.speed * 1.5; break;
+      case 'parasite': if (steerEnemy(state, enemy, gameDt, toPlayer)) break; enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; break;
       case 'shoot': { 
         const d = dist(player.pos, enemy.pos); 
         if (d > 200) { enemy.vel.x = toPlayer.x * enemy.speed; enemy.vel.y = toPlayer.y * enemy.speed; } 
-        else { enemy.vel.x *= 0.9; enemy.vel.y *= 0.9; } 
+        else if (isChristmasType(enemy.type)) { enemy.vel.x *= 0.9; enemy.vel.y *= 0.9; }
+        else { const side = enemy.pos.x > player.pos.x ? 1 : -1; enemy.vel.x = -toPlayer.y * enemy.speed * 0.6 * side; enemy.vel.y = toPlayer.x * enemy.speed * 0.6 * side; } // a tiro: gira intorno invece di restare fermo
         if (!state.bossActive) {
           enemy.shootTimer = (enemy.shootTimer || 0) + gameDt; 
           if (enemy.shootTimer >= (enemy.shootInterval || 2)) { 
@@ -1219,7 +1255,9 @@ function updateProjectiles(state: GameState, gameDt: number): void {
         break;
       }
       
-      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; hitFx(state, proj, enemy, isCrit); if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
+      const guard = frontGuard(enemy, proj.vel.x, proj.vel.y);
+      if (guard < 1) addFx(state, 'block', enemy.pos.x, enemy.pos.y, { color: '#ffb08a', size: enemy.radius * 1.5, angle: enemy.mv!.a });
+      let finalDamage = proj.damage * guard; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; hitFx(state, proj, enemy, isCrit); if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
     if (proj.type === 'prism_ray') {
       // il raggio si scompone in schegge arcobaleno che proseguono a ventaglio
       const shards = proj.aoeRadius || 3; const base = Math.atan2(proj.vel.y, proj.vel.x); const spd = Math.hypot(proj.vel.x, proj.vel.y) * 0.8;
@@ -1606,6 +1644,26 @@ function frameRandom(time: number): () => number {
  * restare ferma: gli effetti casuali del disegno (tremolio dello schermo, scintille dei boss) usano numeri legati
  * al tempo di gioco, cosi' a tempo fermo ogni fotogramma e' identico al precedente.
  */
+/** Segnali dei nemici normali: mira prima di un balzo, guardia del granchio, sparo che si carica, miccia dei kamikaze. */
+function drawEnemyCues(ctx: CanvasRenderingContext2D, e: Enemy, state: GameState): void {
+  const m = e.mv, R = e.radius;
+  if (m && m.phase === 1 && (e.type === 'void_spider' || e.type === 'void_stinger')) {
+    const k = Math.min(1, m.t / 0.4), L = R + 105;
+    ctx.save(); ctx.rotate(m.a); ctx.globalAlpha = 0.25 + 0.55 * k; ctx.strokeStyle = '#ff5a7a'; ctx.lineWidth = 2.5; ctx.setLineDash([9, 7]); ctx.beginPath(); ctx.moveTo(R, 0); ctx.lineTo(R + (L - R) * k, 0); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ff5a7a'; ctx.beginPath(); ctx.moveTo(R + (L - R) * k + 11, 0); ctx.lineTo(R + (L - R) * k - 3, -7); ctx.lineTo(R + (L - R) * k - 3, 7); ctx.closePath(); ctx.fill(); ctx.restore();
+  } else if (m && m.phase === 1 && e.type === 'cosmic_crab') {
+    ctx.save(); ctx.rotate(m.a); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255, 150, 100, 0.35)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, R * 1.5, -1.0, 1.0); ctx.stroke(); ctx.strokeStyle = '#ffd9c2'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+  } else if (e.pattern === 'shoot' && !state.bossActive && !((state.stasisTimer || 0) > 0)) {
+    // chi spara accende la bocca del cannone poco prima del colpo
+    const k = ((e.shootTimer || 0) - (e.shootInterval || 2) + 0.5) / 0.5; if (k <= 0) return;
+    const a = angle(e.pos, state.player.pos); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k); drawGlow(ctx, Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9, 6 + 13 * k, isChristmasType(e.type) ? '#5dff8a' : '#ff4444'); ctx.restore();
+  } else if (e.type === 'kamikaze') {
+    const d = dist(e.pos, state.player.pos); if (d > 260) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (0.45 + 0.45 * Math.sin(state.time * (d < 130 ? 40 : 18))) * (1 - d / 300); drawGlow(ctx, 0, 0, R * 2.6, '#ff3a1a', false); ctx.restore();
+  }
+}
+
 export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string = 'it', showDamageNumbers: boolean = true): void {
   const realRandom = Math.random;
   Math.random = frameRandom(state.time);
@@ -1709,6 +1767,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     if (stasisOn && spriteDrawn && !enemy.isBoss && !enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(110, 210, 255, 0.3)'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     if (spriteDrawn) {
       if (pose && pose.alpha < 0.3) { ctx.restore(); continue; }
+      if (!enemy.isBoss && !enemy.isMini) drawEnemyCues(ctx, enemy, state);
       if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius * (isChristmasType(enemy.type) ? 1 : 1.75) - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
       if (enemy.isBoss) drawEnemyBar(ctx, enemy.radius * 2, -enemy.radius - 16, 8, enemy.hp / enemy.maxHp, '#ff2d55', '#ff9a3d');
       ctx.restore();

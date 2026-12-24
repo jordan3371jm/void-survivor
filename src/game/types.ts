@@ -80,7 +80,12 @@ export interface Enemy extends Entity {
   attackTimer?: number;
   currentAttack?: string;
   attackData?: any;
+  /** movimento proprio del tipo (vedi enemyAI.ts) */
+  mv?: EnemyMove;
 }
+
+/** Stato del movimento di un nemico: `t` tempo nella fase, `phase` 0 = normale, `a` direzione bloccata o rotta, `seed` 0..1. */
+export interface EnemyMove { t: number; phase: number; a: number; seed: number; clock: number; }
 
 export interface Projectile extends Entity {
   fromPlayer: boolean;

@@ -1114,13 +1114,15 @@ function getAI(state: GameState, boss: Enemy): BossAI {
 
 /**
  * Entrata in scena dei boss della modalita' normale: si apre un varco in un punto visibile, poi il boss ne esce.
- * La distanza segue il lato lungo dello schermo: di fianco sugli schermi larghi, dall'alto sui telefoni in verticale.
+ * La distanza segue il lato lungo dello schermo: da un lato sugli schermi larghi, dall'alto sui telefoni in verticale.
  */
 export function startBossEntrance(state: GameState, boss: Enemy): void {
   const zoom = getWorldZoom(window.innerWidth), hw = window.innerWidth / 2 / zoom, hh = window.innerHeight / 2 / zoom;
   const d = Math.max(boss.radius + 150, Math.min(430, Math.max(hw, hh) - boss.radius - 25)), side = Math.random() < 0.5 ? -1 : 1;
   const p = state.player.pos;
-  boss.pos = hw >= hh ? { x: p.x + side * d, y: p.y - Math.min(60, hh * 0.15) } : { x: p.x, y: p.y - d };
+  // sugli schermi larghi un po' in basso: sopra c'e' la fascia col nome, e di fianco esatto le armi a X non lo prenderebbero
+  const down = Math.max(0, Math.min(d * 0.55, hh - boss.radius - 15));
+  boss.pos = hw >= hh ? { x: p.x + side * Math.sqrt(d * d - down * down), y: p.y + down } : { x: p.x, y: p.y - d };
   const color = burstColor(boss.type, boss.color), ai = getAI(state, boss);
   addFx(state, 'warp', boss.pos.x, boss.pos.y, { color, size: boss.radius });
   ai.cooldown = 2.4; ai.anchor = 1.6;
