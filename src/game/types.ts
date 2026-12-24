@@ -50,7 +50,9 @@ export interface Player extends Entity {
   critDamage: number;
   // Valori di base (nave + potenziamenti dello shop) catturati al primo calcolo delle passive.
   // Servono a rendere applyPassiveAbilities() ripetibile senza accumuli ne' perdite.
-  base?: { maxHp: number; speed: number; magnetRange: number; armor: number; regen: number; luck: number; exp: number };
+  base?: { maxHp: number; speed: number; magnetRange: number; armor: number; regen: number; luck: number; exp: number; crit: number };
+  /** bonus proprio della nave (vedi ships.ts), sommato dalle passive */
+  shipBonus?: import('./ships').ShipBonus;
 }
 
 export interface Enemy extends Entity {
@@ -80,6 +82,8 @@ export interface Enemy extends Entity {
   attackTimer?: number;
   currentAttack?: string;
   attackData?: any;
+  /** spinta ricevuta (Onde Gravitazionali), in unita' al secondo: si esaurisce da sola */
+  push?: Vector2;
   /** movimento proprio del tipo (vedi enemyAI.ts) */
   mv?: EnemyMove;
 }

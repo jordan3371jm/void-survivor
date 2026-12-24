@@ -1,6 +1,7 @@
 // Aspetto delle armi evolute: ogni evoluzione ha un effetto suo, ispirato al nome e all'arma di partenza.
 // Le armi normali restano disegnate come prima; qui si disegna solo cio' che cambia quando sono evolute.
 import type { GameState, Projectile, AbilityType } from './types';
+import { powerLevel } from './progression';
 
 const TAU = Math.PI * 2;
 
@@ -161,7 +162,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   // Anello Halo: un anello luminoso continuo unisce i satelliti
   const sat = p.abilities.find(a => a.type === 'orbiting_satellites' && a.evolved);
   if (sat) {
-    const d = Math.min((70 + sat.level * 10) * (1 + p.areaBonus), 200);
+    const d = Math.min((70 + powerLevel(sat) * 10) * (1 + p.areaBonus), 200);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(155,231,255,0.25)'; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); ctx.stroke();
     ctx.strokeStyle = '#9be7ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.pos.x, p.pos.y, d, d * 0.92, time * 0.5, 0, TAU); ctx.stroke();
@@ -170,7 +171,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   // Orizzonte degli Eventi: disco nero con bordo di fuoco che ruota attorno alla nave
   const gf = p.abilities.find(a => a.type === 'gravity_field' && a.evolved);
   if (gf) {
-    const R = (150 + gf.level * 20) * (1 + p.areaBonus);
+    const R = (150 + Math.min(powerLevel(gf), 10) * 20) * (1 + p.areaBonus);
     ctx.save();
     const g = ctx.createRadialGradient(p.pos.x, p.pos.y, R * 0.55, p.pos.x, p.pos.y, R);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.75, 'rgba(10,0,25,0.35)'); g.addColorStop(0.92, 'rgba(255,140,40,0.35)'); g.addColorStop(1, 'rgba(255,140,40,0)');

@@ -779,6 +779,12 @@ svg { flex-shrink: 0; }
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
 }
+/* bonus proprio della nave: una o due righe corte sotto l'arma iniziale */
+.vs-ship-bonus { display: flex; flex-direction: column; gap: 1px; margin: 0; font-size: 0.76rem; font-weight: 700; line-height: 1.25; text-align: center; color: var(--teal); }
+/* quantita' di livelli per acquisto (x1, x10, MAX) */
+.vs-buy-count { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 auto 4px; }
+.vs-buy-count .vs-tab { min-width: 56px; justify-content: center; }
+.vs-buy-n { opacity: 0.8; margin-right: 2px; }
 .vs-ship-ability > svg, .vs-ship-ability > img { flex-shrink: 0; }
 /* nome dell'arma su due righe al massimo invece di tagliarlo con i puntini (schede strette sui telefoni) */
 .vs-ship-ability span {

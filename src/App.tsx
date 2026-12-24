@@ -6,7 +6,8 @@ import { getAbilityInfo } from './game/abilityInfo';
 import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
 import { t, Language, languageNames } from './game/i18n';
 import { plFromEn } from './game/pl';
-import { loadStore, saveStore, applyUpgrade, getUpgradeCost, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, applyDiamondUpgrade, getDiamondUpgradeCost, applyCoinUpgrade, getCoinUpgradeCost, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile } from './game/store';
+import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
+import { shipBonusText } from './game/ships';
 import { STORAGE_LATE_EVENT } from './game/storage';
 import { playgama } from './game/playgame';
 import { trackRunStart, trackFrame, trackRunEnd, trackTutorial, trackPerfFrame } from './game/telemetry';
@@ -70,6 +71,7 @@ export default function App() {
   const [finalStats, setFinalStats] = useState<FinalStats>({ score: 0, time: 0, kills: 0, level: 0, wave: 0, coins: 0, diamonds: 0, points: 0, victory: false });
   const [paused, setPaused] = useState(false);
   const [upgradeTab, setUpgradeTab] = useState<'general' | 'active' | 'passive'>('general');
+  const [buyCount, setBuyCount] = useState<1 | 10 | 'max'>(1);
   const [store, setStore] = useState<GameStore>(loadStore);
   // Copia sempre aggiornata dello store: il game loop altrimenti userebbe una copia vecchia
   // e a fine partita sovrascriverebbe acquisti/miglioramenti fatti nel frattempo.
@@ -609,6 +611,7 @@ export default function App() {
         newState.player.maxHp = 300;
         newState.player.hp = 300;
       }
+      engine.applyShipBonus(newState); // dopo negozio e 300 di vita: vale in tutte le modalita'
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
 
       lastModeRef.current = mode;
@@ -1297,8 +1300,10 @@ export default function App() {
       { type: 'expBonus' as DiamondUpgradeType, nameKey: 'stat_exp', icon: 'passive_galactic_crown', color: '#d8a2ff', unit: '%', format: (v: number) => (v || 0).toFixed(0), increment: '+1%' },
     ];
 
-    const renderStatCard = (u: { nameKey: string; icon: string; color: string; unit: string; format: (v: number) => string; increment: string }, value: number, level: number, maxLevel: number, cost: number, currency: 'coin' | 'gem', onBuy: () => void) => {
+    const renderStatCard = (u: { type: UpgradeStat; nameKey: string; icon: string; color: string; unit: string; format: (v: number) => string; increment: string }, value: number, level: number, maxLevel: number, currency: 'coin' | 'gem') => {
       const isMaxed = level >= maxLevel;
+      const { levels, cost } = bulkPrice(store, u.type, buyCount);
+      const onBuy = () => { const r = bulkBuy(storeRef.current, u.type, buyCount); if (r) commitStore(r.store); };
       const canAfford = (currency === 'coin' ? store.coins : store.diamonds) >= cost;
       return (
         <div className="vs-card vs-stat-card" style={{ ['--accent' as any]: u.color }}>
@@ -1315,7 +1320,7 @@ export default function App() {
           </div>
           <span className="vs-progress"><span style={{ width: `${Math.min(100, (level / Math.max(1, maxLevel)) * 100)}%` }} /></span>
           <button type="button" className={`vs-btn vs-btn--sm vs-btn--block ${isMaxed ? 'vs-btn--done' : canAfford ? 'vs-btn--accent' : 'vs-btn--muted'}`} disabled={isMaxed || !canAfford} onClick={onBuy}>
-            {isMaxed ? t(lang, 'maxLevel') : <>{currency === 'coin' ? <Coins size={15} /> : <Gem size={15} />}{cost.toLocaleString()}</>}
+            {isMaxed ? t(lang, 'maxLevel') : <>{buyCount !== 1 && <b className="vs-buy-n">+{levels}</b>}{currency === 'coin' ? <Coins size={15} /> : <Gem size={15} />}{cost.toLocaleString()}</>}
           </button>
         </div>
       );
@@ -1336,17 +1341,20 @@ export default function App() {
 
           {upgradeTab === 'general' && (
             <>
+              {/* quanti livelli comprare a ogni tocco: alcune statistiche ne hanno 1000 */}
+              <div className="vs-buy-count" role="group" aria-label={L(lang, 'Livelli per acquisto', 'Levels per purchase', 'Niveles por compra', 'Niveaux par achat', '每次购买等级数')}>
+                <span className="vs-muted">{L(lang, 'Compra', 'Buy', 'Comprar', 'Acheter', '购买')}</span>
+                {([1, 10, 'max'] as const).map(n => (
+                  <button key={n} type="button" className={`vs-tab${buyCount === n ? ' is-active' : ''}`} aria-pressed={buyCount === n} onClick={() => setBuyCount(n)}>{n === 'max' ? 'MAX' : `×${n}`}</button>
+                ))}
+              </div>
               <h2 className="vs-section-title vs-text-gold"><Coins size={18} />{clean(t(lang, 'coin_upgrades'))}</h2>
               <div className="vs-grid vs-grid--stats">
                 {coinUpgrades.map(u => {
                   const value = u.type === 'maxHp' ? (store.stats.maxHp || 100) : (store.stats[u.type] || 0);
                   const level = u.type === 'maxHp' ? (store.upgrades.maxHp?.level || 0) : getStatLevel(u.type as CoinUpgradeType, value);
                   const maxLevel = u.type === 'maxHp' ? (store.upgrades.maxHp?.maxLevel || 500) : getStatMaxLevel(u.type as CoinUpgradeType);
-                  const cost = u.type === 'maxHp' ? getUpgradeCost(level) : getCoinUpgradeCost(u.type as CoinUpgradeType, level);
-                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, maxLevel, cost, 'coin', () => {
-                    const ns = u.type === 'maxHp' ? applyUpgrade(storeRef.current, 'maxHp') : applyCoinUpgrade(storeRef.current, u.type as CoinUpgradeType);
-                    if (ns) commitStore(ns);
-                  })}</React.Fragment>;
+                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, maxLevel, 'coin')}</React.Fragment>;
                 })}
               </div>
               <h2 className="vs-section-title vs-text-cyan"><Gem size={18} />{clean(t(lang, 'diamond_upgrades'))}</h2>
@@ -1354,10 +1362,7 @@ export default function App() {
                 {diamondUpgrades.map(u => {
                   const value = store.stats[u.type] || 0;
                   const level = getStatLevel(u.type, value);
-                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, getStatMaxLevel(u.type), getDiamondUpgradeCost(u.type, level), 'gem', () => {
-                    const ns = applyDiamondUpgrade(storeRef.current, u.type);
-                    if (ns) commitStore(ns);
-                  })}</React.Fragment>;
+                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, getStatMaxLevel(u.type), 'gem')}</React.Fragment>;
                 })}
               </div>
             </>
@@ -1438,6 +1443,7 @@ export default function App() {
             <span>{t(lang, extraInfo.name)}</span>
           </div>
         ); })()}
+        {shipBonusText(ship.type, lang).length > 0 && <p className="vs-ship-bonus">{shipBonusText(ship.type, lang).map(line => <span key={line}>{line}</span>)}</p>}
         {!owned && ship.event ? (
           <button type="button" className="vs-btn vs-btn--sm vs-btn--block vs-btn--primary" onClick={() => goTo('shop')}>
             <Gift size={15} />{packTitle(lang, 'christmas_pack')}

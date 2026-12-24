@@ -8,7 +8,8 @@ import { playShoot, playPassiveSound, playHit } from './audio';
 import { getAbilityInfo } from './abilityInfo';
 import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura, bossPose, drawBossPoseFx, drawBossGhosts, startBossEntrance } from './bosses';
 import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
-import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
+import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards, powerLevel } from './progression';
+export { powerLevel } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
@@ -18,6 +19,7 @@ import { drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
+import { SHIP_BONUS } from './ships';
 import { enemyPose, frontGuard, solidify, steerEnemy } from './enemyAI';
 import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP } from './waves';
 export { getAbilityInfo } from './abilityInfo';
@@ -368,7 +370,7 @@ export function createInitialState(shipType: ShipType = 'starter', gameMode: Gam
     // Alcune navi partono con due armi (vedi EXTRA_START_ABILITY)
     abilities: [createAbility(initialAbility), ...(EXTRA_START_ABILITY[shipType] ? [createAbility(EXTRA_START_ABILITY[shipType]!)] : [])], fusions: [],
     invincibleTimer: 0, armor: 0, shootFlash: 0, shieldHits: 0, points: 0,
-    currentShip: shipType, abilityAttackBonuses: {},
+    currentShip: shipType, shipBonus: SHIP_BONUS[shipType], abilityAttackBonuses: {},
     weaponPower: 1.0, maxHealthBonus: 0, regenPerSecond: 0, cooldownReduction: 0,
     areaBonus: 0, projectileSpeedBonus: 0, durationBonus: 0, projectileCountBonus: 0,
     moveSpeedBonus: 0, pickupRangeBonus: 0, luckBonus: 0, rarityBonus: 0,
@@ -410,6 +412,9 @@ export function applyShopStats(state: GameState, st: ShopStats): void {
   p.critDamage = st.critDamage || 150;
 }
 
+/** Attiva il bonus della nave. Si chiama a inizio partita, dopo i potenziamenti del negozio (o i 300 di vita della Boss Rush). */
+export function applyShipBonus(state: GameState): void { applyPassiveAbilities(state.player); }
+
 export function abilityMaxLevel(type: AbilityType): number {
   if (!type.startsWith('passive_')) return 10;
   return PASSIVES_TO_10.has(type) ? 10 : 5;
@@ -435,7 +440,7 @@ export function applyPassiveAbilities(player: Player): void {
   // Prima: armatura/rigenerazione/fortuna/EXP/salute/velocita venivano accumulate o azzerate
   // a ogni level-up e i potenziamenti permanenti dello shop andavano persi.
   if (!player.base) {
-    player.base = { maxHp: player.maxHp, speed: player.speed, magnetRange: player.magnetRange, armor: player.armor, regen: player.regenPerSecond, luck: player.luckBonus, exp: player.expBonus };
+    player.base = { maxHp: player.maxHp, speed: player.speed, magnetRange: player.magnetRange, armor: player.armor, regen: player.regenPerSecond, luck: player.luckBonus, exp: player.expBonus, crit: player.critChance };
   }
   const b = player.base;
   player.weaponPower = 1.0; player.maxHealthBonus = 0; player.regenPerSecond = 0;
@@ -444,6 +449,12 @@ export function applyPassiveAbilities(player: Player): void {
   player.pickupRangeBonus = 0; player.luckBonus = 0; player.rarityBonus = 0;
   player.expBonus = 0; player.coinBonus = 0; player.hasRevive = false; player.curseLevel = 0;
   let passiveArmor = 0;
+  // bonus della nave: rientra nello stesso calcolo delle passive, quindi non si somma mai due volte
+  const sb = player.shipBonus || {};
+  player.weaponPower += sb.power || 0; player.maxHealthBonus += sb.hp || 0; player.regenPerSecond += sb.regen || 0; passiveArmor += sb.armor || 0;
+  player.cooldownReduction += sb.cooldown || 0; player.areaBonus += sb.area || 0; player.projectileSpeedBonus += sb.projSpeed || 0; player.durationBonus += sb.duration || 0;
+  player.moveSpeedBonus += sb.speed || 0; player.pickupRangeBonus += sb.magnet || 0; player.expBonus += sb.exp || 0; player.coinBonus += sb.coin || 0;
+  player.critChance = b.crit + (sb.crit || 0) * 100;
   for (const ability of player.abilities) {
     if (!ability.type.startsWith('passive_')) continue;
     const level = ability.level;
@@ -462,9 +473,10 @@ export function applyPassiveAbilities(player: Player): void {
       case 'passive_stellar_fortune': player.luckBonus += 0.10 * level; player.rarityBonus += 10 * level; break;
       case 'passive_galactic_crown': player.expBonus += 0.10 * level; break;
       case 'passive_cosmic_dust': player.hasRevive = !player.dustReviveUsed; break;
-      case 'passive_quantum_reactor': player.weaponPower += 0.04 * level; player.projectileSpeedBonus += 0.04 * level; player.durationBonus += 0.04 * level; player.areaBonus += 0.04 * level; player.curseLevel += 20 * level; break;
-      // Maledizione: +10% per livello (liv.5 = +50%). Rende i nemici piu' forti, veloci, numerosi e frequenti.
-      case 'passive_pulsar_heart': player.curseLevel += 10 * level; break;
+      case 'passive_quantum_reactor': player.weaponPower += 0.08 * level; player.projectileSpeedBonus += 0.08 * level; player.durationBonus += 0.08 * level; player.areaBonus += 0.08 * level; player.curseLevel += 10 * level; break;
+      // Maledizione: +10% per livello (liv.5 = +50%). Rende i nemici piu' forti, veloci, numerosi e frequenti,
+      // ma in cambio da' danno ed esperienza (prima toglieva soltanto).
+      case 'passive_pulsar_heart': player.curseLevel += 10 * level; player.weaponPower += 0.08 * level; player.expBonus += 0.12 * level; break;
       case 'passive_galactic_coin': player.coinBonus += 0.10 * level; break;
     }
   }
@@ -498,8 +510,8 @@ function shieldPulse(state: GameState): void {
   const p = state.player;
   const sh = p.abilities.find(a => a.type === 'energy_shield');
   if (!sh) return;
-  const pulseDmg = (10 + 8 * sh.level) * p.weaponPower * (1 + (p.damage - 10) * 0.05);
-  const radius = (110 + 10 * sh.level) * (1 + p.areaBonus);
+  const pulseDmg = (10 + 8 * powerLevel(sh)) * p.weaponPower * (1 + (p.damage - 10) * 0.05);
+  const radius = (110 + 10 * powerLevel(sh)) * (1 + p.areaBonus);
   for (const e of state.enemies) {
     if (dist(p.pos, e.pos) < radius + e.radius) {
       e.hp -= pulseDmg;
@@ -614,7 +626,7 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
   if (bossStep > 0 && !type.startsWith('boss_')) { base.hp *= 1 + bossStep * 0.3; dmgMul *= 1 + bossStep * 0.4; }
   // Endless: finito il giro degli 8 boss, quelli successivi tornano sempre piu' forti
   if (type.startsWith('boss_') && state.gameMode === 'endless') { const cycle = Math.floor(Math.max(0, (state.bossSpawnCount || 1) - 1) / 8); if (cycle > 0) { base.hp *= 1 + cycle * 0.8; dmgMul *= 1 + cycle * 0.3; } }
-  return { id: genId(), pos, vel: { x: 0, y: 0 }, radius: base.radius, hp: base.hp * curseMul, maxHp: base.hp * curseMul, damage: (type.startsWith('boss_') ? 48 : type.includes('asteroid') ? 15 : 10) * dmgMul, type, speed: base.speed * curseMul, expValue: base.expValue, color: base.color, pattern: base.pattern, shootTimer: base.shootTimer, shootInterval: base.shootInterval, isBoss: base.isBoss, bossPhase: base.bossPhase, phaseTimer: base.phaseTimer };
+  return { id: genId(), pos, vel: { x: 0, y: 0 }, radius: base.radius, hp: base.hp * curseMul, maxHp: base.hp * curseMul, damage: (type.startsWith('boss_') ? 48 : type.includes('asteroid') ? 15 : 10) * dmgMul, type, speed: base.speed * (1 + (curseMul - 1) / 2), expValue: base.expValue, color: base.color, pattern: base.pattern, shootTimer: base.shootTimer, shootInterval: base.shootInterval, isBoss: base.isBoss, bossPhase: base.bossPhase, phaseTimer: base.phaseTimer };
 }
 
 // Modalita' leggera (dispositivi lenti, vedi App.tsx): meno particelle e niente bagliori
@@ -675,7 +687,9 @@ function getAbilityTypeFromProjectile(projType: string): string | undefined {
   return mapping[projType];
 }
 
-// Boss Attack System
+/** Velocita' iniziale della spinta delle Onde Gravitazionali: sposta un nemico normale di circa 65 unita'. */
+const WAVE_PUSH = 330;
+
 function processAbilities(state: GameState, dt: number): void {
   const { player } = state;
   for (let i = state.drones.length - 1; i >= 0; i--) {
@@ -692,7 +706,7 @@ function processAbilities(state: GameState, dt: number): void {
   for (const sword of state.laserSwords) sword.angle += 3 * dt;
   for (let i = state.gravityWaves.length - 1; i >= 0; i--) {
     const wave = state.gravityWaves[i]; wave.lifetime += dt; wave.radius += wave.expansionSpeed * dt;
-    for (const enemy of state.enemies) { const d = dist(wave.pos, enemy.pos); if (d <= wave.radius + enemy.radius && d >= wave.radius - 20 && !wave.damagedEnemies.has(enemy.id)) { enemy.hp -= wave.damage; wave.damagedEnemies.add(enemy.id); spawnDamageNumber(state, enemy.pos, wave.damage, wave.color, false, 'gravity_waves'); spawnParticles(state, enemy.pos, wave.color, 2); } }
+    for (const enemy of state.enemies) { const d = dist(wave.pos, enemy.pos); if (d <= wave.radius + enemy.radius && d >= wave.radius - 20 && !wave.damagedEnemies.has(enemy.id)) { enemy.hp -= wave.damage; wave.damagedEnemies.add(enemy.id); if (!enemy.isBoss && !enemy.isMini && d > 0) enemy.push = { x: (enemy.pos.x - wave.pos.x) / d * WAVE_PUSH, y: (enemy.pos.y - wave.pos.y) / d * WAVE_PUSH }; spawnDamageNumber(state, enemy.pos, wave.damage, wave.color, false, 'gravity_waves'); spawnParticles(state, enemy.pos, wave.color, 2); } }
     if (wave.lifetime >= wave.maxLifetime || wave.radius >= wave.maxRadius) state.gravityWaves.splice(i, 1);
   }
   for (let i = state.nebulaPools.length - 1; i >= 0; i--) {
@@ -719,7 +733,7 @@ function processAbilities(state: GameState, dt: number): void {
   // Prima il danno veniva applicato per un solo frame ogni 3 secondi (praticamente zero).
   const satAbility = player.abilities.find(a => a.type === 'orbiting_satellites');
   if (satAbility) {
-    const sLvl = satAbility.level;
+    const sLvl = powerLevel(satAbility);
     const sDmg = (satAbility.damage + (player.abilityAttackBonuses['orbiting_satellites'] || 0)) * (1 + (player.damage - 10) * 0.05) * player.weaponPower;
     const satCount = getSatelliteCount(player, sLvl);
     const rotationSpeed = 2 * (1 + player.projectileSpeedBonus);
@@ -753,30 +767,30 @@ function processAbilities(state: GameState, dt: number): void {
     }
     // Il Tomo del Vuoto (riduzione ricarica) vale per TUTTE le abilita' (prima solo per alcune)
     ability.timer = Math.max(0.05, ability.cooldown * cdMul);
-    const lvl = ability.level;
+    const lvl = powerLevel(ability);
+    const size = Math.min(lvl, 10); // le aree piu' grandi si fermano al livello 10, per non coprire lo schermo
     const attackBonus = player.abilityAttackBonuses[ability.type] || 0;
     const dmg = (ability.damage + attackBonus) * (1 + (player.damage - 10) * 0.05) * player.weaponPower;
     const projBefore = state.projectiles.length; const poolsBefore = state.nebulaPools.length;
     switch (ability.type) {
       case 'photon_gun': {
-        const projectileCount = 4 * (1 + player.projectileCountBonus);
-        const projectileSpeed = 500 * (1 + player.projectileSpeedBonus);
-        const directions = [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4];
-        for (let i = 0; i < projectileCount; i++) {
-          const dirIndex = i % 4;
-          const a = directions[dirIndex];
-          state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * projectileSpeed, y: Math.sin(a) * projectileSpeed }, radius: 8 + lvl, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2, maxLifetime: 2, type: 'photon_shot', color: ability.color, trail: [] });
+        if (!nearest) break;
+        // siluri distribuiti a raggiera, il primo verso il nemico piu' vicino (prima: 4 diagonali fisse, e i colpi in
+        // piu' del Replicatore si sovrapponevano agli altri)
+        const count = Math.floor(4 * (1 + player.projectileCountBonus)), speed = 500 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
+        for (let i = 0; i < count; i++) {
+          const a = aim + (i / count) * Math.PI * 2;
+          state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed }, radius: 8 + size, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2, maxLifetime: 2, type: 'photon_shot', piercing: 1 + Math.floor(lvl / 3), color: ability.color, trail: [] });
         }
         player.shootFlash = 1; playShoot('photon_gun'); break;
       }
       case 'ion_gun': {
-        const projectileCount = 4 * (1 + player.projectileCountBonus);
-        const projectileSpeed = 500 * (1 + player.projectileSpeedBonus);
-        const directions = [-Math.PI / 4, -3 * Math.PI / 4, 3 * Math.PI / 4, Math.PI / 4];
-        for (let i = 0; i < projectileCount; i++) {
-          const dirIndex = i % 4;
-          const a = directions[dirIndex];
-          state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * projectileSpeed, y: Math.sin(a) * projectileSpeed }, radius: 8 + lvl, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2, maxLifetime: 2, type: 'ion_shot', color: ability.color, trail: [] });
+        if (!nearest) break;
+        // poche sfere lente a ventaglio che esplodono: colpiscono e rallentano anche chi sta vicino (vedi ionBurst)
+        const count = Math.floor((2 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus)), speed = 380 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
+        for (let i = 0; i < count; i++) {
+          const a = aim + (i - (count - 1) / 2) * Math.min(0.24, 1.8 / count);
+          state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed }, radius: 8 + size, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2.2, maxLifetime: 2.2, type: 'ion_shot', aoeRadius: (60 + size * 5) * (1 + player.areaBonus), color: ability.color, trail: [] });
         }
         player.shootFlash = 1; playShoot('ion_gun'); break;
       }
@@ -816,35 +830,36 @@ function processAbilities(state: GameState, dt: number): void {
         }
         player.shootFlash = 1; playShoot('homing_laser'); break;
       }
-      case 'drone_swarm': { const count = Math.min(lvl + 1, 5); for (let i = 0; i < count; i++) { const ang = (i / count) * Math.PI * 2; state.drones.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ang) * 30, y: player.pos.y + Math.sin(ang) * 30 }, vel: { x: 0, y: 0 }, radius: 8, damage: dmg * 0.45, lifetime: 5 * (1 + player.durationBonus), maxLifetime: 5 * (1 + player.durationBonus), color: ability.color, angle: Math.random() * Math.PI * 2 }); } playShoot('drone_swarm'); break; }
+      case 'drone_swarm': { const count = Math.min(lvl + 1, 5); for (let i = 0; i < count; i++) { const ang = (i / count) * Math.PI * 2; state.drones.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ang) * 30, y: player.pos.y + Math.sin(ang) * 30 }, vel: { x: 0, y: 0 }, radius: 8, damage: dmg * 0.7, lifetime: 5 * (1 + player.durationBonus), maxLifetime: 5 * (1 + player.durationBonus), color: ability.color, angle: Math.random() * Math.PI * 2 }); } playShoot('drone_swarm'); break; }
       case 'gravity_waves': { const maxRadius = (150 + lvl * 30) * (1 + player.areaBonus); const expansionSpeed = 200 + lvl * 20; state.gravityWaves.push({ id: genId(), pos: { ...player.pos }, radius: 0, maxRadius, damage: dmg, color: ability.color, lifetime: 0, maxLifetime: maxRadius / expansionSpeed, expansionSpeed, damagedEnemies: new Set() }); playShoot('gravity_waves'); break; }
       case 'cryo_lance': { 
-        const beamCount = 12;
-        const rotationSpeed = 0.5;
-        const currentAngle = (state.time * rotationSpeed) % (Math.PI * 2);
-        const beamAngle = currentAngle;
-        const beamSpeed = 400;
-        const beamRadius = 8 + lvl * 2;
-        const freezeDuration = 5 * (1 + player.durationBonus);
-        state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(beamAngle) * beamSpeed, y: Math.sin(beamAngle) * beamSpeed }, radius: beamRadius, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'cryo_beam', aoeRadius: 40 + lvl * 10, duration: freezeDuration, color: ability.color, trail: [] });
+        if (!nearest) break;
+        // mira al nemico piu' vicino (prima il raggio ruotava da solo e colpiva per caso); il gelo dura poco
+        const beamAngle = angle(player.pos, nearest.pos);
+        const beamSpeed = 400 * (1 + player.projectileSpeedBonus);
+        const beamRadius = 8 + size * 2;
+        const freezeDuration = 1.2 * (1 + player.durationBonus);
+        state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(beamAngle) * beamSpeed, y: Math.sin(beamAngle) * beamSpeed }, radius: beamRadius, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'cryo_beam', aoeRadius: 40 + size * 8, duration: freezeDuration, color: ability.color, trail: [] });
         playShoot('cryo_lance'); break; 
       }
-      case 'energy_shield': { player.shieldHits = lvl; playShoot('energy_shield'); break; }
+      case 'energy_shield': { player.shieldHits = lvl; shieldPulse(state); addFx(state, 'ring', player.pos.x, player.pos.y, { color: ability.color, size: (110 + 10 * lvl) * (1 + player.areaBonus) }); playShoot('energy_shield'); break; }
       case 'laser_swords': { const swordCount = Math.min(lvl, 5); while (state.laserSwords.length > swordCount) state.laserSwords.pop(); while (state.laserSwords.length < swordCount) state.laserSwords.push({ id: genId(), angle: 0, distance: 60, length: 30, damage: dmg, color: ability.color }); const swordBase = state.laserSwords.length > 0 ? state.laserSwords[0].angle : 0; for (let i = 0; i < state.laserSwords.length; i++) { state.laserSwords[i].angle = swordBase + (i / swordCount) * Math.PI * 2; state.laserSwords[i].damage = dmg; state.laserSwords[i].length = (30 + lvl * 5) * (1 + player.areaBonus); } playShoot('laser_swords'); break; }
       case 'plasma_flamethrower': { /* getto di fiamme a cono: tante fiammate che si allargano e attraversano i nemici */ const baseAngle = nearest ? angle(player.pos, nearest.pos) : Math.random() * Math.PI * 2; const puffs = Math.floor((7 + lvl) * (1 + player.projectileCountBonus * 0.5)); const cone = 0.45 + lvl * 0.02; const reach = 1 + player.areaBonus; for (let fi = 0; fi < puffs; fi++) { const ra = baseAngle + (Math.random() - 0.5) * cone; const v = (330 + Math.random() * 140) * reach * (1 + player.projectileSpeedBonus * 0.5); const life = 0.5 + Math.random() * 0.15; state.projectiles.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ra) * 14, y: player.pos.y + Math.sin(ra) * 14 }, vel: { x: Math.cos(ra) * v, y: Math.sin(ra) * v }, radius: 7 + Math.random() * 3, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: life, maxLifetime: life, type: 'flame_puff', piercing: 999, color: ability.color }); } player.shootFlash = 1; playShoot('plasma_flamethrower'); break; }
-      case 'gravity_field': { const fieldRadius = (150 + lvl * 20) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (const enemy of state.enemies) { const d = dist(player.pos, enemy.pos); if (d < fieldRadius) { const damage = dmg * 0.5; enemy.hp -= damage; spawnDamageNumber(state, enemy.pos, damage, ability.color, false, 'gravity_field'); if (!(enemy.freezeTimer && enemy.freezeTimer > 0)) { if (!(enemy.slowTimer && enemy.slowTimer > 0)) enemy.baseSpeed = enemy.speed; enemy.slowTimer = Math.max(0.05, ability.cooldown * cdMul) + 0.3; enemy.speed = (enemy.baseSpeed || enemy.speed) * 0.7; } const pullDir = normalize({ x: player.pos.x - enemy.pos.x, y: player.pos.y - enemy.pos.y }); enemy.vel.x += pullDir.x * 20; enemy.vel.y += pullDir.y * 20; spawnParticles(state, enemy.pos, ability.color, 1); } } playShoot('gravity_field'); break; }
+      case 'gravity_field': { const fieldRadius = (150 + size * 20) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (const enemy of state.enemies) { const d = dist(player.pos, enemy.pos); if (d < fieldRadius) { const damage = dmg * 0.5; enemy.hp -= damage; spawnDamageNumber(state, enemy.pos, damage, ability.color, false, 'gravity_field'); if (!(enemy.freezeTimer && enemy.freezeTimer > 0)) { if (!(enemy.slowTimer && enemy.slowTimer > 0)) enemy.baseSpeed = enemy.speed; enemy.slowTimer = Math.max(0.05, ability.cooldown * cdMul) + 0.3; enemy.speed = (enemy.baseSpeed || enemy.speed) * 0.7; } spawnParticles(state, enemy.pos, ability.color, 1); } } playShoot('gravity_field'); break; }
       case 'corrosive_nebula': { 
         const poolCount = Math.min(lvl, 3); 
         for (let i = 0; i < poolCount; i++) { 
-          const baseX = player.pos.x + (Math.random() - 0.5) * 200;
-          const baseY = player.pos.y + (Math.random() - 0.5) * 200;
+          // la prima nuvola va sul nemico piu' vicino, le altre intorno alla nave
+          const onTarget = i === 0 && nearest && dist(nearest.pos, player.pos) < 420;
+          const baseX = onTarget ? nearest!.pos.x : player.pos.x + (Math.random() - 0.5) * 200;
+          const baseY = onTarget ? nearest!.pos.y : player.pos.y + (Math.random() - 0.5) * 200;
           const baseRadius = (30 + lvl * 5) * (1 + player.areaBonus);
           const subPools = 3 + Math.floor(Math.random() * 3);
           for (let j = 0; j < subPools; j++) {
             const offsetX = (Math.random() - 0.5) * baseRadius * 0.8;
             const offsetY = (Math.random() - 0.5) * baseRadius * 0.8;
             const subRadius = baseRadius * (0.5 + Math.random() * 0.5);
-            state.nebulaPools.push({ id: genId(), pos: { x: baseX + offsetX, y: baseY + offsetY }, radius: subRadius, damage: dmg * 0.3, color: ability.color, lifetime: 0, maxLifetime: 3 * (1 + player.durationBonus) });
+            state.nebulaPools.push({ id: genId(), pos: { x: baseX + offsetX, y: baseY + offsetY }, radius: subRadius, damage: dmg * 0.45, color: ability.color, lifetime: 0, maxLifetime: 3 * (1 + player.durationBonus) });
           }
         } 
         playShoot('corrosive_nebula'); break; 
@@ -886,14 +901,14 @@ function processAbilities(state: GameState, dt: number): void {
         player.shootFlash = 1; playShoot('arc_slash'); break;
       }
       case 'orbiting_satellites': { playShoot('orbiting_satellites'); break; }
-      case 'asteroid_fragment': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const fragmentCount = 3 + Math.floor(lvl / 2); for (let i = 0; i < fragmentCount; i++) { const spread = (i - Math.floor(fragmentCount / 2)) * 0.3; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * 400, y: Math.sin(a + spread) * 400 }, radius: 8, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'asteroid_frag', piercing: 5 + lvl, color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('asteroid_fragment'); break; }
-      case 'meteor': { const meteorSpeed = 600 * (1 + player.projectileSpeedBonus); const meteorRadius = (15 + lvl * 2) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { x: nearest!.pos.x, y: nearest!.pos.y - meteorSpeed * 1.0 }, vel: { x: 0, y: meteorSpeed }, radius: meteorRadius, hp: 1, maxHp: 1, damage: dmg * 2, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'meteor_proj', piercing: 3, aoeRadius: 60 + lvl * 10, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('meteor'); break; }
+      case 'asteroid_fragment': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const fragmentCount = 3 + Math.floor(lvl / 2); for (let i = 0; i < fragmentCount; i++) { const spread = (i - Math.floor(fragmentCount / 2)) * 0.3; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * 400, y: Math.sin(a + spread) * 400 }, radius: 8, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'asteroid_frag', piercing: 2 + Math.floor(lvl / 4), color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('asteroid_fragment'); break; }
+      case 'meteor': { const meteorSpeed = 600 * (1 + player.projectileSpeedBonus); const meteorRadius = (15 + lvl * 2) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { x: nearest!.pos.x, y: nearest!.pos.y - meteorSpeed * 1.0 }, vel: { x: 0, y: meteorSpeed }, radius: meteorRadius, hp: 1, maxHp: 1, damage: dmg * 2, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'meteor_proj', piercing: 3, aoeRadius: 60 + size * 10, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('meteor'); break; }
       case 'kinetic_darts': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const dartCount = Math.floor((5 + lvl) * (1 + player.projectileCountBonus)); const dartSpeed = 700 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (let i = 0; i < dartCount; i++) { const spread = (i - Math.floor(dartCount / 2)) * 0.15; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * dartSpeed, y: Math.sin(a + spread) * dartSpeed }, radius: 4, hp: 1, maxHp: 1, damage: dmg * 0.6, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'kinetic_dart', color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('kinetic_darts'); break; }
       case 'antimatter_bomb': {
         let strongestEnemy: Enemy | null = null;
         for (const enemy of state.enemies) { if (!strongestEnemy || enemy.hp > strongestEnemy.hp) { strongestEnemy = enemy; } }
         if (!strongestEnemy) break;
-        const bombRadius = (150 + lvl * 25) * (1 + player.areaBonus);
+        const bombRadius = (150 + size * 25) * (1 + player.areaBonus);
         const bombDuration = 5 * (1 + player.durationBonus);
         state.nebulaPools.push({ id: genId(), pos: { x: strongestEnemy.pos.x, y: strongestEnemy.pos.y }, radius: bombRadius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: bombDuration, source: 'antimatter_bomb' });
         spawnParticles(state, strongestEnemy.pos, ability.color, 8);
@@ -1186,6 +1201,11 @@ function updateEnemies(state: GameState, gameDt: number): void {
         break; 
       }
     }
+    if (enemy.push) {
+      enemy.pos.x += enemy.push.x * gameDt; enemy.pos.y += enemy.push.y * gameDt;
+      const k = Math.exp(-5 * gameDt); enemy.push.x *= k; enemy.push.y *= k;
+      if (Math.abs(enemy.push.x) + Math.abs(enemy.push.y) < 4) enemy.push = undefined;
+    }
     enemy.pos.x += enemy.vel.x * gameDt; enemy.pos.y += enemy.vel.y * gameDt; enemy.vel.x *= 0.95; enemy.vel.y *= 0.95;
     // un nemico gia' distrutto in questo frame (da satelliti, spade, scudo...) non fa piu' danno da contatto
     if (player.invincibleTimer <= 0 && enemy.hp > 0 && !(enemy as { __intangible?: boolean }).__intangible) {
@@ -1218,6 +1238,26 @@ function hitFx(state: GameState, proj: Projectile, enemy: Enemy, isCrit: boolean
   });
 }
 
+/** La sfera ionica esplode: rallenta per un po' i nemici normali intorno (il danno ad area e' gia' nel proiettile). */
+function ionBurst(state: GameState, proj: Projectile): void {
+  addFx(state, 'ring', proj.pos.x, proj.pos.y, { color: proj.color, size: proj.aoeRadius || 60, dur: 0.3 });
+  for (const e of state.enemies) {
+    if (e.isBoss || e.isMini || e.hp <= 0 || (e.freezeTimer || 0) > 0 || dist(proj.pos, e.pos) > (proj.aoeRadius || 60)) continue;
+    if (!((e.slowTimer || 0) > 0)) { e.baseSpeed = e.speed; e.speed *= 0.6; }
+    e.slowTimer = 1.4;
+  }
+}
+
+/** Il Frammento di Asteroide rimbalza sul nemico colpito, verso quello piu' vicino non ancora toccato (se c'e'). */
+function bounceFragment(state: GameState, proj: Projectile, hit: Enemy): void {
+  let next: Enemy | null = null, best = 320;
+  for (const e of state.enemies) { if (e.hp <= 0 || proj.hitIds!.includes(e.id)) continue; const d = dist(proj.pos, e.pos); if (d < best) { best = d; next = e; } }
+  const speed = Math.hypot(proj.vel.x, proj.vel.y), n = normalize({ x: proj.pos.x - hit.pos.x, y: proj.pos.y - hit.pos.y });
+  let dir = next ? normalize({ x: next.pos.x - proj.pos.x, y: next.pos.y - proj.pos.y }) : n;
+  if (!next) { const v = normalize(proj.vel), k = v.x * n.x + v.y * n.y; if (k < 0) dir = { x: v.x - 2 * k * n.x, y: v.y - 2 * k * n.y }; }
+  proj.vel.x = dir.x * speed; proj.vel.y = dir.y * speed;
+}
+
 /** Movimento dei proiettili e collisioni con nemici e giocatore (usa enemyGrid, gia' costruita). */
 function updateProjectiles(state: GameState, gameDt: number): void {
   const { player } = state;
@@ -1230,7 +1270,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
     if (proj.type === 'flame_puff') { proj.radius += 46 * gameDt; proj.vel.x *= 1 - 1.6 * gameDt; proj.vel.y *= 1 - 1.6 * gameDt; }
     if (proj.type === 'arc_slash') { proj.radius += 30 * gameDt; }
     if (proj.type === 'void_lance' && proj.fromPlayer && proj.lifetime <= 0 && proj.aoeRadius) {
-      state.nebulaPools.push({ id: genId(), pos: { x: proj.pos.x, y: proj.pos.y }, radius: proj.aoeRadius, damage: proj.damage * 0.9, color: proj.color, lifetime: 0, maxLifetime: proj.duration || 1.4, source: 'void_lance', kind: 'rift', pull: 90 });
+      state.nebulaPools.push({ id: genId(), pos: { x: proj.pos.x, y: proj.pos.y }, radius: proj.aoeRadius, damage: proj.damage * 0.65, color: proj.color, lifetime: 0, maxLifetime: proj.duration || 1.4, source: 'void_lance', kind: 'rift', pull: 90 });
       spawnParticles(state, proj.pos, proj.color, 8); proj.aoeRadius = 0;
     }
     if (proj.type === 'meteor_proj' && proj.lifetime <= 0.5 && proj.vel.y > 0) { for (const enemy of state.enemies) { const d = dist(proj.pos, enemy.pos); if (d < (proj.aoeRadius || 60)) { enemy.hp -= proj.damage; spawnDamageNumber(state, enemy.pos, proj.damage, proj.color, false, 'meteor'); spawnParticles(state, enemy.pos, proj.color, 3); } } spawnParticles(state, proj.pos, proj.color, 10); addFx(state, 'impact', proj.pos.x, proj.pos.y, { color: '#ff8a3d', size: proj.aoeRadius || 60 }); state.screenShake = 0.3; proj.lifetime = 0; }
@@ -1258,6 +1298,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
       const guard = frontGuard(enemy, proj.vel.x, proj.vel.y);
       if (guard < 1) addFx(state, 'block', enemy.pos.x, enemy.pos.y, { color: '#ffb08a', size: enemy.radius * 1.5, angle: enemy.mv!.a });
       let finalDamage = proj.damage * guard; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; hitFx(state, proj, enemy, isCrit); if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
+    if (proj.type === 'ion_shot') ionBurst(state, proj);
     if (proj.type === 'prism_ray') {
       // il raggio si scompone in schegge arcobaleno che proseguono a ventaglio
       const shards = proj.aoeRadius || 3; const base = Math.atan2(proj.vel.y, proj.vel.x); const spd = Math.hypot(proj.vel.x, proj.vel.y) * 0.8;
@@ -1270,7 +1311,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
       let nextTarget: Enemy | null = null; let minDist2 = Infinity;
       for (const e of state.enemies) { if (e.id === enemy.id || e.hp <= 0) continue; const distToEnemy = dist(proj.pos, e.pos); if (distToEnemy < minDist2 && distToEnemy < 500) { minDist2 = distToEnemy; nextTarget = e; } }
       if (nextTarget) { const newAngle = angle(proj.pos, nextTarget.pos); const speed = Math.hypot(proj.vel.x, proj.vel.y); proj.vel.x = Math.cos(newAngle) * speed; proj.vel.y = Math.sin(newAngle) * speed; spawnParticles(state, proj.pos, proj.color, 8); playShoot('quantum_bounce'); } else { proj.lifetime = 0; }
-    } else if (proj.piercing && proj.piercing > 0) { proj.piercing--; (proj.hitIds || (proj.hitIds = [])).push(enemy.id); } else { proj.lifetime = 0; }
+    } else if (proj.piercing && proj.piercing > 0) { proj.piercing--; (proj.hitIds || (proj.hitIds = [])).push(enemy.id); if (proj.type === 'asteroid_frag') bounceFragment(state, proj, enemy); } else { proj.lifetime = 0; }
     break; } } }
     if (!proj.fromPlayer && player.invincibleTimer <= 0) { const d = dist(proj.pos, player.pos); if (d < proj.radius + player.radius) { if (player.shieldHits > 0) { player.shieldHits--; proj.lifetime = 0; shieldPulse(state); } else { const projDmg = Math.max(1, proj.damage - player.armor); player.hp -= projDmg; player.invincibleTimer = 0.3; proj.lifetime = 0; spawnParticles(state, player.pos, '#ff0000', 2); if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; spawnParticles(state, player.pos, '#ffffff', 12); } } } }
   }
@@ -1357,7 +1398,7 @@ export function updateGame(state: GameState, dt: number): void {
     if (player.level < 100) { 
       player.exp -= player.expToNext; 
       player.level++; 
-      player.expToNext = Math.floor(10 + 7 * player.level + 0.6 * player.level * player.level); // curva piu' dolce: prima (x1.4 a livello) dopo 10 minuti si saliva quasi solo di 1 livello ogni 2 minuti
+      player.expToNext = expForLevel(player.level);
       
       playShoot('levelup');
     }
@@ -1485,6 +1526,15 @@ export function updateGame(state: GameState, dt: number): void {
     if (!state.reviveUsed) { state.revivePending = true; player.hp = 0; }
     else { state.gameOver = true; }
   }
+}
+
+/**
+ * Esperienza per passare al livello successivo. Tra il 5 e il 20 ne serve di piu' della curva di base: nei minuti 1-3
+ * si saliva di livello ogni 8 secondi e la scelta interrompeva di continuo la partita. Dal 22 in poi e' come prima.
+ */
+export function expForLevel(level: number): number {
+  const slow = level > 2 && level < 22 ? 9 * (level - 2) * (1 - level / 22) : 0;
+  return Math.floor(10 + 7 * level + 0.6 * level * level + slow);
 }
 
 function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
@@ -1968,13 +2018,13 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   drawSwords(ctx, state);
   const orbitingSatellitesAbility = player.abilities.find(a => a.type === 'orbiting_satellites');
   if (orbitingSatellitesAbility) {
-    const lvl = orbitingSatellitesAbility.level;
+    const lvl = powerLevel(orbitingSatellitesAbility);
     drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.time);
   }
   drawProbes(ctx, state);
   drawEvolvedOverlays(ctx, state);
   const gravityFieldAbility = player.abilities.find(a => a.type === 'gravity_field');
-  if (gravityFieldAbility) drawGravityField(ctx, player.pos, (150 + gravityFieldAbility.level * 20) * (1 + player.areaBonus), gravityFieldAbility.color, state.time, !!state.lowFx);
+  if (gravityFieldAbility) drawGravityField(ctx, player.pos, (150 + Math.min(powerLevel(gravityFieldAbility), 10) * 20) * (1 + player.areaBonus), gravityFieldAbility.color, state.time, !!state.lowFx);
   if (player.shieldHits > 0) drawShield(ctx, player.pos, player.shieldHits, player.abilities.find(a => a.type === 'energy_shield')?.color || '#00ff88', state.time);
   drawBossHazards(ctx, state, 'top');
   ctx.save(); ctx.translate(player.pos.x, player.pos.y);

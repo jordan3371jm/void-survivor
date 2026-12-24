@@ -6,6 +6,7 @@
 import type { GameState, Vector2 } from './types';
 import { newId, spawnParticles, spawnDamageNumber } from './engine';
 import { playHit, playShoot } from './audio';
+import { powerLevel } from './progression';
 
 export interface ProbeBomb { x0: number; y0: number; x: number; y: number; tx: number; ty: number; t: number; dur: number; dmg: number; r: number; type: 'probe_x' | 'probe_y'; evolved: boolean; }
 export interface ProbeBlast { x: number; y: number; t: number; r: number; type: 'probe_x' | 'probe_y'; }
@@ -45,7 +46,7 @@ export function updateProbes(state: GameState, dt: number): void {
     if (!ability) continue;
     const st = STYLE[probe.type];
     const evolved = !!ability.evolved;
-    const spin = (1.7 + ability.level * 0.08) * (1 + p.projectileSpeedBonus) * (evolved ? 1.35 : 1);
+    const spin = (1.7 + powerLevel(ability) * 0.08) * (1 + p.projectileSpeedBonus) * (evolved ? 1.35 : 1);
     probe.angle += st.dir * spin * dt;
     probe.pos = { x: p.pos.x + Math.cos(probe.angle) * probe.distance, y: p.pos.y + Math.sin(probe.angle) * probe.distance };
     probe.shootTimer -= dt;
@@ -56,9 +57,9 @@ export function updateProbes(state: GameState, dt: number): void {
       const count = 1 + Math.floor(Math.max(0, p.projectileCountBonus) / 2) + (evolved ? 1 : 0);
       for (let k = 0; k < count; k++) {
         const za = probe.angle + st.dir * (0.55 + Math.random() * 0.5);
-        const zr = 90 + Math.random() * (150 + ability.level * 20) * (1 + p.areaBonus);
+        const zr = 90 + Math.random() * (150 + powerLevel(ability) * 20) * (1 + p.areaBonus);
         const tx = p.pos.x + Math.cos(za) * zr, ty = p.pos.y + Math.sin(za) * zr;
-        bombs(state).push({ x0: probe.pos.x, y0: probe.pos.y, x: probe.pos.x, y: probe.pos.y, tx, ty, t: 0, dur: 0.38, dmg: probe.damage, r: (48 + ability.level * 4) * (1 + p.areaBonus) * (evolved ? 1.4 : 1), type: probe.type, evolved });
+        bombs(state).push({ x0: probe.pos.x, y0: probe.pos.y, x: probe.pos.x, y: probe.pos.y, tx, ty, t: 0, dur: 0.38, dmg: probe.damage, r: (48 + powerLevel(ability) * 4) * (1 + p.areaBonus) * (evolved ? 1.4 : 1), type: probe.type, evolved });
       }
     }
   }
