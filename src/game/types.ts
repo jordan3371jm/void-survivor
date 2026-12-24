@@ -431,6 +431,24 @@ export interface GameState {
   pendingSwarms?: PendingSwarm[];
   /** scritta dell'evento in corso (sciame, mini boss) */
   eventBanner?: { text: string; t: number } | null;
+  /** effetti visivi di breve durata (colpi, esplosioni, entrata e morte dei boss) */
+  fx?: Fx[];
+}
+
+/** Materia di un nemico: decide come va in pezzi. */
+export type Matter = 'rock' | 'metal' | 'flesh' | 'energy';
+export type FxKind = 'hit' | 'crit' | 'muzzle' | 'burst' | 'ring' | 'impact' | 'block' | 'warp' | 'bossdeath';
+/** Effetto visivo di breve durata (vedi fx.ts): non influisce sul gioco. */
+export interface Fx {
+  kind: FxKind;
+  x: number; y: number;
+  t: number; dur: number;
+  size: number; color: string; angle: number;
+  /** fissa la forma irregolare di schegge e scintille */
+  seed: number;
+  matter?: Matter;
+  /** morte di un boss: quale corpo disegnare */
+  enemyType?: EnemyType;
 }
 export interface PendingSwarm { at: number; a: number; n: number; }
 export interface Pickup {

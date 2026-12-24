@@ -13,6 +13,8 @@ import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
+import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
+import { resetGlowCache } from './glow';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
 export { getAbilityInfo } from './abilityInfo';
 
@@ -173,6 +175,7 @@ export function resetRenderCaches(): void {
   mipCache = new WeakMap();
   bgTile = null;
   resetStageCaches();
+  resetGlowCache();
 }
 
 function mipFor(img: HTMLImageElement, px: number): Drawable {
@@ -860,6 +863,14 @@ function processAbilities(state: GameState, dt: number): void {
       case 'neutronium_boomerang': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const boomerangSpeed = 500 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * boomerangSpeed, y: Math.sin(a) * boomerangSpeed }, radius: 10 * (1 + player.areaBonus), hp: 1, maxHp: 1, damage: dmg * 1.5, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'boomerang_proj', piercing: 100, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('neutronium_boomerang'); break; }
       case 'probe_x': case 'probe_y': { ensureProbe(state, ability.type, dmg, lvl); ability.timer = 0.5; break; }
     }
+    // lampo alla bocca dell'arma: uno per direzione, al massimo 4
+    for (let k = projBefore; k < Math.min(state.projectiles.length, projBefore + 4); k++) {
+      const pr = state.projectiles[k];
+      if (dist(pr.pos, player.pos) > 40 || (pr.vel.x === 0 && pr.vel.y === 0)) break;
+      const a = Math.atan2(pr.vel.y, pr.vel.x);
+      addFx(state, 'muzzle', player.pos.x + Math.cos(a) * player.radius, player.pos.y + Math.sin(a) * player.radius, { angle: a, color: pr.color, size: 11 });
+      if (pr.type === 'flame_puff' || pr.type === 'kinetic_dart' || pr.type === 'asteroid_frag') break; // ventagli: basta un lampo
+    }
     if (ability.evolved) { for (let k = projBefore; k < state.projectiles.length; k++) { const pr = state.projectiles[k]; pr.evolved = true; pr.radius *= 1.3; pr.color = ability.color; } for (let k = poolsBefore; k < state.nebulaPools.length; k++) state.nebulaPools[k].evo = true; }
   }
 }
@@ -1158,6 +1169,15 @@ function updateEnemies(state: GameState, gameDt: number): void {
   }
 }
 
+/** Scintille nel punto in cui il colpo tocca il nemico (nessuna per i colpi senza danno, come la saetta della Tempesta Ionica). */
+function hitFx(state: GameState, proj: Projectile, enemy: Enemy, isCrit: boolean): void {
+  if (proj.damage <= 0) return;
+  const d = dist(enemy.pos, proj.pos) || 1, k = Math.min(1, enemy.radius * 0.8 / d);
+  addFx(state, isCrit ? 'crit' : 'hit', enemy.pos.x + (proj.pos.x - enemy.pos.x) * k, enemy.pos.y + (proj.pos.y - enemy.pos.y) * k, {
+    color: proj.color, size: isCrit ? 16 : 8 + Math.min(proj.radius, 14) * 0.5, angle: Math.atan2(proj.vel.y, proj.vel.x) + Math.PI,
+  });
+}
+
 /** Movimento dei proiettili e collisioni con nemici e giocatore (usa enemyGrid, gia' costruita). */
 function updateProjectiles(state: GameState, gameDt: number): void {
   const { player } = state;
@@ -1190,11 +1210,12 @@ function updateProjectiles(state: GameState, gameDt: number): void {
         enemy.hp -= actualDamage;
         spawnDamageNumber(state, enemy.pos, actualDamage, proj.color, isCrit, 'neutronium_boomerang');
         spawnParticles(state, proj.pos, proj.color, 1);
+        addFx(state, isCrit ? 'crit' : 'hit', proj.pos.x, proj.pos.y, { color: proj.color, size: 14 });
         proj.lifetime = 0; // Il boomerang viene distrutto
         break;
       }
       
-      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
+      let finalDamage = proj.damage; const isCrit = Math.random() * 100 < player.critChance; if (isCrit) { finalDamage *= player.critDamage / 100; spawnParticles(state, enemy.pos, '#ffff00', 2); } enemy.hp -= finalDamage; hitFx(state, proj, enemy, isCrit); if (!enemy.isBoss && !enemy.isMini && enemy.pattern !== 'swarm' && !((state.stasisTimer || 0) > 0) && !((enemy.freezeTimer || 0) > 0)) { const ksp = Math.hypot(proj.vel.x, proj.vel.y) || 1; enemy.pos.x += proj.vel.x / ksp * KNOCKBACK; enemy.pos.y += proj.vel.y / ksp * KNOCKBACK; } const abilityType = getAbilityTypeFromProjectile(proj.type); spawnDamageNumber(state, enemy.pos, finalDamage, proj.color, isCrit, abilityType); spawnParticles(state, proj.pos, proj.color, 1); if (proj.aoeRadius) { for (const e of state.enemies) { if (dist(proj.pos, e.pos) < proj.aoeRadius && e !== enemy) { let aoeDmg = proj.damage * 0.5; if (isCrit) aoeDmg *= player.critDamage / 100; e.hp -= aoeDmg; spawnDamageNumber(state, e.pos, aoeDmg, proj.color, isCrit, abilityType); } } spawnParticles(state, proj.pos, proj.color, 4); }
     if (proj.type === 'prism_ray') {
       // il raggio si scompone in schegge arcobaleno che proseguono a ventaglio
       const shards = proj.aoeRadius || 3; const base = Math.atan2(proj.vel.y, proj.vel.x); const spd = Math.hypot(proj.vel.x, proj.vel.y) * 0.8;
@@ -1211,6 +1232,14 @@ function updateProjectiles(state: GameState, gameDt: number): void {
     break; } } }
     if (!proj.fromPlayer && player.invincibleTimer <= 0) { const d = dist(proj.pos, player.pos); if (d < proj.radius + player.radius) { if (player.shieldHits > 0) { player.shieldHits--; proj.lifetime = 0; shieldPulse(state); } else { const projDmg = Math.max(1, proj.damage - player.armor); player.hp -= projDmg; player.invincibleTimer = 0.3; proj.lifetime = 0; spawnParticles(state, player.pos, '#ff0000', 2); if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; spawnParticles(state, player.pos, '#ffffff', 12); } } } }
   }
+}
+
+/** Esplosione di un nemico: grande per i mini boss, con il corpo che va in pezzi per i boss. */
+function deathFx(state: GameState, e: Enemy): void {
+  const o = { color: burstColor(e.type, e.color), matter: matterOf(e.type), size: e.radius * 1.15, angle: (e.pos.x + e.pos.y) % 6.28 };
+  if (e.isBoss) addFx(state, 'bossdeath', e.pos.x, e.pos.y, { ...o, size: e.radius, enemyType: e.type });
+  else if (e.isMini) { addFx(state, 'burst', e.pos.x, e.pos.y, { ...o, size: e.radius * 1.8, dur: 0.8 }); addFx(state, 'ring', e.pos.x, e.pos.y, { ...o, size: e.radius * 5, dur: 0.6 }); }
+  else addFx(state, 'burst', e.pos.x, e.pos.y, o);
 }
 
 export function updateGame(state: GameState, dt: number): void {
@@ -1242,6 +1271,7 @@ export function updateGame(state: GameState, dt: number): void {
   enemyGrid.build(state.enemies);
   updateProjectiles(state, gameDt);
   for (const p of state.particles) { p.pos.x += p.vel.x * gameDt; p.pos.y += p.vel.y * gameDt; p.vel.x *= 0.95; p.vel.y *= 0.95; p.life -= gameDt; }
+  updateFx(state, gameDt);
   for (const dmgNum of state.damageNumbers) { dmgNum.lifetime -= gameDt; dmgNum.pos.y -= 30 * gameDt; }
   keepWhere(state.damageNumbers, d => d.lifetime > 0);
   for (const orb of state.expOrbs) { const d = dist(player.pos, orb.pos); if (d < player.magnetRange) orb.magnetized = true; if (orb.magnetized) { const dir = normalize({ x: player.pos.x - orb.pos.x, y: player.pos.y - orb.pos.y }); /* prima, oltre il raggio del magnete la velocita' diventava negativa e i cristalli volavano via */ const speed = Math.max(450 + Math.max(0, player.magnetRange - d) * 3, d * 1.6); const step = Math.min(d, speed * gameDt); orb.pos.x += dir.x * step; orb.pos.y += dir.y * step; } if (dist(player.pos, orb.pos) < player.radius + orb.radius + 2) { state.score += orb.value; const expGained = Math.floor(orb.value * (1 + player.expBonus)); player.exp += expGained; orb.value = 0; } }
@@ -1272,7 +1302,7 @@ export function updateGame(state: GameState, dt: number): void {
   }
   state.enemies = state.enemies.filter(e => {
     if (e.hp <= 0) {
-      spawnParticles(state, e.pos, e.color, 4); spawnExpOrb(state, e.pos, e.expValue); state.kills++; state.currentKills = (state.currentKills || 0) + 1; playShoot('explosion');
+      spawnParticles(state, e.pos, e.color, 4); deathFx(state, e); spawnExpOrb(state, e.pos, e.expValue); state.kills++; state.currentKills = (state.currentKills || 0) + 1; playShoot('explosion');
       let coinsReward = e.isBoss ? 75 : e.type === 'guardian' ? 15 : e.type.includes('asteroid') ? 2 : 2;
       { const rawCoins = coinsReward * (1 + Math.max(0, state.wave - 1) * 0.05) * (1 + player.luckBonus + player.coinBonus); const whole = Math.floor(rawCoins); coinsReward = whole + (Math.random() < rawCoins - whole ? 1 : 0); }
       state.coinsEarned += coinsReward;
@@ -1630,6 +1660,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   drawCrates(ctx, state);
   for (const drone of state.drones) { ctx.fillStyle = drone.color; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(drone.pos.x, drone.pos.y, drone.radius * 0.4, 0, Math.PI * 2); ctx.fill(); }
   for (const wave of state.gravityWaves) { const alpha = 1 - (wave.lifetime / wave.maxLifetime); ctx.strokeStyle = wave.color; ctx.lineWidth = 2; ctx.globalAlpha = alpha * 0.5; ctx.beginPath(); ctx.arc(wave.pos.x, wave.pos.y, wave.radius, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  drawFx(ctx, state, 'ground', inView, () => {});
   drawBossHazards(ctx, state, 'ground');
   // Ombre morbide sotto i nemici: li "appoggiano" sulla scena invece di sembrare incollati sullo sfondo
   ctx.fillStyle = 'rgba(0, 0, 8, 0.38)';
@@ -1818,7 +1849,16 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   }
   ctx.restore();
   for (const proj of state.projectiles) { if (proj.shape && drawXmasProjectile(ctx, proj, state.time)) continue; if (drawWeaponProjectile(ctx, proj, state)) continue; ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); if (proj.type === 'boomerang_proj') { const rotation = state.time * 10; ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-proj.radius, 0); ctx.lineTo(0, -proj.radius * 0.6); ctx.lineTo(proj.radius, 0); ctx.stroke(); } else if (proj.type === 'antimatter_bomb_proj') { ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'quantum_bounce_proj') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = proj.color; ctx.beginPath(); ctx.moveTo(proj.radius * 1.5, 0); ctx.lineTo(0, -proj.radius); ctx.lineTo(-proj.radius * 1.5, 0); ctx.lineTo(0, proj.radius); ctx.closePath(); ctx.fill(); if (proj.bouncesLeft !== undefined && proj.maxBounces !== undefined) { ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(proj.bouncesLeft.toString(), 0, 0); } } else if (proj.type === 'boss_laser_big') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.5, proj.radius, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.5, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'boss_laser_small') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#ff4444'; ctx.beginPath(); ctx.ellipse(0, 0, proj.radius * 1.2, proj.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'acid_blob') { ctx.fillStyle = '#88ff00'; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); } else if (proj.type === 'tractor_beam') { const rotation = Math.atan2(proj.vel.y, proj.vel.x); ctx.rotate(rotation); ctx.fillStyle = '#00ff00'; ctx.fillRect(-proj.radius * 3, -proj.radius * 0.5, proj.radius * 3, proj.radius); ctx.fillStyle = '#88ff88'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.6, 0, Math.PI * 2); ctx.fill(); } else { if (proj.evolved) { const pulse = 1.6 + Math.sin(state.time * 12 + proj.pos.x * 0.05) * 0.25; ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, proj.radius * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; } ctx.fillStyle = proj.color; ctx.beginPath(); ctx.arc(0, 0, proj.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2); ctx.fill(); } ctx.restore(); }
-  for (const p of state.particles) { if (!inView(p.pos.x, p.pos.y, p.size + 4)) continue; const alpha = p.life / p.maxLife; ctx.fillStyle = p.color + Math.floor(alpha * 255).toString(16).padStart(2, '0'); ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, p.size * alpha, 0, Math.PI * 2); ctx.fill(); }
+  // Particelle: scintille allungate nella direzione in cui volano
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  for (const p of state.particles) {
+    if (!inView(p.pos.x, p.pos.y, p.size + 12)) continue;
+    const alpha = Math.min(1, p.life / p.maxLife);
+    ctx.strokeStyle = p.color; ctx.globalAlpha = alpha; ctx.lineWidth = Math.max(0.6, p.size * alpha);
+    ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y); ctx.lineTo(p.pos.x - p.vel.x * 0.045 + 0.01, p.pos.y - p.vel.y * 0.045); ctx.stroke();
+  }
+  ctx.restore();
+  drawFx(ctx, state, 'top', inView, f => drawEnemySprite(ctx, { id: 'fx', type: f.enemyType, pos: { x: f.x, y: f.y }, radius: f.size, color: f.color, isBoss: true, hp: 1 } as Enemy, state));
   if (showDamageNumbers) {
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const dmgNum of state.damageNumbers) {
