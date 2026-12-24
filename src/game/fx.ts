@@ -9,6 +9,7 @@ import { drawGlow, noise, rgba, shade } from './glow';
 const TAU = Math.PI * 2;
 export const FX_CAP = 120;
 export const FX_CAP_LOW = 45;
+const RICH_BURSTS = 14, RICH_BURSTS_LOW = 5;
 
 const DURATION: Record<FxKind, number> = { hit: 0.2, crit: 0.32, muzzle: 0.1, burst: 0.5, ring: 0.45, impact: 0.7, block: 0.25, warp: 1.6, bossdeath: 2.4 };
 /** effetti minuti: a lista piena non entrano; quelli grandi (entrata e morte dei boss) non vengono mai tolti */
@@ -83,14 +84,14 @@ function sparks(ctx: CanvasRenderingContext2D, f: Fx, n: number, reach: number, 
   ctx.stroke();
 }
 
-function drawBurst(ctx: CanvasRenderingContext2D, f: Fx, low: boolean): void {
+function drawBurst(ctx: CanvasRenderingContext2D, f: Fx, low: boolean, rich: boolean): void {
   const k = f.t / f.dur, e = easeOut(k), R = f.size;
   const n = Math.max(4, Math.min(low ? 5 : 10, Math.round(4 + R / 7)));
   // lampo iniziale e onda
   ctx.globalCompositeOperation = 'lighter';
-  if (k < 0.4) { ctx.globalAlpha = 1 - k / 0.4; drawGlow(ctx, f.x, f.y, R * (1.5 + e * 1.1), f.color); }
-  ring(ctx, f.x, f.y, R * (0.5 + e * 1.5), R * 0.24 * (1 - k), f.color, (1 - k) * 0.75);
-  if (f.matter === 'metal') sparks(ctx, f, n + 2, R * 2.4, R * 0.7, 2.6, '#ffd58a');
+  if (rich && k < 0.4) { ctx.globalAlpha = 1 - k / 0.4; drawGlow(ctx, f.x, f.y, R * (1.5 + e * 1.1), f.color); }
+  if (rich) ring(ctx, f.x, f.y, R * (0.5 + e * 1.5), R * 0.24 * (1 - k), f.color, (1 - k) * 0.75);
+  if (f.matter === 'metal' && rich) sparks(ctx, f, n + 2, R * 2.4, R * 0.7, 2.6, '#ffd58a');
   else if (f.matter === 'energy') {
     // filamenti che si srotolano
     ctx.strokeStyle = shade(f.color, 0.35); ctx.lineCap = 'round'; ctx.lineWidth = 3 * (1 - k); ctx.globalAlpha = 1 - k;
@@ -150,7 +151,7 @@ function drawBossDeath(ctx: CanvasRenderingContext2D, f: Fx, low: boolean, drawB
   ring(ctx, f.x, f.y, R * (0.4 + 3.8 * e), R * 0.16 * (1 - k), '#ffffff', (1 - k) * 0.9);
   const sub: Fx = { ...f, t: k, dur: 1, size: R * 0.9 };
   sparks(ctx, sub, low ? 10 : 22, R * 4.4, R * 0.7, 5, shade(f.color, 0.5));
-  drawBurst(ctx, { ...sub, size: R * 1.15, seed: f.seed + 3 }, low);
+  drawBurst(ctx, { ...sub, size: R * 1.15, seed: f.seed + 3 }, low, true);
 }
 
 /** Varco da cui entra il boss: vortice che si apre, resta un attimo e si richiude. */
@@ -172,9 +173,12 @@ function drawWarp(ctx: CanvasRenderingContext2D, f: Fx, low: boolean): void {
 export function drawFx(ctx: CanvasRenderingContext2D, state: GameState, layer: 'ground' | 'top', inView: (x: number, y: number, m: number) => boolean, drawBody: (f: Fx) => void): void {
   const list = state.fx; if (!list || list.length === 0) return;
   const low = !!state.lowFx;
+  // quando esplodono in tanti insieme, lampo e onda restano solo ai piu' recenti: gli altri mostrano solo i frammenti
+  let plain = -(low ? RICH_BURSTS_LOW : RICH_BURSTS); if (layer === 'top') for (const f of list) if (f.kind === 'burst') plain++;
   for (const f of list) {
     const ground = f.kind === 'warp' || f.kind === 'impact';
     if (ground !== (layer === 'ground')) continue;
+    const rich = f.kind !== 'burst' || plain-- <= 0;
     if (!inView(f.x, f.y, f.size * 5)) continue;
     const k = Math.min(1, f.t / f.dur), e = easeOut(k);
     ctx.save();
@@ -196,7 +200,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, state: GameState, layer: '
         ctx.fillStyle = shade(f.color, 0.6); ctx.beginPath(); ctx.moveTo(f.size * (1.6 + e), 0); ctx.lineTo(f.size * 0.2, -f.size * 0.32); ctx.lineTo(0, 0); ctx.lineTo(f.size * 0.2, f.size * 0.32); ctx.closePath(); ctx.fill();
         break;
       }
-      case 'burst': drawBurst(ctx, f, low); break;
+      case 'burst': drawBurst(ctx, f, low, rich); break;
       case 'ring':
         ctx.globalCompositeOperation = 'lighter';
         ring(ctx, f.x, f.y, f.size * e, f.size * 0.09 * (1 - k), f.color, (1 - k) * 0.9);

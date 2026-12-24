@@ -27,6 +27,7 @@ import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
 import { RunAdvice } from './ui/RunAdvice';
 import { SECTOR_COUNT, sectorName, sectorUnlocked, winSector } from './game/sectors';
 import { nextGoal, type NextGoal } from './game/runAdvice';
+import { newQuality, pixelCap, sampleFrame } from './game/quality';
 import { isItch } from './game/target';
 import { ArrowLeft, Ban, CalendarDays, Shuffle, SkipForward, Heart, Clapperboard, Coins, Crosshair, Gem, Gift, Home, Infinity as InfinityIcon, Joystick, Lock, Music2, Pause, Play, RotateCcw, Rocket, Settings2, Shield, Skull, Sparkles, Star, Swords, Target, Timer, Trophy, UserRound, Volume2, X, Zap, FolderOpen, Check, SunMoon, ShoppingBag, Bot } from 'lucide-react';
 
@@ -434,11 +435,9 @@ export default function App() {
       .catch((err: any) => console.error('[App] Errore salvataggio punteggio globale:', err));
   }, [commitStore]);
 
-  // Modalita' leggera automatica: se durante la partita gli fps restano sotto 42 per 4 secondi,
-  // niente bagliori, meno particelle e risoluzione piu' bassa (per il resto della sessione).
-  // Sui telefoni poco potenti (pochi core o poca memoria) parte gia' attiva: i bagliori (shadowBlur) li rallentano molto.
-  const lowFxRef = useRef(isWeakDevice());
-  const perfRef = useRef({ acc: 0, n: 0, slow: 0 });
+  // Qualita' automatica (vedi quality.ts): se la partita rallenta prima cala la risoluzione, poi arriva la modalita' leggera.
+  // Sui telefoni poco potenti (pochi core o poca memoria) la modalita' leggera parte gia' attiva.
+  const qualityRef = useRef(newQuality(isWeakDevice()));
 
   const resizeCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -446,7 +445,7 @@ export default function App() {
     const w = canvas.clientWidth || window.innerWidth || 800;
     const h = canvas.clientHeight || window.innerHeight || 600;
     // Nitido sugli schermi ad alta densita', ma con un tetto di pixel per non rallentare i telefoni
-    const maxDpr = Math.sqrt((lowFxRef.current ? 1_000_000 : 2_400_000) / Math.max(1, w * h));
+    const maxDpr = Math.sqrt(pixelCap(qualityRef.current.level) / Math.max(1, w * h));
     const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDpr));
     const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
     if (canvas.width !== bw) canvas.width = bw;
@@ -527,14 +526,8 @@ export default function App() {
         // Pilota automatico: guida lui finche' il giocatore non tocca i comandi
         if (active && settings.autoPlay && !joystickRef.current.active) state.touchDir = state.keys.size ? null : autopilotDir(state, dt);
         if (active) { engine.updateGame(state, dt); trackFrame(state); }
-        if (active && !lowFxRef.current && rawMs > 0 && rawMs < 250) {
-          const pf = perfRef.current; pf.acc += rawMs; pf.n++;
-          if (pf.acc >= 2000) {
-            pf.slow = pf.n * 1000 / pf.acc < 42 ? pf.slow + 1 : 0; pf.acc = 0; pf.n = 0;
-            if (pf.slow >= 2) { lowFxRef.current = true; resizeCanvas(); }
-          }
-        }
-        state.lowFx = lowFxRef.current;
+        if (active && sampleFrame(qualityRef.current, rawMs, canvas.width * canvas.height)) resizeCanvas();
+        state.lowFx = qualityRef.current.level === 2;
         trackPerfFrame(rawMs, active);
 
         syncGameUi(state);

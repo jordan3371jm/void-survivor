@@ -47,6 +47,11 @@ describe('acquisti', () => {
 describe('statistiche', () => {
   beforeEach(() => { vi.resetModules(); vi.stubGlobal('document', { hidden: false, addEventListener: () => {} }); if (!window.addEventListener) (window as any).addEventListener = () => {}; });
   afterEach(() => { vi.unstubAllGlobals(); });
+  it('la versione del gioco si dichiara prima di avviare il Bridge, cosi\' gli errori si possono attribuire', async () => {
+    let seen: unknown = null; (window as any).bridge = { initialize: vi.fn(async () => { seen = (window as any).bridge.gameVersion; }), platform: { on: () => {} } };
+    const { playgama } = await import('../playgame'); const { GAME_VERSION } = await import('../telemetry');
+    await playgama.initialize(); expect(seen).toBe(GAME_VERSION);
+  });
   it('chi torna a giocare non risulta di nuovo alla prima partita', async () => {
     const b = install({ saved: { vs_runs_started: '4' } });
     const { preloadStorage } = await import('../storage'); const { trackRunStart } = await import('../telemetry');

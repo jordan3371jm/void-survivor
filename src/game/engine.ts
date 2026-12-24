@@ -22,6 +22,7 @@ import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
 import { sectorPool, sectorPower, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
 import { separateEnemies } from './crowd';
+import { drawTurned, resetSpriteSheets } from './spriteSheet';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
 import { enemyPose, frontGuard, solidify, steerEnemy } from './enemyAI';
 import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP, FIRST_MINI_HP, OPENING } from './waves';
@@ -185,6 +186,7 @@ export function resetRenderCaches(): void {
   rimCache.clear();
   bgTiles.clear();
   resetSceneryCache();
+  resetSpriteSheets();
   resetStageCaches();
   resetGlowCache();
 }
@@ -270,6 +272,16 @@ function nebulaTile(bg: HTMLImageElement, w: number, h: number, scenery: number)
 }
 
 /** Disegna lo sprite di un nemico/boss centrato sull'origine corrente. Ritorna false se va usato il disegno vettoriale. */
+/** Oltre questo numero di nemici si usano le rotazioni gia' pronte (vedi spriteSheet.ts): nella folla non si nota. */
+const CROWD = 80;
+/** Lampo bianco quando il nemico viene colpito: true finche' dura. */
+function hitFlash(enemy: Enemy): boolean {
+  const ee = enemy as any;
+  if (ee.__lastHp !== undefined && enemy.hp < ee.__lastHp - 0.5) ee.__flash = 0.09;
+  ee.__lastHp = enemy.hp;
+  if (!(ee.__flash > 0)) return false;
+  ee.__flash -= 1 / 60; return true;
+}
 function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: GameState): boolean {
   const def = SPRITE_DEFS[enemy.type];
   if (!def) return false;
@@ -281,12 +293,22 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
   for (let i = 0; i < enemy.id.length; i++) seed = (seed * 31 + enemy.id.charCodeAt(i)) % 997;
   const pose = enemy.isBoss || enemy.isMini ? null : enemyPose(enemy, state.time);
   ctx.save();
-  if (def.mode === 'up' || def.mode === 'down') {
-    const ang = pose?.face ?? Math.atan2(state.player.pos.y - enemy.pos.y, state.player.pos.x - enemy.pos.x);
-    ctx.rotate(ang + (def.mode === 'up' ? Math.PI / 2 : -Math.PI / 2));
-  } else if (def.mode === 'spin') {
-    ctx.rotate(seed + state.time * (enemy.isBoss ? 0.25 : 0.6));
+  let turn = 0;
+  if (def.mode === 'up' || def.mode === 'down') turn = (pose?.face ?? Math.atan2(state.player.pos.y - enemy.pos.y, state.player.pos.x - enemy.pos.x)) + (def.mode === 'up' ? Math.PI / 2 : -Math.PI / 2);
+  else if (def.mode === 'spin') turn = seed + state.time * (enemy.isBoss ? 0.25 : 0.6);
+  // modalita' leggera, o folla su uno schermo a densita' normale: nemico gia' ruotato, copiato cosi' com'e'.
+  // Chi si schiaccia o si allunga (sta per saltare) resta animato
+  if ((state.lowFx || (state.enemies.length > CROWD && deviceScale(ctx) <= 1.3)) && !enemy.isBoss && !enemy.isMini && (!pose || (Math.abs(pose.sx - 1) < 0.13 && Math.abs(pose.sy - 1) < 0.13))) {
+    const rim = RIM[enemy.type] ? rimmed(img, RIM[enemy.type]!) : null, grow = rim ? 1 + RIM_PAD * 2 : 1;
+    const paint = (cx: CanvasRenderingContext2D, px: number) => { cx.imageSmoothingQuality = 'high'; cx.drawImage(mipFor(rim || img, px), -px / 2, -px / 2, px, px); };
+    if (pose) ctx.globalAlpha *= pose.alpha;
+    if (drawTurned(ctx, enemy.type, size * grow, turn + (pose?.rot || 0), paint)) {
+      if (hitFlash(enemy)) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= 0.65; drawTurned(ctx, enemy.type, size * grow, turn + (pose?.rot || 0), paint); }
+      ctx.restore(); return true;
+    }
+    if (pose) ctx.globalAlpha /= pose.alpha || 1;
   }
+  if (turn) ctx.rotate(turn);
   // leggero "respiro" per dare vita agli sprite statici
   const pulse = 1 + Math.sin(state.time * (enemy.isBoss ? 1.5 : 3) + seed) * (enemy.isBoss ? 0.02 : 0.04);
   ctx.scale(pulse, pulse);
@@ -294,12 +316,7 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
   if (enemy.isBoss) { ctx.shadowColor = enemy.color; ctx.shadowBlur = 25; }
   const rim = RIM[enemy.type] ? rimmed(img, RIM[enemy.type]!) : null, rs = size * (1 + RIM_PAD * 2);
   if (rim) drawSprite(ctx, rim, -rs / 2, -rs / 2, rs, rs); else drawSprite(ctx, img, -size / 2, -size / 2, size, size);
-  // lampo bianco quando il nemico viene colpito
-  const ee = enemy as any;
-  if (ee.__lastHp !== undefined && enemy.hp < ee.__lastHp - 0.5) ee.__flash = 0.09;
-  ee.__lastHp = enemy.hp;
-  if (ee.__flash > 0) {
-    ee.__flash -= 1 / 60;
+  if (hitFlash(enemy)) {
     ctx.shadowBlur = 0;
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= 0.65;
     drawSprite(ctx, img, -size / 2, -size / 2, size, size);
@@ -1768,7 +1785,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 20 : 0;
   const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 20 : 0;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = 'low'; // le copie sono gia' ridotte alla misura giusta (mipFor): il filtro 'high' costava 5 volte tanto a ogni immagine
   ctx.save(); ctx.translate(shakeX, shakeY);
   // Stato pulito a ogni frame: se un frame precedente si e' interrotto a meta' (o il contesto e' stato
   // ripristinato), niente fusione "lighter", trasparenze o ombre rimaste attive.

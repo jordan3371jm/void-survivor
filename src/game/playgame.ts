@@ -3,7 +3,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import { isItch } from './target';
-import { trackPurchase } from './telemetry';
+import { GAME_VERSION, trackPurchase } from './telemetry';
 import { authorizePlatformPlayer, getPlatformPlayer } from './bridge';
 
 /** Pausa minima tra la fine di una pubblicita' con premio e il prossimo interstitial (come il limite tra due interstitial). */
@@ -45,6 +45,9 @@ class PlaygamaSDK {
       console.warn('[Playgama] Bridge non trovato');
       return;
     }
+
+    // prima dell'avvio: gli errori raccolti da Playgama portano cosi' la versione del gioco
+    try { this.bridge.gameVersion = GAME_VERSION; } catch { /* proprieta' non disponibile */ }
 
     try {
       // index.html ha gia' avviato bridge.initialize(): attendiamo quella stessa promessa

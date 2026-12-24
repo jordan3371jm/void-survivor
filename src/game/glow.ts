@@ -58,7 +58,7 @@ export function drawGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 export function resetGlowCache(): void { cache = new Map(); vignette = null; }
 
 let vignette: Entry | null = null;
-/** Bordo rosso dello schermo (colpo subito, poca vita). Si prepara una volta in piccolo e poi si ingrandisce. */
+/** Bordo rosso dello schermo (colpo subito, poca vita). Si prepara una volta sola. */
 export function drawDangerVignette(ctx: CanvasRenderingContext2D, w: number, h: number, alpha: number): void {
   if (alpha <= 0.01) return;
   const make = (cx: CanvasRenderingContext2D, W: number, H: number) => {
@@ -67,9 +67,11 @@ export function drawDangerVignette(ctx: CanvasRenderingContext2D, w: number, h: 
   };
   ctx.save(); ctx.globalAlpha = Math.min(1, alpha);
   if (typeof document === 'undefined') { make(ctx, w, h); ctx.restore(); return; }
-  if (vignette && typeof vignette.cx.isContextLost === 'function' && vignette.cx.isContextLost()) vignette = null;
-  if (!vignette) { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 160; const cx = canvas.getContext('2d'); if (cx) { make(cx, 160, 160); vignette = { canvas, cx }; } }
-  if (vignette) ctx.drawImage(vignette.canvas, 0, 0, w, h);
+  // alla misura esatta dello schermo: copiarlo cosi' com'e' costa 7 volte meno che ingrandirne uno piccolo
+  const m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null, W = Math.round(w * (m?.a || 1)), H = Math.round(h * (m?.d || 1));
+  if (vignette && (vignette.canvas.width !== W || vignette.canvas.height !== H || (typeof vignette.cx.isContextLost === 'function' && vignette.cx.isContextLost()))) vignette = null;
+  if (!vignette) { const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; const cx = canvas.getContext('2d'); if (cx) { make(cx, W, H); vignette = { canvas, cx }; } }
+  if (vignette) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(vignette.canvas, 0, 0); }
   ctx.restore();
 }
 
