@@ -1758,7 +1758,7 @@ export default function App() {
                       <span className="vs-chest-text">
                         <b>{r.abilityType ? (r.kind === 'evolve' ? getEvolutionName(r.abilityType, lang) || clean(t(lang, info!.name)) : clean(t(lang, info!.name))) : r.kind === 'coins' ? `+${r.amount} ${t(lang, 'coins')}` : `+${r.amount} HP`}</b>
                         <small>
-                          {r.kind === 'evolve' ? `${clean(t(lang, info!.name))} → ` + L(lang, 'EVOLUTA! Danno x2.2', 'EVOLVED! Damage x2.2', '¡EVOLUCIONADA! Daño x2.2', 'ÉVOLUÉE ! Dégâts x2.2', '进化！伤害x2.2')
+                          {r.kind === 'evolve' ? `${clean(t(lang, info!.name))} → ` + L(lang, 'EVOLUTA! Danno x1.5', 'EVOLVED! Damage x1.5', '¡EVOLUCIONADA! Daño x1.5', 'ÉVOLUÉE ! Dégâts x1.5', '进化！伤害x1.5')
                             : r.kind === 'upgrade' ? `${t(lang, 'level')} ${r.level}`
                             : r.kind === 'coins' ? L(lang, 'Bottino del boss', 'Boss loot', 'Botín del jefe', 'Butin du boss', 'Boss战利品')
                             : L(lang, 'Riparazioni', 'Repairs', 'Reparaciones', 'Réparations', '修复')}

@@ -443,6 +443,10 @@ export interface GameState {
   fx?: Fx[];
   /** ultimo boss sconfitto: secondi che mancano alla schermata di vittoria (si vede l'esplosione) */
   endTimer?: number;
+  /** avviso rosso ai bordi dopo un colpo subito: 1 -> 0 */
+  hurt?: number;
+  /** scenario di sfondo: passaggio da `from` a `to` (k 0 -> 1) */
+  scenery?: { from: number; to: number; k: number };
   /** secondi di rallentatore rimasti (morte di un boss) */
   slowMo?: number;
 }

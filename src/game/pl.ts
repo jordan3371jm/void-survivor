@@ -445,7 +445,7 @@ const PL_FROM_EN: Record<string, string> = {
   "Evolves with": "Ewoluuje z",
   "Reroll": "Losuj ponownie",
   "TREASURE!": "SKARB!",
-  "EVOLVED! Damage x2.2": "EWOLUCJA! Obrażenia x2.2",
+  "EVOLVED! Damage x1.5": "EWOLUCJA! Obrażenia x1.5",
   "Boss loot": "Łup z bossa",
   "Repairs": "Naprawa",
   "Continue": "Dalej",

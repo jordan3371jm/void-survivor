@@ -55,7 +55,23 @@ export function drawGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r:
   ctx.drawImage(e.canvas, x - r, y - r, r * 2, r * 2);
 }
 
-export function resetGlowCache(): void { cache = new Map(); }
+export function resetGlowCache(): void { cache = new Map(); vignette = null; }
+
+let vignette: Entry | null = null;
+/** Bordo rosso dello schermo (colpo subito, poca vita). Si prepara una volta in piccolo e poi si ingrandisce. */
+export function drawDangerVignette(ctx: CanvasRenderingContext2D, w: number, h: number, alpha: number): void {
+  if (alpha <= 0.01) return;
+  const make = (cx: CanvasRenderingContext2D, W: number, H: number) => {
+    const g = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.hypot(W, H) * 0.52);
+    g.addColorStop(0, 'rgba(255,20,50,0)'); g.addColorStop(0.55, 'rgba(255,20,50,0.28)'); g.addColorStop(1, 'rgba(200,0,30,0.95)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  };
+  ctx.save(); ctx.globalAlpha = Math.min(1, alpha);
+  if (typeof document === 'undefined') { make(ctx, w, h); ctx.restore(); return; }
+  if (vignette && typeof vignette.cx.isContextLost === 'function' && vignette.cx.isContextLost()) vignette = null;
+  if (!vignette) { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 160; const cx = canvas.getContext('2d'); if (cx) { make(cx, 160, 160); vignette = { canvas, cx }; } }
+  if (vignette) ctx.drawImage(vignette.canvas, 0, 0, w, h);
+  ctx.restore();
+}
 
 /** Numero 0..1 sempre uguale per la stessa coppia (seme, indice): forme irregolari ma ferme quando il gioco e' in pausa. */
 export function noise(seed: number, i: number): number {

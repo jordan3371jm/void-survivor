@@ -4,13 +4,15 @@ import { evolveAbility, rollEnemyDrop } from '../progression';
 import { ACTIVE_ABILITIES, PASSIVE_ABILITIES } from '../../ui/catalog';
 import { t, type Language } from '../i18n';
 import type { Ability, AbilityType, EnemyType } from '../types';
-import { DT, emptyState, place, withFixedRandom } from './helpers';
+import { DT, emptyState, place, withFixedRandom, withSeed } from './helpers';
 
 const LANGS: Language[] = ['it', 'en', 'es', 'fr', 'zh', 'pl'];
 const weapon = (type: AbilityType, level: number): Ability => { let a = createAbility(type); while (a.level < level) a = upgradeAbility(a); return a; };
 
 /** Danno al secondo in 12 secondi, con la nave che gira in cerchio, contro nemici che non muoiono. */
-export function dps(a: Ability, target: 'crowd' | 'boss', seconds = 12): number {
+/** Media di 3 prove (con sequenze casuali fisse: il confronto tra due armi non dipende dalla fortuna) */
+function dps(a: Ability, target: 'crowd' | 'boss', seeds = [7, 21, 63]): number { return seeds.reduce((n, k) => n + withSeed(k, () => measure({ ...a }, target, 12)), 0) / seeds.length; }
+function measure(a: Ability, target: 'crowd' | 'boss', seconds: number): number {
   const s = emptyState('boss_rush'); s.bossRushIndex = 99; s.player.abilities = [a]; s.player.hp = s.player.maxHp = 1e9; s.player.speed = 150;
   const foes = target === 'crowd'
     ? Array.from({ length: 20 }, (_, i) => place(s, 'star_beetle', Math.cos(i) * (180 + (i % 4) * 60), Math.sin(i) * (180 + (i % 4) * 60), { hp: 1e9, maxHp: 1e9 }))

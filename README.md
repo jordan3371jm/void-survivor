@@ -54,6 +54,9 @@ src/game/fx.ts          effetti brevi: scintille, spari, esplosioni, entrata e m
 src/game/glow.ts        bagliori pronti in cache (costano meno delle ombre del canvas)
 src/game/enemyAI.ts     movimento e animazione dei nemici normali
 src/game/waves.ts       quali nemici compaiono in ogni ondata
+src/game/crowd.ts       distanza tra i nemici, perché non si ammucchino
+src/game/scenery.ts     scenari di sfondo che cambiano dopo ogni boss
+src/game/ships.ts       bonus proprio di ogni nave
 src/game/*.ts           salvataggi, audio, traduzioni, obiettivi, sfide, Playgama
 src/components/         icone di navi e abilità
 src/*Modal.tsx, profile.tsx   finestre (premi, sfide, obiettivi, profilo, classifica)
@@ -63,6 +66,17 @@ src/*Modal.tsx, profile.tsx   finestre (premi, sfide, obiettivi, profilo, classi
 
 - PC: WASD / frecce per muoversi, Esc o P per la pausa, 1-2-3 per scegliere il level up, R per rigenerare, S per saltare.
 - Telefono: trascina il dito in un punto qualsiasi dello schermo (joystick visibile opzionale nelle impostazioni).
+
+## Navi
+
+Ogni nave ha un'arma iniziale e, tranne la Vedetta, un piccolo bonus sempre attivo (`src/game/ships.ts`), mostrato nella
+scheda dell'hangar: vita, danni, velocità, area dei colpi, ricarica... Vale in tutte le modalità, anche nella Boss Rush.
+Nella scheda Potenziamenti si possono comprare 1, 10 o tutti i livelli possibili alla volta, allo stesso prezzo.
+
+## Scenari
+
+Dopo ogni boss la nebulosa cambia colore e all'orizzonte compare un altro pianeta (8 scenari, `src/game/scenery.ts`);
+nella Boss Rush cambia a ogni scontro. L'evento di Natale ha il suo.
 
 ## Boss
 
@@ -128,9 +142,9 @@ Bomba di Antimateria). Si compra con soldi veri se nel catalogo Playgama esiste 
 
 - **Scrigno del tesoro**: ogni boss sconfitto lascia uno scrigno. Aprendolo si potenziano fino a
   3 abilità, si recuperano HP, si guadagnano monete e, se possibile, un'arma si evolve.
-- **Evoluzione delle armi**: arma al livello massimo + passiva abbinata + scrigno di un boss =
-  arma **EVOLUTA** (danno x2,2, ricarica più rapida). L'abbinamento è indicato nel negozio
-  (scheda Attive) e nelle carte del level up.
+- **Evoluzione delle armi**: arma al livello massimo + scrigno di un boss o mini boss = arma **EVOLUTA**
+  (danno x1,5, ricarica più rapida). I livelli mostrati ripartono da E1 fino a E5, ma numero di colpi, lame e area
+  continuano dal livello 10: un'arma evoluta è sempre più forte di prima.
 - **Cristalli di esperienza**: cambiano colore e misura con il valore (azzurro, verde, viola, rosso).
 - **Contenitori da rompere** (capsule di rifornimenti, pacchi regalo a Natale): compaiono intorno alla nave
   e si aprono passandoci sopra o colpendoli. Dentro: monete, sacchetto di monete, cuore, magnete,

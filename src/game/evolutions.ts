@@ -7,7 +7,7 @@ type Names = [it: string, en: string, es: string, fr: string, zh: string, pl: st
 interface Evo { names: Names; color: string; }
 
 export const EVOLUTION_INFO: Partial<Record<AbilityType, Evo>> = {
-  homing_laser: { names: ['Siluri Protonici', 'Proton Torpedoes', 'Torpedos de Protones', 'Torpilles à Protons', '质子鱼雷', 'Torpedy protonowe'], color: '#ff6b3d' },
+  homing_laser: { names: ['Siluri Protonici', 'Proton Torpedoes', 'Torpedos de Protones', 'Torpilles à Protons', '质子鱼雷', 'Torpedy protonowe'], color: '#5ecbff' },
   photon_gun: { names: ['Siluri Fotonici', 'Photon Torpedoes', 'Torpedos de Fotones', 'Torpilles à Photons', '光子鱼雷', 'Torpedy fotonowe'], color: '#ffd23d' },
   ion_gun: { names: ['Cannone Ionico V-150', 'V-150 Ion Cannon', 'Cañón de Iones V-150', 'Canon Ionique V-150', 'V-150离子炮', 'Jonowe działo oblężnicze'], color: '#5ee7ff' },
   drone_swarm: { names: ['Collettivo Borg', 'Borg Collective', 'Colectivo Borg', 'Collectif Borg', '博格集合体', 'Rój ula'], color: '#4dff88' },
@@ -18,7 +18,7 @@ export const EVOLUTION_INFO: Partial<Record<AbilityType, Evo>> = {
   asteroid_fragment: { names: ['Campo Asteroidi di Hoth', 'Hoth Asteroid Field', 'Campo de Asteroides de Hoth', "Champ d'Astéroïdes de Hoth", '霍斯小行星带', 'Pole lodowych asteroid'], color: '#ffb36b' },
   antimatter_bomb: { names: ['Dispositivo Genesis', 'Genesis Device', 'Dispositivo Génesis', 'Dispositif Genesis', '创世装置', 'Urządzenie Wielkiego Wybuchu'], color: '#ff3df0' },
   laser_swords: { names: ['Spade Laser Jedi', 'Jedi Lightsabers', 'Sables de Luz Jedi', 'Sabres Laser Jedi', '绝地光剑', 'Ostrza plazmowe'], color: '#3dff6e' },
-  kinetic_darts: { names: ['Blaster DL-44', 'DL-44 Blaster', 'Bláster DL-44', 'Blaster DL-44', 'DL-44爆能枪', 'Ciężki blaster'], color: '#ff5050' },
+  kinetic_darts: { names: ['Blaster DL-44', 'DL-44 Blaster', 'Bláster DL-44', 'Blaster DL-44', 'DL-44爆能枪', 'Ciężki blaster'], color: '#ffb02e' },
   meteor: { names: ['Colpo Starkiller', 'Starkiller Strike', 'Golpe Starkiller', 'Frappe Starkiller', '弑星者打击', 'Uderzenie gwiazdołamacza'], color: '#ff7a1a' },
   neutronium_boomerang: { names: ['Glaive di Krull', 'Glaive of Krull', 'Glaive de Krull', 'Glaive de Krull', '克鲁尔战刃', 'Glewia pustki'], color: '#ffe066' },
   orbiting_satellites: { names: ['Anello Halo', 'Halo Ring', 'Anillo Halo', 'Anneau Halo', '光环之环', 'Pierścień orbitalny'], color: '#9be7ff' },

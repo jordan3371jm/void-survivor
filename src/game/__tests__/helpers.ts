@@ -62,3 +62,10 @@ export function withFixedRandom<T>(fn: () => T, value = 0.5): T {
   const real = Math.random; Math.random = () => value;
   try { return fn(); } finally { Math.random = real; }
 }
+
+/** Esegue `fn` con una sequenza casuale ripetibile (sempre la stessa per lo stesso seme). */
+export function withSeed<T>(seed: number, fn: () => T): T {
+  const real = Math.random; let a = seed >>> 0;
+  Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  try { return fn(); } finally { Math.random = real; }
+}

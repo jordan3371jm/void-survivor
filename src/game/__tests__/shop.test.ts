@@ -32,10 +32,10 @@ describe('acquisto in blocco dei potenziamenti', () => {
 
 describe('ritmo dei level up', () => {
   const old = (l: number) => Math.floor(10 + 7 * l + 0.6 * l * l);
-  it('i primi livelli restano rapidi, quelli dal 5 al 12 chiedono piu\' esperienza, poi e\' come prima', () => {
+  it('i primi livelli restano rapidi, quelli dal 5 al 15 chiedono piu\' esperienza, poi e\' come prima', () => {
     expect(expForLevel(2)).toBe(old(2));
-    for (let l = 5; l <= 12; l++) expect(expForLevel(l) / old(l), `livello ${l}`).toBeGreaterThan(1.2);
-    for (const l of [24, 40, 99]) expect(expForLevel(l)).toBe(old(l));
+    for (let l = 5; l <= 15; l++) expect(expForLevel(l) / old(l), `livello ${l}`).toBeGreaterThan(1.3);
+    for (const l of [26, 40, 99]) expect(expForLevel(l)).toBe(old(l));
     for (let l = 2; l < 99; l++) expect(expForLevel(l + 1)).toBeGreaterThan(expForLevel(l));
   });
 });

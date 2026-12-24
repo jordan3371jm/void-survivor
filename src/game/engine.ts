@@ -15,11 +15,13 @@ import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
-import { drawGlow, resetGlowCache } from './glow';
+import { drawDangerVignette, drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
+import { separateEnemies } from './crowd';
+import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
 import { enemyPose, frontGuard, solidify, steerEnemy } from './enemyAI';
 import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP } from './waves';
 export { getAbilityInfo } from './abilityInfo';
@@ -180,7 +182,8 @@ function isLost(c: HTMLCanvasElement): boolean {
 export function resetRenderCaches(): void {
   mipCache = new WeakMap();
   rimCache.clear();
-  bgTile = null;
+  bgTiles.clear();
+  resetSceneryCache();
   resetStageCaches();
   resetGlowCache();
 }
@@ -243,21 +246,25 @@ function rimmed(img: HTMLImageElement, color: string): Drawable | null {
   return c;
 }
 
-/** Sfondo gia' ridotto alla misura del tile e con il velo scuro incluso (si rifa' solo se cambia la misura). */
-let bgTile: { img: HTMLImageElement; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
-function nebulaTile(bg: HTMLImageElement, w: number, h: number): Drawable | null {
+/** Sfondi gia' ridotti alla misura del tile, colorati e con il velo scuro incluso: uno per scenario, due al massimo (il vecchio e il nuovo durante il passaggio). */
+const bgTiles = new Map<number, { w: number; h: number; canvas: HTMLCanvasElement }>();
+function nebulaTile(bg: HTMLImageElement, w: number, h: number, scenery: number): Drawable | null {
   const pw = Math.round(w), ph = Math.round(h);
-  if (bgTile && bgTile.img === bg && bgTile.w === pw && bgTile.h === ph && !isLost(bgTile.canvas)) return bgTile.canvas;
+  const old = bgTiles.get(scenery);
+  if (old && old.w === pw && old.h === ph && !isLost(old.canvas)) return old.canvas;
   const c = makeCanvas(pw, ph);
   const cx = c?.getContext('2d');
   if (!c || !cx) return null;
   cx.imageSmoothingQuality = 'high';
   cx.drawImage(bg, 0, 0, pw, ph);
+  const { tint, strength } = SCENERIES[scenery];
+  if (tint) { cx.globalCompositeOperation = 'color'; cx.globalAlpha = strength; cx.fillStyle = tint; cx.fillRect(0, 0, pw, ph); cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1; }
   // velo scuro: lo sfondo resta bello ma non compete con nemici e proiettili
   cx.fillStyle = 'rgba(4, 5, 14, 0.28)';
   cx.fillRect(0, 0, pw, ph);
   cacheCtx.set(c, cx);
-  bgTile = { img: bg, w: pw, h: ph, canvas: c };
+  bgTiles.delete(scenery); while (bgTiles.size >= 2) bgTiles.delete(bgTiles.keys().next().value!);
+  bgTiles.set(scenery, { w: pw, h: ph, canvas: c });
   return c;
 }
 
@@ -301,14 +308,14 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
 }
 
 /** Sfondo nebulosa: immagine ripetibile senza cuciture, con parallasse lenta e velo scuro per far risaltare il gioco. */
-function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number; y: number }, width: number, height: number): boolean {
+function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number; y: number }, width: number, height: number, scenery: number): boolean {
   const bg = loadImage('bg_nebula.webp');
   if (!bg) return false;
   const s = Math.max(0.75, Math.min(width, height) / 1100);
   const tw = bg.naturalWidth * s, th = bg.naturalHeight * s;
   const offX = ((camera.x * 0.08) % tw + tw) % tw, offY = ((camera.y * 0.08) % th + th) % th;
   const ds = deviceScale(ctx);
-  const tile = nebulaTile(bg, (tw + 1) * ds, (th + 1) * ds);
+  const tile = nebulaTile(bg, (tw + 1) * ds, (th + 1) * ds, scenery);
   if (!tile) return false;
   for (let y = -offY; y < height; y += th) {
     for (let x = -offX; x < width; x += tw) ctx.drawImage(tile, Math.round(x * ds) / ds, Math.round(y * ds) / ds, tile.width / ds, tile.height / ds);
@@ -326,6 +333,7 @@ preloadSprites();
 export const EXTRA_START_ABILITY: Partial<Record<ShipType, AbilityType>> = { sleigh_ship: 'antimatter_bomb', shield_ship: 'photon_gun' };
 
 export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal'): GameState {
+  getShipSprite(shipType); // subito: altrimenti nei primi istanti si vede il disegno di riserva
   preloadStage(gameMode === 'christmas');
   const stars: Star[] = [];
   for (let i = 0; i < 100; i++) {
@@ -1368,6 +1376,7 @@ export function updateGame(state: GameState, dt: number): void {
   state.wave = Math.floor(state.waveTimer / 30) + 1;
   
   const { player } = state;
+  const hpBefore = player.hp;
   if (state.endTimer === undefined) updateSpawns(state, gameDt); else updateEnding(state, dt);
   updatePlayerMovement(state, gameDt);
   processAbilities(state, gameDt);
@@ -1375,7 +1384,9 @@ export function updateGame(state: GameState, dt: number): void {
   updateEnemies(state, gameDt);
   updateBossHazards(state, gameDt);
   enemyGrid.build(state.enemies);
+  separateEnemies(state, enemyGrid, gameDt);
   updateProjectiles(state, gameDt);
+  updateScenery(state, gameDt);
   for (const p of state.particles) { p.pos.x += p.vel.x * gameDt; p.pos.y += p.vel.y * gameDt; p.vel.x *= 0.95; p.vel.y *= 0.95; p.life -= gameDt; }
   updateFx(state, gameDt);
   for (const dmgNum of state.damageNumbers) { dmgNum.lifetime -= gameDt; dmgNum.pos.y -= 30 * gameDt; }
@@ -1392,6 +1403,10 @@ export function updateGame(state: GameState, dt: number): void {
   }
   updatePickups(state, gameDt, upgradeAbility, () => applyPassiveAbilities(player), playShoot);
   updateCrates(state, gameDt, playShoot);
+  // colpo subito in questo frame: bordo rosso, piu' intenso se il colpo e' grosso
+  const lost = (hpBefore - player.hp) / Math.max(1, player.maxHp);
+  state.hurt = Math.max(0, (state.hurt || 0) - dt * 1.9);
+  if (lost > 0) state.hurt = Math.max(state.hurt, Math.min(1, 0.5 + lost * 3));
   if (state.stasisTimer) state.stasisTimer = Math.max(0, state.stasisTimer - gameDt);
   if (state.bombFlash) state.bombFlash = Math.max(0, state.bombFlash - gameDt * 2.2);
   if (player.exp >= player.expToNext && !state.levelUpPending && state.endTimer === undefined) {
@@ -1529,11 +1544,11 @@ export function updateGame(state: GameState, dt: number): void {
 }
 
 /**
- * Esperienza per passare al livello successivo. Tra il 5 e il 20 ne serve di piu' della curva di base: nei minuti 1-3
- * si saliva di livello ogni 8 secondi e la scelta interrompeva di continuo la partita. Dal 22 in poi e' come prima.
+ * Esperienza per passare al livello successivo. Tra il 3 e il 25 ne serve di piu' della curva di base: nei minuti 1-3
+ * si saliva di livello ogni 8 secondi e la scelta interrompeva di continuo la partita. Dal 26 in poi e' come prima.
  */
 export function expForLevel(level: number): number {
-  const slow = level > 2 && level < 22 ? 9 * (level - 2) * (1 - level / 22) : 0;
+  const slow = level > 2 && level < 26 ? 22 * (level - 2) * (1 - level / 26) : 0;
   return Math.floor(10 + 7 * level + 0.6 * level * level + slow);
 }
 
@@ -1740,7 +1755,13 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   const xmasStage = state.gameMode === 'christmas';
   // Evento di Natale: spazio natalizio (nebulosa rossa e verde, pianeta ghiacciato, decorazioni che fluttuano)
   if (xmasStage) drawChristmasStage(ctx, state, width, height, scaleFactor);
-  else drawNebulaBackground(ctx, camera, width, height);
+  else {
+    // scenario attuale; subito dopo un boss quello nuovo compare in dissolvenza sopra il vecchio
+    const sc = state.scenery || { from: 0, to: 0, k: 1 };
+    if (sc.k < 1) { drawNebulaBackground(ctx, camera, width, height, sc.from); drawPlanet(ctx, state, sc.from, width, height, 1 - sc.k); }
+    ctx.globalAlpha = sc.k; drawNebulaBackground(ctx, camera, width, height, sc.to); ctx.globalAlpha = 1;
+    drawPlanet(ctx, state, sc.to, width, height, sc.k);
+  }
   // stelle vicine in primo piano (parallasse piu' veloce dello sfondo = profondita')
   for (let i = 0; i < state.stars.length; i += 2) {
     const star = state.stars[i];
@@ -2055,7 +2076,9 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       // Immagine dell'astronave (public/assets/ships). Se manca, si usa il disegno vettoriale qui sotto.
       const shipSize = r * 3.4;
       ctx.shadowColor = 'rgba(0, 200, 255, 0.35)'; ctx.shadowBlur = 12;
-      drawSprite(ctx, shipSprite, -shipSize / 2, -shipSize / 2, shipSize, shipSize);
+      // contorno chiaro: molte navi sono scure e si perdevano tra nemici ed effetti
+      const rim = rimmed(shipSprite, '#a8f4ff'), rs = shipSize * (1 + RIM_PAD * 2);
+      if (rim) drawSprite(ctx, rim, -rs / 2, -rs / 2, rs, rs); else drawSprite(ctx, shipSprite, -shipSize / 2, -shipSize / 2, shipSize, shipSize);
       ctx.shadowBlur = 0;
     } else if (ship === 'fire_ship') {
       // G'quan Heavy Cruiser - corpo allungato con fiamme
@@ -2338,6 +2361,9 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     g.addColorStop(0, 'rgba(90, 200, 255, 0)'); g.addColorStop(1, `rgba(90, 200, 255, ${0.22 + 0.06 * Math.sin(state.time * 5)})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
   }
+  // bordo rosso: lampo quando si viene colpiti, battito lento sotto il 30% di vita
+  const lowHp = state.player.hp > 0 && state.player.hp < state.player.maxHp * 0.3 ? 0.3 + 0.16 * Math.sin(state.time * 5.5) : 0;
+  drawDangerVignette(ctx, width, height, Math.max(lowHp, (state.hurt || 0) * 0.75));
   if ((state.bombFlash || 0) > 0) { ctx.fillStyle = `rgba(255, 248, 230, ${0.8 * (state.bombFlash || 0)})`; ctx.fillRect(0, 0, width, height); }
   ctx.save();
   ctx.textBaseline = 'middle';
