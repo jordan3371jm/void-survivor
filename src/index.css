@@ -1722,6 +1722,7 @@ svg { flex-shrink: 0; }
   .vs-mode-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
   .vs-mode-grid--5 .vs-mode-planet { width: 50px !important; height: 50px !important; }
   .vs-mode-grid--5 .vs-mode-title { font-size: 0.74rem; }
+  .vs-mode-grid--5 .vs-mode-progress-label { flex-direction: column; align-items: center; gap: 2px; }
   .vs-mode-grid--5 .vs-mode-desc { display: none; } /* cinque schede: resta spazio per il pulsante GIOCA */
 }
 .vs-sector-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; width: 100%; max-width: 1080px; }
@@ -1757,6 +1758,7 @@ svg { flex-shrink: 0; }
 @media (max-width: 360px) {
   .vs-modal--game .vs-btn-row .vs-btn--lg { font-size: 0.76rem; gap: 5px; padding: 0 6px; }
   .vs-sector-card { gap: 9px; padding: 9px; }
+  .vs-lang-grid > button { padding-inline: 3px; font-size: 0.74rem; letter-spacing: -0.01em; }
   .vs-sector-planet canvas { width: 54px !important; height: 54px !important; }
   .vs-sector-name { font-size: 0.85rem; overflow-wrap: anywhere; }
   .vs-sector-cta { min-width: 0; padding: 0 9px; font-size: 0.82rem; }
