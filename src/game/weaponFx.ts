@@ -196,7 +196,7 @@ export function drawGravityWaves(ctx: Ctx, waves: GravityWave[], time: number): 
 }
 
 /** Contorno irregolare che respira (pozze di acido). */
-function blob(ctx: Ctx, x: number, y: number, r: number, seed: number, time: number): void {
+export function blob(ctx: Ctx, x: number, y: number, r: number, seed: number, time: number): void {
   const N = 10, px: number[] = [], py: number[] = [];
   for (let i = 0; i < N; i++) { const a = i / N * TAU, q = r * (0.86 + 0.16 * noise(seed, i) + 0.05 * Math.sin(time * 3 + i * 1.7)); px.push(x + Math.cos(a) * q); py.push(y + Math.sin(a) * q); }
   // curve morbide: ogni punto fa da controllo, si passa per i punti di mezzo

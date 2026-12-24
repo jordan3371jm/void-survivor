@@ -82,6 +82,9 @@ function danger(state: GameState, q: Vector2, tau: number, enemies: GameState['e
       const d = Math.hypot(q.x - h.x, q.y - h.y);
       const m = h.radius + pr + 22;
       if (d < m) c += w * (0.5 + 0.5 * (1 - d / m));
+    } else if (h.kind === 'cone') {
+      const d = Math.hypot(q.x - h.x, q.y - h.y), a = Math.atan2(q.y - h.y, q.x - h.x) - h.angle;
+      if (!h.hit && d < h.radius + pr + 22 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < h.spread / 2 + 0.25) c += w * 0.8;
     } else if (h.kind === 'ring') {
       if (h.hit) continue;
       const grow = Math.max(0, tau - Math.max(0, tActive));

@@ -433,6 +433,10 @@ export interface GameState {
   eventBanner?: { text: string; t: number } | null;
   /** effetti visivi di breve durata (colpi, esplosioni, entrata e morte dei boss) */
   fx?: Fx[];
+  /** ultimo boss sconfitto: secondi che mancano alla schermata di vittoria (si vede l'esplosione) */
+  endTimer?: number;
+  /** secondi di rallentatore rimasti (morte di un boss) */
+  slowMo?: number;
 }
 
 /** Materia di un nemico: decide come va in pezzi. */

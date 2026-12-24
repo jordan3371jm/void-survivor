@@ -6,7 +6,7 @@ import type { ChestReward } from './types';
 import { GameState, Player, Enemy, Projectile, Particle, ExpOrb, Star, Nebula, Ability, AbilityType, LevelUpChoice, Vector2, EnemyType, ShipType, DamageNumber, GameMode } from './types';
 import { playShoot, playPassiveSound, playHit } from './audio';
 import { getAbilityInfo } from './abilityInfo';
-import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura, bossPose, drawBossPoseFx } from './bosses';
+import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura, bossPose, drawBossPoseFx, drawBossGhosts, startBossEntrance } from './bosses';
 import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
 import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
@@ -16,7 +16,8 @@ import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
 import { resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
-import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle } from './christmas';
+import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
+import { drawMiniGear } from './miniFx';
 export { getAbilityInfo } from './abilityInfo';
 
 let idCounter = 0;
@@ -55,10 +56,10 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   parasite: { file: 'parasite', scale: 1.35, mode: 'spin' },
   swarm: { file: 'swarm', scale: 1.7, mode: 'up' },
   guardian: { file: 'guardian.svg', scale: 1.5, mode: 'fixed' },
-  mini_sentinel: { file: 'drone_sentinel', scale: 1.5, mode: 'fixed' },
-  mini_hunter: { file: 'star_scorpion', scale: 1.6, mode: 'down' },
-  mini_warden: { file: 'cosmic_squid', scale: 1.7, mode: 'up' },
-  mini_reaper: { file: 'void_spider', scale: 1.7, mode: 'up' },
+  mini_sentinel: { file: 'drone_sentinel', scale: 1.7, mode: 'fixed' },
+  mini_hunter: { file: 'star_scorpion', scale: 1.8, mode: 'down' },
+  mini_warden: { file: 'cosmic_squid', scale: 1.9, mode: 'up' },
+  mini_reaper: { file: 'void_spider', scale: 1.9, mode: 'up' },
   boss_death_star: { file: 'boss_death_star', scale: 1.1, mode: 'fixed' },
   boss_xenomorph: { file: 'boss_xenomorph', scale: 1.25, mode: 'fixed' },
   boss_cthulhu: { file: 'boss_cthulhu', scale: 1.25, mode: 'fixed' },
@@ -918,11 +919,12 @@ function updateSpawns(state: GameState, gameDt: number): void {
     // Modalità Boss Rush: spawn solo boss in sequenza
     if (!state.bossActive && !state.enemies.some(e => e.isBoss) && state.bossRushIndex < BOSS_ORDER.length) {
       const selectedBoss = BOSS_ORDER[state.bossRushIndex];
-      state.enemies.push(spawnEnemy(state, selectedBoss));
+      const boss = spawnEnemy(state, selectedBoss); state.enemies.push(boss);
       state.bossActive = true;
       state.currentBossType = selectedBoss;
       state.bossNameTimer = 3.0;
       state.screenShake = 0.5;
+      startBossEntrance(state, boss);
     }
   } else {
     // Modalità normale o endless
@@ -943,11 +945,12 @@ function updateSpawns(state: GameState, gameDt: number): void {
       }
       
       const selectedBoss = BOSS_ORDER[bossIndex];
-      state.enemies.push(spawnEnemy(state, selectedBoss));
+      const boss = spawnEnemy(state, selectedBoss); state.enemies.push(boss);
       state.bossActive = true;
       state.currentBossType = selectedBoss;
       state.bossNameTimer = 3.0;
       state.screenShake = 0.5;
+      startBossEntrance(state, boss);
     }
   }
   // Spawn nemici normali (solo in modalità normale e endless, non in boss_rush)
@@ -1235,6 +1238,27 @@ function updateProjectiles(state: GameState, gameDt: number): void {
   }
 }
 
+/** Secondi tra la morte dell'ultimo boss e la schermata di vittoria. */
+const ENDING_TIME = 2.7;
+
+/** Il boss che, sconfitto, fa vincere la partita (Orrore Cosmico, l'ottavo della Boss Rush, Babbo Natale). */
+function isFinalBoss(state: GameState, e: Enemy): boolean {
+  if (state.gameMode === 'boss_rush') return state.bossRushIndex + 1 >= BOSS_ORDER.length;
+  return (state.gameMode === 'normal' && e.type === 'boss_cosmic_horror') || (state.gameMode === 'christmas' && e.type === 'boss_santa');
+}
+
+/** Dopo l'ultimo boss: la nave e' al sicuro, l'onda dell'esplosione spazza via i nemici rimasti, poi la partita finisce. */
+function updateEnding(state: GameState, dt: number): void {
+  const p = state.player; p.hp = Math.max(1, p.hp); p.invincibleTimer = Math.max(p.invincibleTimer, 1.5);
+  state.endTimer! -= dt;
+  const blast = state.fx?.find(f => f.kind === 'bossdeath');
+  if (blast && blast.t > blast.dur * 0.46) {
+    const r = (blast.t - blast.dur * 0.46) * 900;
+    for (const e of state.enemies) if (Math.hypot(e.pos.x - blast.x, e.pos.y - blast.y) < r) e.hp = 0;
+  }
+  if (state.endTimer! <= 0) state.gameOver = true;
+}
+
 /** Esplosione di un nemico: grande per i mini boss, con il corpo che va in pezzi per i boss. */
 function deathFx(state: GameState, e: Enemy): void {
   const o = { color: burstColor(e.type, e.color), matter: matterOf(e.type), size: e.radius * 1.15, angle: (e.pos.x + e.pos.y) % 6.28 };
@@ -1249,7 +1273,9 @@ export function updateGame(state: GameState, dt: number): void {
   // Il timer del gioco accumula il tempo REALE (non influenzato dal speed multiplier)
   state.time += dt;
   // Applica speed multiplier per il gameplay
-  const gameDt = dt * state.speedMultiplier;
+  // Rallentatore breve quando esplode un boss
+  if (state.slowMo) state.slowMo = Math.max(0, state.slowMo - dt);
+  const gameDt = dt * state.speedMultiplier * (state.slowMo ? 0.35 : 1);
   // Il timer speed boost viene gestito in App.tsx in tempo reale (non influenzato dal speed multiplier)
   state.waveTimer += gameDt; state.screenShake = Math.max(0, state.screenShake - gameDt);
   
@@ -1262,8 +1288,8 @@ export function updateGame(state: GameState, dt: number): void {
   // Calcola la durata dell'ondata in base al speed multiplier
   state.wave = Math.floor(state.waveTimer / 30) + 1;
   
-  updateSpawns(state, gameDt);
   const { player } = state;
+  if (state.endTimer === undefined) updateSpawns(state, gameDt); else updateEnding(state, dt);
   updatePlayerMovement(state, gameDt);
   processAbilities(state, gameDt);
   updateProbes(state, gameDt);
@@ -1289,7 +1315,7 @@ export function updateGame(state: GameState, dt: number): void {
   updateCrates(state, gameDt, playShoot);
   if (state.stasisTimer) state.stasisTimer = Math.max(0, state.stasisTimer - gameDt);
   if (state.bombFlash) state.bombFlash = Math.max(0, state.bombFlash - gameDt * 2.2);
-  if (player.exp >= player.expToNext && !state.levelUpPending) {
+  if (player.exp >= player.expToNext && !state.levelUpPending && state.endTimer === undefined) {
     if (player.level < 100) { 
       player.exp -= player.expToNext; 
       player.level++; 
@@ -1309,11 +1335,12 @@ export function updateGame(state: GameState, dt: number): void {
       state.coinsEarned += coinsReward;
       if (e.isBoss) { 
         state.diamondsEarned += 3; 
-        state.bossActive = false; 
+        state.bossActive = false; state.slowMo = 0.5;
         state.bossesDefeated = (state.bossesDefeated || 0) + 1;
         clearBossHazards(state, e.id);
         // ricompense del boss: scrigno del tesoro, un cuore e un "rigenera" in piu'
-        if (!state.gameOver) { spawnPickup(state, e.pos, 'chest'); spawnPickup(state, { x: e.pos.x + 60, y: e.pos.y }, 'heart'); }
+        const final = isFinalBoss(state, e);
+        if (!final) { spawnPickup(state, e.pos, 'chest'); spawnPickup(state, { x: e.pos.x + 60, y: e.pos.y }, 'heart'); }
         state.rerolls = (state.rerolls || 0) + 1;
         state.screenShake = 0.8; 
         spawnParticles(state, e.pos, '#ffff00', 20); 
@@ -1322,21 +1349,10 @@ export function updateGame(state: GameState, dt: number): void {
         if (state.gameMode === 'boss_rush') {
           state.bossRushIndex++;
           state.score += 5000; // Bonus punti per ogni boss sconfitto
-          if (state.bossRushIndex >= BOSS_ORDER.length) { state.gameOver = true; state.victory = true; state.score += 10000; } // tutti i boss sconfitti: vittoria
         }
         
-        // Modalità Normale: vittoria quando si sconfigge il boss finale all'onda 40
-        // Evento di Natale: vittoria quando cade Babbo Natale (ondata 15)
-        if (state.gameMode === 'christmas' && e.type === 'boss_santa') {
-          state.gameOver = true;
-          state.victory = true;
-          state.score += 10000;
-        }
-        if (state.gameMode === 'normal' && e.type === 'boss_cosmic_horror') {
-          state.gameOver = true;
-          state.victory = true;
-          state.score += 10000; // Bonus vittoria
-        }
+        // Ultimo boss: la vittoria e' decisa subito, la schermata finale arriva dopo l'esplosione
+        if (final) { state.victory = true; state.endTimer = ENDING_TIME; state.score += 10000; }
         
         // Assorbi tutta l'EXP presente sul campo quando muore un boss
         let totalExpFromOrbs = 0;
@@ -1426,7 +1442,8 @@ export function updateGame(state: GameState, dt: number): void {
   if (state.stormHitboxes.length > 20) state.stormHitboxes.splice(0, state.stormHitboxes.length - 20);
   if (state.gravityWaves.length > 5) state.gravityWaves.splice(0, state.gravityWaves.length - 5);
   if (state.drones.length > 15) state.drones.splice(0, state.drones.length - 15);
-  if (player.hp <= 0) {
+  if (state.endTimer !== undefined) player.hp = Math.max(1, player.hp);
+  else if (player.hp <= 0) {
     if (!state.reviveUsed) { state.revivePending = true; player.hp = 0; }
     else { state.gameOver = true; }
   }
@@ -1676,19 +1693,23 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   for (const enemy of state.enemies) {
     // i boss restano sempre disegnati (aure e attacchi grandi); per gli altri basta un margine ampio
     if (!enemy.isBoss && !inView(enemy.pos.x, enemy.pos.y, enemy.radius * 2.5 + 40)) { (enemy as { __lastHp?: number }).__lastHp = enemy.hp; continue; }
+    if (enemy.isBoss || enemy.isMini) drawBossGhosts(ctx, enemy, () => drawEnemySprite(ctx, { ...enemy, __lastHp: enemy.hp, __flash: 0 } as Enemy, state));
     ctx.save(); ctx.translate(enemy.pos.x, enemy.pos.y);
     ctx.fillStyle = enemy.color;
-    if (enemy.isBoss) drawBossAura(ctx, enemy, state.time);
-    if (enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(0, 0, enemy.radius * 0.4, 0, 0, enemy.radius * 1.7); g.addColorStop(0, enemy.color + '55'); g.addColorStop(1, enemy.color + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.7, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     // pose animate dei boss (salto, giravolta, sparizione...): trasformano solo lo sprite
     const pose = enemy.isBoss || enemy.isMini ? bossPose(enemy, state.time) : null;
-    if (pose) { ctx.save(); ctx.translate(pose.dx, -pose.lift); ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha = pose.alpha; }
+    if (enemy.isBoss && !(pose && pose.alpha < 0.3)) drawBossAura(ctx, enemy, state.time);
+    if (enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(0, 0, enemy.radius * 0.4, 0, 0, enemy.radius * 1.7); g.addColorStop(0, enemy.color + '55'); g.addColorStop(1, enemy.color + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.7, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    const facing = enemy.isMini ? angle(enemy.pos, player.pos) : 0;
+    if (pose) { ctx.save(); ctx.translate(pose.dx, -pose.lift); if (pose.ss) { ctx.rotate(pose.sa); ctx.scale(1 + pose.ss, 1 - pose.ss * 0.55); ctx.rotate(-pose.sa); } ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha = pose.alpha; }
+    if (enemy.isMini) drawMiniGear(ctx, enemy, state.time, 'back', facing);
     const spriteDrawn = !pose || pose.alpha > 0.01 ? drawEnemySprite(ctx, enemy, state) : true;
+    if (enemy.isMini) drawMiniGear(ctx, enemy, state.time, 'front', facing);
     if (pose) { ctx.restore(); drawBossPoseFx(ctx, enemy, state.time); }
     if (stasisOn && spriteDrawn && !enemy.isBoss && !enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(110, 210, 255, 0.3)'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     if (spriteDrawn) {
       if (pose && pose.alpha < 0.3) { ctx.restore(); continue; }
-      if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
+      if (enemy.isMini) drawEnemyBar(ctx, enemy.radius * 2.2, -enemy.radius * (isChristmasType(enemy.type) ? 1 : 1.75) - 16, 6, enemy.hp / enemy.maxHp, enemy.color, enemy.color);
       if (enemy.isBoss) drawEnemyBar(ctx, enemy.radius * 2, -enemy.radius - 16, 8, enemy.hp / enemy.maxHp, '#ff2d55', '#ff9a3d');
       ctx.restore();
       continue;
@@ -2416,6 +2437,12 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     const alpha = Math.min(1, state.bossNameTimer);
     const bossName = christmasName(state.currentBossType, lang) || (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'en' ? getBossNameEN(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : getBossNameZH(state.currentBossType));
     ctx.save(); ctx.globalAlpha = alpha;
+    // I boss normali entrano da un varco vicino alla nave: la fascia sta in alto (sotto la nave sui telefoni in
+    // verticale, dove il boss arriva dall'alto) per non coprire ne' lui ne' il giocatore
+    if (!isChristmasType(state.currentBossType)) {
+      const k = Math.min(1, height / 560), y = height > width ? height * 0.7 : Math.max(height * 0.25, 74 + 66 * k);
+      ctx.translate(width / 2, y); ctx.scale(k, k); ctx.translate(-width / 2, -(height / 2 - 50));
+    }
     // su schermi stretti il titolo del boss viene rimpicciolito per non uscire dallo schermo
     const introScale = Math.min(1, width / 760);
     if (introScale < 1) { ctx.translate(width / 2, height / 2 - 50); ctx.scale(introScale, introScale); ctx.translate(-width / 2, -(height / 2 - 50)); }

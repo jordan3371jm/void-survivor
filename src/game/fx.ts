@@ -63,8 +63,10 @@ const easeOut = (k: number) => 1 - (1 - k) * (1 - k) * (1 - k);
 
 function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, w: number, color: string, a: number): void {
   if (r <= 0 || a <= 0) return;
-  ctx.globalAlpha = a; ctx.strokeStyle = color; ctx.lineWidth = Math.max(0.5, w);
-  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+  // alone largo e tenue piu' bordo sottile: un'onda di luce, non un cerchio pieno
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.strokeStyle = color;
+  ctx.globalAlpha = a * 0.28; ctx.lineWidth = Math.max(0.5, w); ctx.stroke();
+  ctx.globalAlpha = a; ctx.lineWidth = Math.max(0.5, w * 0.28); ctx.stroke();
 }
 
 /** Scintille: tratti che partono dal centro e rallentano. spread = ampiezza del ventaglio intorno ad `angle`. */
@@ -197,16 +199,15 @@ export function drawFx(ctx: CanvasRenderingContext2D, state: GameState, layer: '
       case 'burst': drawBurst(ctx, f, low); break;
       case 'ring':
         ctx.globalCompositeOperation = 'lighter';
-        ring(ctx, f.x, f.y, f.size * e, f.size * 0.12 * (1 - k), f.color, (1 - k) * 0.9);
-        ring(ctx, f.x, f.y, f.size * e * 0.92, f.size * 0.04 * (1 - k), '#ffffff', (1 - k) * 0.8); break;
+        ring(ctx, f.x, f.y, f.size * e, f.size * 0.09 * (1 - k), f.color, (1 - k) * 0.9);
+        ring(ctx, f.x, f.y, f.size * e * 0.94, f.size * 0.03 * (1 - k), '#ffffff', (1 - k) * 0.7); break;
       case 'impact': {
         // bruciatura che si spegne + onda a terra
         ctx.globalAlpha = (1 - k) * 0.6; const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.size);
         g.addColorStop(0, rgba(shade(f.color, 0.3), 0.9)); g.addColorStop(0.5, rgba(shade(f.color, -0.5), 0.7)); g.addColorStop(1, 'rgba(10,4,0,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, TAU); ctx.fill();
         ctx.globalCompositeOperation = 'lighter'; if (k < 0.35) { ctx.globalAlpha = 1 - k / 0.35; drawGlow(ctx, f.x, f.y, f.size * (0.9 + 0.6 * e), f.color); }
-        ring(ctx, f.x, f.y, f.size * (0.3 + 1.1 * e), f.size * 0.22 * (1 - k), f.color, (1 - k) * 0.4);
-        ring(ctx, f.x, f.y, f.size * (0.3 + 1.1 * e), f.size * 0.06 * (1 - k), '#fff0d0', (1 - k) * 0.9);
+        ring(ctx, f.x, f.y, f.size * (0.3 + 1.1 * e), f.size * 0.24 * (1 - k), f.color, 1 - k);
         sparks(ctx, f, low ? 6 : 14, f.size * 1.5, f.size * 0.3, 2.6, shade(f.color, 0.4)); break;
       }
       case 'block':
