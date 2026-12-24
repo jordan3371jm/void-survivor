@@ -36,3 +36,23 @@ export const VETERAN_EXP = 1.6;
 export function isVeteran(type: EnemyType, time: number): boolean {
   return time >= EARLY[EARLY.length - 1].until && !BASE_LATE.has(type) && type !== 'swarm' && LATE.some(g => g.includes(type));
 }
+
+/**
+ * Apertura della partita: cosa succede nei primi due minuti, oltre ai nemici casuali.
+ * Prima il campo restava vuoto per una decina di secondi (i nemici nascono fuori schermo e sono lenti) e il primo
+ * mini boss arrivava dopo un minuto: molti giocatori chiudevano il gioco prima di vedere un boss.
+ * Quasi tutti i nemici in piu' sono piccoli e danno poca esperienza, cosi' i level up non accelerano.
+ */
+export type OpeningStep = { at: number; kind: 'near' | 'stream' | 'mini' | 'swarm'; n: number };
+export const OPENING: OpeningStep[] = [
+  { at: 0.3, kind: 'near', n: 9 },
+  { at: 7, kind: 'stream', n: 12 },
+  { at: 15, kind: 'stream', n: 14 },
+  { at: 24, kind: 'stream', n: 16 },
+  { at: 35, kind: 'mini', n: 1 },
+  { at: 46, kind: 'stream', n: 16 },
+  { at: 62, kind: 'swarm', n: 24 },
+  { at: 80, kind: 'stream', n: 18 },
+];
+/** Vita del primo mini boss: poco piu' di meta' di quella normale, si abbatte in una decina di secondi. */
+export const FIRST_MINI_HP = 95;

@@ -44,7 +44,7 @@ export function run(s: GameState, seconds: number, each?: (s: GameState) => void
 export function emptyState(mode: GameState['gameMode'] = 'normal'): GameState {
   const s = createInitialState('starter', mode);
   s.player.abilities = []; s.enemies = []; s.projectiles = [];
-  s.nextBossWave = 999; s.bossSpawnCount = 1;
+  s.nextBossWave = 999; s.bossSpawnCount = 1; s.openingStep = 999;
   return s;
 }
 

@@ -23,7 +23,7 @@ import { SHIP_BONUS } from './ships';
 import { separateEnemies } from './crowd';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
 import { enemyPose, frontGuard, solidify, steerEnemy } from './enemyAI';
-import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP } from './waves';
+import { enemyPool, isVeteran, VETERAN_EXP, VETERAN_HP, FIRST_MINI_HP, OPENING } from './waves';
 export { getAbilityInfo } from './abilityInfo';
 
 let idCounter = 0;
@@ -952,6 +952,8 @@ const KNOCKBACK = 6;
  * Accerchiamento: un anello di nemici compare tutto intorno alla nave e si stringe.
  * Bisogna aprirsi un varco (come gli eventi "a cerchio" dei giochi survivor).
  */
+const MINIS: EnemyType[] = ['mini_sentinel', 'mini_hunter', 'mini_warden', 'mini_reaper'];
+
 function spawnRing(state: GameState, type: EnemyType, n: number): void {
   const R = 640;
   const count = Math.min(n, enemyRoom(state));
@@ -966,6 +968,32 @@ function spawnRing(state: GameState, type: EnemyType, n: number): void {
   }
   state.eventBanner = { text: 'ring', t: 3 };
   playShoot('boss_roar');
+}
+
+/** Mette in campo un mini boss con il suo annuncio. `hp`: vita fissa, altrimenti quella del tipo. */
+function spawnMini(state: GameState, type: EnemyType, hp?: number): void {
+  const m = spawnEnemy(state, type); m.isMini = true; if (hp) m.hp = m.maxHp = hp; state.enemies.push(m);
+  state.eventBanner = { text: type, t: 3 };
+  state.screenShake = Math.max(state.screenShake, 0.3);
+}
+
+/** Primi due minuti: vedi OPENING in waves.ts. */
+function updateOpening(state: GameState, firstMini: EnemyType, miniHp: number): void {
+  for (let step = OPENING[state.openingStep || 0]; step && state.time >= step.at; step = OPENING[state.openingStep]) {
+    state.openingStep = (state.openingStep || 0) + 1;
+    const a = Math.random() * Math.PI * 2;
+    if (step.kind === 'mini') spawnMini(state, firstMini, miniHp);
+    else if (step.kind === 'near') {
+      // gia' ai bordi dello schermo: si comincia a sparare subito
+      const zoom = getWorldZoom(window.innerWidth), R = Math.max(260, Math.min(430, Math.min(window.innerWidth, window.innerHeight) * 0.6 / zoom));
+      const types = enemyPool(0, 1).filter(t => t !== 'swarm');
+      for (let i = 0; i < step.n; i++) { const e = spawnEnemy(state, types[i % types.length]), b = a + (i + Math.random() * 0.5) / step.n * Math.PI * 2; e.pos = { x: state.player.pos.x + Math.cos(b) * R, y: state.player.pos.y + Math.sin(b) * R }; state.enemies.push(e); }
+    } else {
+      const groups = step.kind === 'swarm' ? 3 : 1;
+      for (let g = 0; g < groups; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 1.6, a: a + g * 0.9, n: Math.round(step.n / groups) }];
+      if (step.kind === 'swarm') { state.eventBanner = { text: 'swarm', t: 3 }; playShoot('boss_roar'); }
+    }
+  }
 }
 
 function updateSpawns(state: GameState, gameDt: number): void {
@@ -1052,15 +1080,10 @@ function updateSpawns(state: GameState, gameDt: number): void {
     }
     // accerchiamento nelle ondate 7, 12, 17, 22 ... (e oltre in endless)
     if (w >= 7 && w % 5 === 2) spawnRing(state, w >= 22 ? 'cosmic_squid' : 'star_jelly', Math.min(44, 26 + w));
-    // mini boss nelle ondate 3, 8, 13, 18, 23, 28, 33, 38 (e oltre in endless)
-    if (w >= 3 && w % 5 === 3) {
-      const minis: EnemyType[] = ['mini_sentinel', 'mini_hunter', 'mini_warden', 'mini_reaper'];
-      const mt = minis[Math.floor((w - 3) / 5) % minis.length];
-      const m = spawnEnemy(state, mt); m.isMini = true; state.enemies.push(m);
-      state.eventBanner = { text: mt, t: 3 };
-      state.screenShake = Math.max(state.screenShake, 0.3);
-    }
+    // mini boss nelle ondate 8, 13, 18, 23, 28, 33, 38 (e oltre in endless); il primo arriva con l'apertura, a 35 secondi
+    if (w > 3 && w % 5 === 3) spawnMini(state, MINIS[Math.floor((w - 3) / 5) % MINIS.length]);
   }
+  if (state.gameMode !== 'boss_rush') updateOpening(state, MINIS[0], FIRST_MINI_HP);
   // gli sciami arrivano a gruppi compatti da una direzione
   if (state.pendingSwarms?.length) {
     const ready = state.pendingSwarms.filter(s => state.time >= s.at);
@@ -1469,7 +1492,7 @@ export function updateGame(state: GameState, dt: number): void {
         state.coinsEarned += 20 + state.wave * 2; state.diamondsEarned += 1;
         for (let i = 0; i < 4; i++) spawnExpOrb(state, { x: e.pos.x + (Math.random() - 0.5) * 80, y: e.pos.y + (Math.random() - 0.5) * 80 }, 6 + Math.floor(state.wave / 2));
         if (state.endTimer === undefined) spawnPickup(state, e.pos, 'chest'); // anche i mini boss lasciano uno scrigno (evoluzioni)
-        spawnPickup(state, { x: e.pos.x + 50, y: e.pos.y }, Math.random() < 0.5 ? 'heart' : 'magnet');
+        spawnPickup(state, { x: e.pos.x + 50, y: e.pos.y }, state.wave <= 3 || Math.random() < 0.5 ? 'heart' : 'magnet'); // il primo lascia sempre un cuore: e' il momento in cui si e' piu' deboli
         state.screenShake = Math.max(state.screenShake, 0.4); spawnParticles(state, e.pos, e.color, 16);
       }
       else if (e.type === 'guardian' && Math.random() < 0.3) state.diamondsEarned += 1;
