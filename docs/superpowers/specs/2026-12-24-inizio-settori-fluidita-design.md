@@ -1,14 +1,12 @@
 # 1.20.0: inizio partita, Settori, fluidità, fine partita, acquisti
 
 ## Perché
-Dati Playgama di dicembre (86 giocatori, tolti lo strumento di prova e 4 utenti molto assidui):
-- 44 hanno chiuso una partita prima del primo boss senza essere morti; di 32 non si vedono altre partite;
-- negli stessi giorni arrivano a 3 minuti 5 giocatori su 16 in Normale e 28 su 38 a Natale;
-- 25 vittorie su 28 sono a Natale (15 ondate), una sola in Normale (40 ondate); il Natale finisce il 10 gennaio;
-- in 24 sessioni con una morte su 42 non si rigioca;
-- nel 10% dei campioni recenti il gioco sta sotto i 34 fps, e la 1.19.0 disegna più lentamente della 1.17.8 online;
-- 3 acquisti falliti su 9 sono di giocatori non registrati; il contatore delle partite non viene riletto all'avvio.
-Sono numeri piccoli e i giocatori scelgono da soli la modalità: indicano la direzione, non una misura precisa.
+- L'inizio della Normale è lento: per una decina di secondi il campo è quasi vuoto e il primo boss arriva dopo 2 minuti.
+- Le missioni brevi (evento di Natale, 15 ondate) si portano a termine molto più spesso della Normale (40 ondate), ma
+  l'evento finisce il 10 gennaio.
+- Dopo una sconfitta niente dice quanto mancava o cosa migliorare.
+- Sui dispositivi lenti il gioco rallenta, e la 1.19.0 disegna più lentamente della versione online.
+- Playgama accetta pagamenti solo da giocatori registrati; il contatore delle partite non viene riletto all'avvio.
 
 ## Cosa cambia
 1. **Inizio della Normale**: più nemici piccoli nei primi 2 minuti, primo mini boss (più debole) verso 0:35 invece che a 1:00

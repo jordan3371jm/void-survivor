@@ -40,7 +40,7 @@ export function isVeteran(type: EnemyType, time: number): boolean {
 /**
  * Apertura della partita: cosa succede nei primi due minuti, oltre ai nemici casuali.
  * Prima il campo restava vuoto per una decina di secondi (i nemici nascono fuori schermo e sono lenti) e il primo
- * mini boss arrivava dopo un minuto: molti giocatori chiudevano il gioco prima di vedere un boss.
+ * mini boss arrivava dopo un minuto: l'inizio sembrava vuoto.
  * Quasi tutti i nemici in piu' sono piccoli e danno poca esperienza, cosi' i level up non accelerano.
  */
 export type OpeningStep = { at: number; kind: 'near' | 'stream' | 'mini' | 'swarm'; n: number };
