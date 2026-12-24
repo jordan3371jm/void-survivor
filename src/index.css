@@ -1591,6 +1591,73 @@ svg { flex-shrink: 0; }
   .vs-dock-icon { width: 32px; height: 32px; }
 }
 
+/* Lo stesso su computer e in orizzontale: con il banner in basso la barra dei menu usciva di 20-60 px gia' su 1366x768
+   e 1280x800. La nave prende solo lo spazio che avanza (altezza della home meno tutto il resto). */
+@container home (orientation: landscape) and (min-height: 641px) and (max-height: 820px) {
+  .vs-home-main { gap: 16px; padding: 2px 0; }
+  .vs-hero { gap: 6px; }
+  .vs-hero-ship, .vs-screen--home:has(.vs-xmas-banner) .vs-hero-ship { width: clamp(76px, calc(100cqh - 572px), 220px); }
+  .vs-logo-top { font-size: clamp(2.4rem, 8cqh, 4rem); }
+  .vs-logo-bottom { font-size: clamp(1.25rem, 4.2cqh, 2.1rem); }
+}
+@container home (orientation: landscape) and (min-height: 521px) and (max-height: 640px) {
+  .vs-home-main { gap: 10px; padding: 0; }
+  .vs-hero { gap: 4px; }
+  .vs-hero-ship, .vs-screen--home:has(.vs-xmas-banner) .vs-hero-ship { width: clamp(56px, calc(100cqh - 430px), 140px); }
+  .vs-logo-top { font-size: clamp(1.7rem, 7cqh, 2.8rem); }
+  .vs-logo-bottom { font-size: clamp(0.9rem, 3.4cqh, 1.4rem); }
+  .vs-btn--xl { min-height: 50px; }
+  .vs-menu { gap: 10px; }
+  .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 62px; gap: 4px; padding: 8px 4px; }
+  .vs-dock { padding: 5px; }
+  .vs-dock-icon { width: 36px; height: 36px; }
+}
+/* finestre quasi quadrate e piccole: resta una colonna sola, senza la nave */
+@media (orientation: portrait) {
+  @container home (orientation: landscape) and (max-height: 520px) {
+    .vs-home-main { gap: 8px; padding: 0; }
+    .vs-hero-ship { display: none; }
+    .vs-logo-top { font-size: clamp(1.4rem, 8cqh, 2.2rem); }
+    .vs-logo-bottom { font-size: clamp(0.76rem, 4cqh, 1.1rem); }
+    .vs-xmas-banner-text small { display: none; }
+    .vs-xmas-banner img { width: 26px; height: 26px; }
+    .vs-btn--xl { min-height: 44px; font-size: 1rem; }
+    .vs-menu { gap: 8px; }
+    .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 54px; gap: 3px; padding: 5px 4px; font-size: 0.78rem; }
+    .vs-menu-icon { width: 28px; height: 28px; }
+    .vs-dock { padding: 4px; }
+    .vs-dock-btn { padding: 3px 2px; gap: 2px; }
+    .vs-dock-icon { width: 32px; height: 32px; }
+  }
+}
+/* telefono in orizzontale con il banner */
+@media (orientation: landscape) and (max-height: 560px) {
+  @container home (max-height: 330px) {
+    .vs-home-top { margin-bottom: -6px; }
+    .vs-home-main { padding: 0; }
+    .vs-hero-ship { width: clamp(56px, 26cqh, 90px); }
+    .vs-hero { gap: 2px; }
+    .vs-logo-top { font-size: clamp(1.4rem, 9.5cqh, 2rem); }
+    .vs-logo-bottom { font-size: clamp(0.78rem, 5cqh, 1.05rem); }
+    .vs-menu { gap: 6px; }
+    .vs-btn--xl, .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 42px; }
+    .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 44px; flex-direction: row; gap: 6px; padding: 4px; font-size: 0.76rem; }
+    .vs-menu-icon { width: 26px; height: 26px; flex: none; }
+    .vs-dock { padding: 3px; }
+    .vs-dock-btn { padding: 2px; }
+    .vs-dock-icon { width: 34px; height: 34px; }
+  }
+  @container home (max-height: 262px) {
+    .vs-screen--home .vs-profile-pill { height: 34px; }
+    .vs-xmas-banner { padding: 1px 12px; }
+    .vs-xmas-banner img { width: 24px; height: 24px; }
+    .vs-btn--xl, .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 36px; font-size: 0.92rem; }
+    .vs-menu { gap: 4px; }
+    .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 38px; }
+    .vs-dock-icon { width: 30px; height: 30px; border-radius: 10px; }
+  }
+}
+
 /* Tutorial su schermi bassi (telefono in orizzontale, con il banner): la scheda deve stare tutta nello schermo.
    Prima era piu' alta dello spazio: dopo "Avanti" scorreva e "Salta tutorial" finiva fuori in alto. */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -1781,3 +1848,44 @@ svg { flex-shrink: 0; }
 .vs-advice-text { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; line-height: 1.25; }
 .vs-advice-text small { color: var(--muted); }
 .vs-advice-up .vs-btn { min-height: 44px; flex: none; }
+
+/* Fine partita con il banner in basso: "Riprova" deve restare sempre visibile, quindi si toglie prima cio' che serve meno */
+@media (max-height: 760px) {
+  .vs-modal--game:has(.vs-rewards) .vs-modal-emblem { display: none; }
+  .vs-modal--game:has(.vs-rewards) { gap: 8px; }
+}
+@media (max-width: 380px) and (max-height: 640px) {
+  .vs-modal--game:has(.vs-rewards) { gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats > div { padding: 5px 2px; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats span { font-size: 0.56rem; letter-spacing: 0; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats b { font-size: 0.86rem; }
+  .vs-modal--game:has(.vs-rewards) .vs-advice-text small { display: none; }
+}
+@media (max-height: 440px) {
+  .vs-modal--game:has(.vs-rewards) { gap: 4px; padding-top: 6px; padding-bottom: 6px; }
+  .vs-modal--game:has(.vs-rewards) .vs-damage-top, .vs-modal--game:has(.vs-rewards) .vs-advice-text small { display: none; }
+  .vs-modal--game:has(.vs-rewards) .vs-modal-title { font-size: 1.05rem; }
+  .vs-advice { gap: 4px; }
+  .vs-advice-goal { font-size: 0.8rem; }
+  .vs-advice-up { padding: 3px 8px; }
+  .vs-advice-up .vs-btn { min-height: 36px; }
+  .vs-sector-unlocked { padding: 2px 12px; }
+  .vs-sector-unlocked canvas { width: 34px !important; height: 34px !important; }
+}
+@media (max-height: 370px) {
+  .vs-modal--game:has(.vs-rewards) .vs-chip { height: 24px; }
+  .vs-modal--game:has(.vs-rewards) .vs-btn { min-height: 38px; }
+}
+@media (max-height: 340px) {
+  .vs-choice { padding-top: 5px; padding-bottom: 5px; gap: 2px; }
+}
+/* telefono in orizzontale: monete vinte e pulsante "raddoppia" su una riga, obiettivo e potenziamento su un'altra */
+@media (orientation: landscape) and (max-height: 440px) {
+  .vs-modal--game:has(.vs-rewards) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 10px; }
+  .vs-modal--game:has(.vs-rewards) > * { grid-column: 1 / -1; }
+  .vs-modal--game > .vs-rewards:has(+ .vs-btn--gold), .vs-modal--game > .vs-rewards + .vs-btn--gold,
+  .vs-modal--game > .vs-rewards:has(+ .vs-claimed), .vs-modal--game > .vs-rewards + .vs-claimed { grid-column: auto; min-height: 36px; font-size: 0.8rem; padding-inline: 8px; }
+  .vs-advice { flex-direction: row; align-items: center; }
+  .vs-advice > * { flex: 1; min-width: 0; }
+}
