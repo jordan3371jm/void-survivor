@@ -168,7 +168,6 @@ export default function App() {
         if (pl && !cur.settings.languageChosen && (Object.keys(languageNames) as string[]).includes(pl) && cur.settings.language !== pl) {
           commitStore({ ...cur, settings: { ...cur.settings, language: pl as Language } });
         }
-        playgama.sendGameReady();
         // Negozio: prezzi dal catalogo e ripristino delle astronavi gia' comprate (checklist 2.4.5 / 2.4.6)
         if (playgama.paymentsSupported()) {
           playgama.getCatalog().then(c => setIapPrices(c)).catch(() => setIapPrices({}));

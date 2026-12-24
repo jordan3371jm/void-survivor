@@ -50,9 +50,7 @@ class PlaygamaSDK {
     try { this.bridge.gameVersion = GAME_VERSION; } catch { /* proprieta' non disponibile */ }
 
     try {
-      // index.html ha gia' avviato bridge.initialize(): attendiamo quella stessa promessa
-      if ((window as any).__bridgeInit) await (window as any).__bridgeInit;
-      else await this.bridge.initialize();
+      await this.bridge.initialize();
       this.initialized = true;
       this.subscribePlatformEvents();
     } catch (error) {
@@ -99,6 +97,12 @@ class PlaygamaSDK {
       const l = this.bridge?.platform?.language;
       return typeof l === 'string' && l ? l.slice(0, 2).toLowerCase() : null;
     } catch { return null; }
+  }
+
+  /** Avanzamento del caricamento, 0-100: finche' non arriva a 100 il Bridge tiene la sua schermata sopra il gioco. */
+  setLoadingProgress(percent: number): void {
+    if (!this.isInitialized()) return;
+    try { this.bridge.setGameLoadingProgress?.(percent); } catch { /* non deve mai bloccare l'avvio */ }
   }
 
   sendGameReady(): void {

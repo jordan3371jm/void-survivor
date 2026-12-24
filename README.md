@@ -36,7 +36,8 @@ Immagini promozionali (16:9 e 9:16) nella cartella `promo/`.
 ```
 index.html              pagina, schermata di caricamento, Playgama Bridge
 public/                 immagini (navi, nemici, boss, abilità) e config Playgama
-src/main.tsx            avvio (Bridge + salvataggi, poi il gioco)
+src/boot.ts             unico file caricato subito: Bridge di Playgama e salvataggi (ordine in src/game/startup.ts)
+src/main.tsx            il gioco: caricato da boot.ts quando il Bridge è pronto
 src/App.tsx             interfaccia: home, modalità, astronavi, potenziamenti, partita
 src/ui/                 catalogo del negozio, componenti condivisi, schermata impostazioni
 src/index.css           grafica (design system, responsive PC / telefono)
@@ -66,9 +67,17 @@ src/components/         icone di navi e abilità
 src/*Modal.tsx, profile.tsx   finestre (premi, sfide, obiettivi, profilo, classifica)
 ```
 
+## Avvio su Playgama
+
+Playgama pretende un ordine preciso (SDK, «Required steps»): lo script del Bridge è il primo dell'`<head>` e non è asincrono;
+finché il Bridge non è inizializzato non si carica e non si mostra niente del gioco; poi si comunica l'avanzamento e, a
+home visibile, si manda `game_ready`. Per questo in `index.html` non vanno aggiunti preload, altri script o elementi
+visibili prima di `boot.ts` (lo controlla `startup.test.ts`). Ogni attesa ha un tetto: una piattaforma lenta non blocca il
+gioco. Le versioni itch.io e Android si compilano senza lo script (`VITE_TARGET=itch` e `VITE_TARGET=app`).
+
 ## Comandi in partita
 
-- PC: WASD / frecce per muoversi, Esc o P per la pausa, 1-2-3 per scegliere il level up, R per rigenerare, S per saltare.
+- PC: WASD / frecce per muoversi, P per la pausa, O per il pilota automatico, 1-2-3 per scegliere il level up, R per rigenerare, S per saltare.
 - Telefono: trascina il dito in un punto qualsiasi dello schermo (joystick visibile opzionale nelle impostazioni).
 
 ## Navi
