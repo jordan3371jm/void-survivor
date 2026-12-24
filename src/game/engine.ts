@@ -20,6 +20,7 @@ import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, dra
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
+import { sectorPool, sectorPower, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
 import { separateEnemies } from './crowd';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
 import { enemyPose, frontGuard, solidify, steerEnemy } from './enemyAI';
@@ -332,7 +333,7 @@ preloadSprites();
  */
 export const EXTRA_START_ABILITY: Partial<Record<ShipType, AbilityType>> = { sleigh_ship: 'antimatter_bomb', shield_ship: 'photon_gun' };
 
-export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal'): GameState {
+export function createInitialState(shipType: ShipType = 'starter', gameMode: GameMode = 'normal', sector = 0): GameState {
   getShipSprite(shipType); // subito: altrimenti nei primi istanti si vede il disegno di riserva
   preloadStage(gameMode === 'christmas');
   const stars: Star[] = [];
@@ -393,7 +394,7 @@ export function createInitialState(shipType: ShipType = 'starter', gameMode: Gam
     reviveUsed: false, revivePending: false, abilityDamageStats: {},
     speedMultiplier: 1.0, speedBoostTimer: 0,
     currentPlayTime: 0, currentLevel: 1, currentWave: 1, currentScore: 0, currentKills: 0,
-    gameMode, bossRushIndex: 0, bossesDefeated: 0, victory: false, pickups: [], chestPending: null, rerolls: 2, banishes: 2
+    gameMode, sector: gameMode === 'sectors' ? sector : undefined, bossRushIndex: 0, bossesDefeated: 0, victory: false, pickups: [], chestPending: null, rerolls: 2, banishes: 2
   };
 }
 
@@ -632,6 +633,8 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
   // Dal 3o boss sconfitto in poi i nemici normali hanno sempre piu' vita e danno (e arrivano piu' numerosi, vedi spawn)
   const bossStep = postBossStep(state);
   if (bossStep > 0 && !type.startsWith('boss_')) { base.hp *= 1 + bossStep * 0.3; dmgMul *= 1 + bossStep * 0.4; }
+  // Settori: ognuno e' piu' duro del precedente (la vita dei boss si decide quando compaiono)
+  if (state.gameMode === 'sectors') { const p = sectorPower(state.sector || 0); base.hp *= p.hp; dmgMul *= p.damage; }
   // Endless: finito il giro degli 8 boss, quelli successivi tornano sempre piu' forti
   if (type.startsWith('boss_') && state.gameMode === 'endless') { const cycle = Math.floor(Math.max(0, (state.bossSpawnCount || 1) - 1) / 8); if (cycle > 0) { base.hp *= 1 + cycle * 0.8; dmgMul *= 1 + cycle * 0.3; } }
   return { id: genId(), pos, vel: { x: 0, y: 0 }, radius: base.radius, hp: base.hp * curseMul, maxHp: base.hp * curseMul, damage: (type.startsWith('boss_') ? 48 : type.includes('asteroid') ? 15 : 10) * dmgMul, type, speed: base.speed * (1 + (curseMul - 1) / 2), expValue: base.expValue, color: base.color, pattern: base.pattern, shootTimer: base.shootTimer, shootInterval: base.shootInterval, isBoss: base.isBoss, bossPhase: base.bossPhase, phaseTimer: base.phaseTimer };
@@ -986,7 +989,7 @@ function updateOpening(state: GameState, firstMini: EnemyType, miniHp: number): 
     else if (step.kind === 'near') {
       // gia' ai bordi dello schermo: si comincia a sparare subito
       const zoom = getWorldZoom(window.innerWidth), R = Math.max(260, Math.min(430, Math.min(window.innerWidth, window.innerHeight) * 0.6 / zoom));
-      const types = enemyPool(0, 1).filter(t => t !== 'swarm');
+      const types = (state.gameMode === 'sectors' ? sectorPool(state.sector || 0, 0) : enemyPool(0, 1)).filter(t => t !== 'swarm');
       for (let i = 0; i < step.n; i++) { const e = spawnEnemy(state, types[i % types.length]), b = a + (i + Math.random() * 0.5) / step.n * Math.PI * 2; e.pos = { x: state.player.pos.x + Math.cos(b) * R, y: state.player.pos.y + Math.sin(b) * R }; state.enemies.push(e); }
     } else {
       const groups = step.kind === 'swarm' ? 3 : 1;
@@ -996,13 +999,24 @@ function updateOpening(state: GameState, firstMini: EnemyType, miniHp: number): 
   }
 }
 
+/** Gli sciami arrivano a gruppi compatti da una direzione. */
+function arriveSwarms(state: GameState, type: EnemyType): void {
+  if (!state.pendingSwarms?.length) return;
+  const ready = state.pendingSwarms.filter(s => state.time >= s.at);
+  state.pendingSwarms = state.pendingSwarms.filter(s => state.time < s.at);
+  for (const s of ready) {
+    const dist0 = 650 + Math.random() * 100;
+    const cx = state.player.pos.x + Math.cos(s.a) * dist0, cy = state.player.pos.y + Math.sin(s.a) * dist0;
+    const n = Math.min(s.n, enemyRoom(state));
+    for (let i = 0; i < n; i++) { const e = spawnEnemy(state, type); const r = Math.random() * 90, b = Math.random() * Math.PI * 2; e.pos = { x: cx + Math.cos(b) * r, y: cy + Math.sin(b) * r }; e.damage *= 0.6; state.enemies.push(e); }
+  }
+}
+
 function updateSpawns(state: GameState, gameDt: number): void {
   // Logica spawn boss in base alla modalità di gioco
   
-  if (state.gameMode === 'christmas') {
-    updateChristmasSpawns(state, gameDt);
-    return;
-  }
+  if (state.gameMode === 'christmas') { updateMissionSpawns(state, gameDt, CHRISTMAS_MISSION); return; }
+  if (state.gameMode === 'sectors') { updateMissionSpawns(state, gameDt, sectorMission(state.sector || 0)); return; }
   if (state.gameMode === 'boss_rush') {
     // Modalità Boss Rush: spawn solo boss in sequenza
     if (!state.bossActive && !state.enemies.some(e => e.isBoss) && state.bossRushIndex < BOSS_ORDER.length) {
@@ -1084,44 +1098,44 @@ function updateSpawns(state: GameState, gameDt: number): void {
     if (w > 3 && w % 5 === 3) spawnMini(state, MINIS[Math.floor((w - 3) / 5) % MINIS.length]);
   }
   if (state.gameMode !== 'boss_rush') updateOpening(state, MINIS[0], FIRST_MINI_HP);
-  // gli sciami arrivano a gruppi compatti da una direzione
-  if (state.pendingSwarms?.length) {
-    const ready = state.pendingSwarms.filter(s => state.time >= s.at);
-    state.pendingSwarms = state.pendingSwarms.filter(s => state.time < s.at);
-    for (const s of ready) {
-      const dist0 = 650 + Math.random() * 100;
-      const cx = state.player.pos.x + Math.cos(s.a) * dist0, cy = state.player.pos.y + Math.sin(s.a) * dist0;
-      const n = Math.min(s.n, enemyRoom(state));
-      for (let i = 0; i < n; i++) { const e = spawnEnemy(state, 'swarm'); const r = Math.random() * 90, b = Math.random() * Math.PI * 2; e.pos = { x: cx + Math.cos(b) * r, y: cy + Math.sin(b) * r }; e.damage *= 0.6; state.enemies.push(e); }
-    }
-  }
+  arriveSwarms(state, 'swarm');
   if (state.eventBanner) { state.eventBanner.t -= gameDt; if (state.eventBanner.t <= 0) state.eventBanner = null; }
 
 }
 
-/**
- * Evento di Natale: mini boss alle ondate 3, 8, 13; boss alle ondate 5, 10, 15 (Babbo Natale e' l'ultimo);
- * nemici natalizi e sciami di bastoncini di zucchero alle ondate 4, 7, 12.
- */
-function updateChristmasSpawns(state: GameState, gameDt: number): void {
+/** Missione a tempo: 15 ondate, 3 mini boss e 3 boss alle ondate 5, 10 e 15 (evento di Natale e Settori). */
+interface Mission {
+  bosses: EnemyType[]; minis: EnemyType[];
+  /** ondate dei mini boss: nei Settori il primo arriva con l'apertura, a 35 secondi */
+  miniWaves: number[]; firstMini: number;
+  ringWaves: number[]; ring: EnemyType; swarmWaves: number[]; swarm: EnemyType;
+  pool: (time: number) => EnemyType[]; rate: number;
+  /** solo Settori: apertura, entrata in scena dei boss e vita decisa dal settore */
+  sector?: number;
+}
+const CHRISTMAS_MISSION: Mission = { bosses: CHRISTMAS_BOSSES, minis: CHRISTMAS_MINIS, miniWaves: [3, 8, 13], firstMini: 0, ringWaves: [6, 11], ring: 'xmas_snowman', swarmWaves: [4, 7, 12], swarm: 'xmas_candy_swarm', pool: christmasEnemyPool, rate: 1 };
+const sectorMission = (i: number): Mission => ({ bosses: SECTORS[i].bosses, minis: SECTORS[i].minis, miniWaves: [8, 13], firstMini: 1, ringWaves: [6, 11], ring: SECTORS[i].ring, swarmWaves: [4, 7, 12], swarm: 'swarm', pool: t => sectorPool(i, t), rate: sectorPower(i).rate, sector: i });
+
+function updateMissionSpawns(state: GameState, gameDt: number, m: Mission): void {
   if (state.nextBossWave === undefined) state.nextBossWave = 5;
-  const spawned = state.bossSpawnCount || 0;
-  if (spawned < CHRISTMAS_BOSSES.length && state.wave >= state.nextBossWave && !state.bossActive && !state.enemies.some(e => e.isBoss)) {
-    const selectedBoss = CHRISTMAS_BOSSES[spawned];
+  const spawned = state.bossSpawnCount || 0, power = m.sector === undefined ? 1 : sectorPower(m.sector).hp;
+  if (spawned < m.bosses.length && state.wave >= state.nextBossWave && !state.bossActive && !state.enemies.some(e => e.isBoss)) {
+    const selectedBoss = m.bosses[spawned];
     state.bossSpawnCount = spawned + 1;
     state.nextBossWave = Math.max(state.nextBossWave + 5, state.wave + 1);
-    state.enemies.push(spawnEnemy(state, selectedBoss));
+    const boss = spawnEnemy(state, selectedBoss); state.enemies.push(boss);
     state.bossActive = true;
     state.currentBossType = selectedBoss;
     state.bossNameTimer = 3.0;
     state.screenShake = 0.5;
+    if (m.sector !== undefined) { boss.hp = boss.maxHp = SECTOR_BOSS_HP[spawned] * (1 + (state.wave - 1) * 0.12) * power; startBossEntrance(state, boss); }
   }
   const curseSpawn = 1 + Math.max(0, state.player.curseLevel) / 100;
-  const spawnRate = Math.min(1 + state.time / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * curseSpawn * (state.bossActive ? 0.3 : 1);
+  const spawnRate = Math.min(1 + state.time / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * m.rate * curseSpawn * (state.bossActive ? 0.3 : 1);
   if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
-    const types = christmasEnemyPool(state.time);
+    const types = m.pool(state.time);
     const type = types[Math.floor(Math.random() * types.length)];
-    if (type === 'xmas_candy_swarm') { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
+    if (type === m.swarm) { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
     else {
       const extra = curseSpawn - 1;
       const copies = 1 + Math.floor(extra) + (Math.random() < extra - Math.floor(extra) ? 1 : 0) + (state.wave >= 8 && Math.random() < Math.min(0.6, (state.wave - 7) * 0.03) ? 1 : 0);
@@ -1131,31 +1145,18 @@ function updateChristmasSpawns(state: GameState, gameDt: number): void {
   if (state.wave !== state.eventWave) {
     state.eventWave = state.wave;
     const w = state.wave;
-    if (w === 6 || w === 11) spawnRing(state, 'xmas_snowman', 24 + w);
-    if (w === 4 || w === 7 || w === 12) {
+    if (m.ringWaves.includes(w)) spawnRing(state, m.ring, 24 + w);
+    if (m.swarmWaves.includes(w)) {
       const total = Math.min(70, 26 + w * 2); const dirA = Math.random() * Math.PI * 2;
       for (let g = 0; g < 3; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 2.2, a: dirA + (g - 1) * 0.9, n: Math.round(total / 3) }];
       state.eventBanner = { text: 'swarm', t: 3 };
       playShoot('boss_roar');
     }
-    const mi = [3, 8, 13].indexOf(w);
-    if (mi >= 0) {
-      const mt = CHRISTMAS_MINIS[mi];
-      const m = spawnEnemy(state, mt); m.isMini = true; state.enemies.push(m);
-      state.eventBanner = { text: mt, t: 3 };
-      state.screenShake = Math.max(state.screenShake, 0.3);
-    }
+    const mi = m.miniWaves.indexOf(w), slot = mi + m.firstMini;
+    if (mi >= 0) spawnMini(state, m.minis[slot], m.sector === undefined ? undefined : SECTOR_MINI_HP[slot] * (1 + (w - 1) * 0.12) * power);
   }
-  if (state.pendingSwarms?.length) {
-    const ready = state.pendingSwarms.filter(s => state.time >= s.at);
-    state.pendingSwarms = state.pendingSwarms.filter(s => state.time < s.at);
-    for (const s of ready) {
-      const dist0 = 650 + Math.random() * 100;
-      const cx = state.player.pos.x + Math.cos(s.a) * dist0, cy = state.player.pos.y + Math.sin(s.a) * dist0;
-      const n = Math.min(s.n, enemyRoom(state));
-      for (let i = 0; i < n; i++) { const e = spawnEnemy(state, 'xmas_candy_swarm'); const r = Math.random() * 90, b = Math.random() * Math.PI * 2; e.pos = { x: cx + Math.cos(b) * r, y: cy + Math.sin(b) * r }; e.damage *= 0.6; state.enemies.push(e); }
-    }
-  }
+  if (m.sector !== undefined) updateOpening(state, m.minis[0], SECTOR_MINI_HP[0] * power);
+  arriveSwarms(state, m.swarm);
   if (state.eventBanner) { state.eventBanner.t -= gameDt; if (state.eventBanner.t <= 0) state.eventBanner = null; }
 }
 
@@ -1354,7 +1355,7 @@ const ENDING_TIME = 2.7;
 /** Il boss che, sconfitto, fa vincere la partita (Orrore Cosmico, l'ottavo della Boss Rush, Babbo Natale). */
 function isFinalBoss(state: GameState, e: Enemy): boolean {
   if (state.gameMode === 'boss_rush') return state.bossRushIndex + 1 >= BOSS_ORDER.length;
-  return (state.gameMode === 'normal' && e.type === 'boss_cosmic_horror') || (state.gameMode === 'christmas' && e.type === 'boss_santa');
+  return (state.gameMode === 'normal' && e.type === 'boss_cosmic_horror') || (state.gameMode === 'christmas' && e.type === 'boss_santa') || (state.gameMode === 'sectors' && (state.bossSpawnCount || 0) >= 3);
 }
 
 /** Dopo l'ultimo boss: la nave e' al sicuro, l'onda dell'esplosione spazza via i nemici rimasti, poi la partita finisce. */
@@ -1492,7 +1493,7 @@ export function updateGame(state: GameState, dt: number): void {
         state.coinsEarned += 20 + state.wave * 2; state.diamondsEarned += 1;
         for (let i = 0; i < 4; i++) spawnExpOrb(state, { x: e.pos.x + (Math.random() - 0.5) * 80, y: e.pos.y + (Math.random() - 0.5) * 80 }, 6 + Math.floor(state.wave / 2));
         if (state.endTimer === undefined) spawnPickup(state, e.pos, 'chest'); // anche i mini boss lasciano uno scrigno (evoluzioni)
-        spawnPickup(state, { x: e.pos.x + 50, y: e.pos.y }, state.wave <= 3 || Math.random() < 0.5 ? 'heart' : 'magnet'); // il primo lascia sempre un cuore: e' il momento in cui si e' piu' deboli
+        spawnPickup(state, { x: e.pos.x + 50, y: e.pos.y }, (state.openingStep && state.wave <= 3) || Math.random() < 0.5 ? 'heart' : 'magnet'); // il primo lascia sempre un cuore: e' il momento in cui si e' piu' deboli
         state.screenShake = Math.max(state.screenShake, 0.4); spawnParticles(state, e.pos, e.color, 16);
       }
       else if (e.type === 'guardian' && Math.random() < 0.3) state.diamondsEarned += 1;

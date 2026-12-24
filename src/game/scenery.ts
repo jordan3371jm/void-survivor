@@ -26,6 +26,7 @@ export const SCENERIES: Scenery[] = [
 /** Scenario da mostrare adesso. null nell'evento di Natale, che ha il suo. */
 export function sceneryIndex(state: GameState): number | null {
   if (state.gameMode === 'christmas') return null;
+  if (state.gameMode === 'sectors') return (state.sector || 0) % SCENERIES.length; // ogni settore ha il suo, per tutta la missione
   return (state.gameMode === 'boss_rush' ? state.bossRushIndex : state.bossesDefeated || 0) % SCENERIES.length;
 }
 

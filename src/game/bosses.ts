@@ -1106,7 +1106,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
 function getAI(state: GameState, boss: Enemy): BossAI {
   const e = boss as any;
   if (!e.ai) {
-    const tier = boss.isMini ? Math.min(6, Math.floor(state.wave / 8)) : Math.min(12, state.gameMode === 'boss_rush' ? state.bossRushIndex : Math.max(0, (state.bossSpawnCount || 1) - 1));
+    const tier = boss.isMini ? Math.min(6, Math.floor(state.wave / 8)) : Math.min(12, state.gameMode === 'boss_rush' ? state.bossRushIndex : Math.max(0, (state.bossSpawnCount || 1) - 1) + Math.floor((state.sector || 0) * 0.75));
     e.ai = { tier, cooldown: 1.6, lastMove: '', enraged: false, anchor: 0, dash: null, shield: 0, lastHp: boss.hp, steps: [], time: 0 } as BossAI;
   }
   return e.ai as BossAI;

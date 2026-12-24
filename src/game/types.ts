@@ -366,7 +366,7 @@ export interface LevelUpChoice {
   color: string;
 }
 
-export type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas';
+export type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas' | 'sectors';
 
 export interface GameState {
   player: Player;
@@ -443,6 +443,8 @@ export interface GameState {
   fx?: Fx[];
   /** ultimo boss sconfitto: secondi che mancano alla schermata di vittoria (si vede l'esplosione) */
   endTimer?: number;
+  /** modalita' Settori: indice del settore, 0-7 (vedi sectors.ts) */
+  sector?: number;
   /** prossimo evento dell'apertura della partita (indice in OPENING, vedi waves.ts) */
   openingStep?: number;
   /** avviso rosso ai bordi dopo un colpo subito: 1 -> 0 */
