@@ -92,6 +92,8 @@ export interface GameStore {
     speedBoostTimer: number;
     adsWatchedForSpeed: number;
     speedBoostPaused: boolean;
+    /** audio spento con il pulsante (i volumi scelti restano) */
+    muted?: boolean;
     tutorialDone?: boolean;
     languageChosen?: boolean;
     theme?: 'auto' | 'light' | 'dark';
@@ -130,6 +132,8 @@ export interface GameStore {
   currentShip: 'starter' | 'fire_ship' | 'laser_ship' | 'electric_ship' | 'nuclear_ship' | 'shadow_ship' | 'mechanical_ship' | 'bio_ship' | 'photon_ship' | 'ion_ship' | 'drone_ship' | 'gravity_ship' | 'void_ship' | 'cryo_ship' | 'shield_ship' | 'asteroid_ship' | 'kinetic_ship' | 'meteor_ship' | 'boomerang_ship' | 'quantum_ship' | 'blackhole_ship' | 'probe_x_ship' | 'probe_y_ship' | 'tie_fighter_ship' | 'viper_ship' | 'federation_ship' | 'sleigh_ship';
   /** evento di Natale: premio della prima vittoria gia' consegnato */
   christmasWinRewarded?: boolean;
+  /** Settori completati di fila, 0-8 (vedi sectors.ts) */
+  sectorsCleared?: number;
   userProfile: UserProfile | null;
   globalLeaderboard: GlobalHighScore[];
 }
@@ -215,20 +219,7 @@ export function getUpgradeCost(level: number): number {
   return Math.round(cost);
 }
 
-export function applyUpgrade(store: GameStore, stat: keyof typeof store.upgrades): GameStore | null {
-  const upgrade = store.upgrades[stat];
-  if (upgrade.level >= upgrade.maxLevel) return null;
-  const cost = getUpgradeCost(upgrade.level);
-  if (store.coins < cost) return null;
-  const newStore = { ...store };
-  newStore.coins -= cost;
-  newStore.upgrades = { ...store.upgrades };
-  newStore.upgrades[stat] = { ...upgrade, level: upgrade.level + 1 };
-  newStore.stats = { ...store.stats };
-  if (stat === 'maxHp') newStore.stats.maxHp = 100 + newStore.upgrades.maxHp.level * 5;
-  saveStore(newStore);
-  return newStore;
-}
+export function applyUpgrade(store: GameStore, stat: 'maxHp'): GameStore | null { return buyOne(store, stat); }
 
 export function upgradeAbilityAttack(store: GameStore, abilityType: string): GameStore | null {
   const cost = 100;
@@ -269,45 +260,53 @@ export function getStatMaxLevel(stat: UpgradeType): number {
   return maxLevels[stat];
 }
 
+/** Valore di partenza e aumento per livello di ogni statistica del negozio. */
+const STAT_BASE: Record<UpgradeType, number> = { defense: 0, critChance: 0, critDamage: 150, regeneration: 0, luck: 0, expBonus: 0, shipSpeed: 200 };
+const STAT_STEP: Record<UpgradeType, number> = { defense: 0.1, critChance: 0.1, critDamage: 1, regeneration: 0.01, luck: 1, expBonus: 1, shipSpeed: 1 };
+
 export function getStatLevel(stat: UpgradeType, value: number): number {
   if (value === undefined || value === null || isNaN(value)) return 0;
-  const baseValues: Record<UpgradeType, number> = { defense: 0, critChance: 0, critDamage: 150, regeneration: 0, luck: 0, expBonus: 0, shipSpeed: 200 };
-  const increments: Record<UpgradeType, number> = { defense: 0.1, critChance: 0.1, critDamage: 1, regeneration: 0.01, luck: 1, expBonus: 1, shipSpeed: 1 };
   // tolleranza: 0.1 sommato 8 volte vale 0.7999999… e il livello risultava 7 invece di 8
-  return Math.max(0, Math.floor((value - baseValues[stat]) / increments[stat] + 1e-6));
+  return Math.max(0, Math.floor((value - STAT_BASE[stat]) / STAT_STEP[stat] + 1e-6));
 }
 
-export function applyCoinUpgrade(store: GameStore, stat: CoinUpgradeType): GameStore | null {
-  const currentValue = store.stats[stat] ?? 0;
-  const currentLevel = getStatLevel(stat, currentValue);
-  const maxLevel = getStatMaxLevel(stat);
-  if (currentLevel >= maxLevel) return null;
-  const cost = getCoinUpgradeCost(stat, currentLevel);
-  if (store.coins < cost) return null;
-  const newStore = { ...store };
-  newStore.coins -= cost;
-  newStore.stats = { ...store.stats };
-  const increments: Record<UpgradeType, number> = { defense: 0.1, critChance: 0.1, critDamage: 1, regeneration: 0.01, luck: 1, expBonus: 1, shipSpeed: 1 };
-  newStore.stats[stat] = Math.round((currentValue + increments[stat]) * 1000) / 1000;
-  saveStore(newStore);
-  return newStore;
+export type UpgradeStat = 'maxHp' | UpgradeType;
+const isDiamondStat = (stat: UpgradeStat): stat is DiamondUpgradeType => stat === 'luck' || stat === 'expBonus';
+export const statLevel = (store: GameStore, stat: UpgradeStat): number => stat === 'maxHp' ? store.upgrades.maxHp.level : getStatLevel(stat, store.stats[stat] ?? 0);
+const maxLevelOf = (store: GameStore, stat: UpgradeStat) => stat === 'maxHp' ? store.upgrades.maxHp.maxLevel : getStatMaxLevel(stat);
+const priceAt = (stat: UpgradeStat, level: number) => stat === 'maxHp' ? getUpgradeCost(level) : isDiamondStat(stat) ? getDiamondUpgradeCost(stat, level) : getCoinUpgradeCost(stat, level);
+
+/**
+ * Prezzo di piu' livelli insieme. Con 10 si fermano al livello massimo se ne mancano meno; con 'max' sono quelli che
+ * ci si puo' permettere (se nessuno, il prossimo, cosi' la scheda mostra quanto manca).
+ */
+export function bulkPrice(store: GameStore, stat: UpgradeStat, count: number | 'max'): { levels: number; cost: number } {
+  const level = statLevel(store, stat), left = Math.max(0, maxLevelOf(store, stat) - level), money = isDiamondStat(stat) ? store.diamonds : store.coins;
+  let levels = 0, cost = 0;
+  while (levels < (count === 'max' ? left : Math.min(count, left))) {
+    const c = priceAt(stat, level + levels); if (count === 'max' && levels > 0 && cost + c > money) break;
+    cost += c; levels++;
+  }
+  return { levels, cost };
 }
 
-export function applyDiamondUpgrade(store: GameStore, stat: DiamondUpgradeType): GameStore | null {
-  const currentValue = store.stats[stat] ?? 0;
-  const currentLevel = getStatLevel(stat, currentValue);
-  const maxLevel = getStatMaxLevel(stat);
-  if (currentLevel >= maxLevel) return null;
-  const cost = getDiamondUpgradeCost(stat, currentLevel);
-  if (store.diamonds < cost) return null;
-  const newStore = { ...store };
-  newStore.diamonds -= cost;
-  newStore.stats = { ...store.stats };
-  const increments: Record<UpgradeType, number> = { defense: 0.1, critChance: 0.1, critDamage: 1, regeneration: 0.01, luck: 1, expBonus: 1, shipSpeed: 1 };
-  newStore.stats[stat] = Math.round((currentValue + increments[stat]) * 1000) / 1000;
-  saveStore(newStore);
-  return newStore;
+/** Compra piu' livelli insieme, allo stesso prezzo di comprarli uno alla volta. null = non bastano le monete o e' gia' al massimo. */
+export function bulkBuy(store: GameStore, stat: UpgradeStat, count: number | 'max'): { store: GameStore; bought: number; cost: number } | null {
+  const { levels, cost } = bulkPrice(store, stat, count), gems = isDiamondStat(stat);
+  if (levels === 0 || cost > (gems ? store.diamonds : store.coins)) return null;
+  const ns: GameStore = { ...store, stats: { ...store.stats }, upgrades: { ...store.upgrades } };
+  if (gems) ns.diamonds -= cost; else ns.coins -= cost;
+  if (stat === 'maxHp') { const level = store.upgrades.maxHp.level + levels; ns.upgrades.maxHp = { ...store.upgrades.maxHp, level }; ns.stats.maxHp = 100 + level * 5; }
+  else ns.stats[stat] = Math.round(((store.stats[stat] ?? 0) + STAT_STEP[stat] * levels) * 1000) / 1000;
+  return { store: ns, bought: levels, cost };
 }
+
+function buyOne(store: GameStore, stat: UpgradeStat): GameStore | null {
+  const r = bulkBuy(store, stat, 1); if (!r) return null;
+  saveStore(r.store); return r.store;
+}
+export function applyCoinUpgrade(store: GameStore, stat: CoinUpgradeType): GameStore | null { return buyOne(store, stat); }
+export function applyDiamondUpgrade(store: GameStore, stat: DiamondUpgradeType): GameStore | null { return buyOne(store, stat); }
 
 export function createUserProfile(email: string, name: string, avatar: string): UserProfile {
   return { id: Date.now().toString(36) + Math.random().toString(36).substr(2), email, name, avatar, createdAt: Date.now(), highScores: [] };

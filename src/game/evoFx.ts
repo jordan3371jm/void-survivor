@@ -1,6 +1,7 @@
 // Aspetto delle armi evolute: ogni evoluzione ha un effetto suo, ispirato al nome e all'arma di partenza.
 // Le armi normali restano disegnate come prima; qui si disegna solo cio' che cambia quando sono evolute.
 import type { GameState, Projectile, AbilityType } from './types';
+import { powerLevel } from './progression';
 
 const TAU = Math.PI * 2;
 
@@ -31,10 +32,10 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
   const rot = Math.atan2(proj.vel.y, proj.vel.x);
   const r = proj.radius;
   switch (proj.type) {
-    case 'homing_laser_beam': { // Siluri Protonici: siluro allungato con scia arancione
-      trail(ctx, proj, '#ff7a2e', 8);
+    case 'homing_laser_beam': { // Siluri Protonici: siluro allungato con scia azzurra
+      trail(ctx, proj, '#5ecbff', 8);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,120,50,0.45)'; ctx.beginPath(); ctx.ellipse(-4, 0, r * 3, r * 1.6, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(80,190,255,0.45)'; ctx.beginPath(); ctx.ellipse(-4, 0, r * 3, r * 1.6, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.ellipse(0, 0, r * 2, r * 0.9, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(r * 1.2, 0, r * 0.6, 0, TAU); ctx.fill();
       ctx.restore(); return true;
@@ -53,10 +54,10 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       for (let i = 0; i < 3; i++) { const a = time * 9 + i * 2.1; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); ctx.lineTo(Math.cos(a + 0.4) * r * 1.3, Math.sin(a + 0.4) * r * 1.3); ctx.lineTo(Math.cos(a - 0.2) * r * 2, Math.sin(a - 0.2) * r * 2); ctx.stroke(); }
       ctx.restore(); return true;
     }
-    case 'kinetic_dart': { // Blaster DL-44: dardi rossi allungati
+    case 'kinetic_dart': { // Blaster DL-44: dardi ambrati allungati (non rossi: si confondevano con i colpi dei nemici)
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(255,40,40,0.55)'; ctx.lineWidth = r * 2.6; ctx.beginPath(); ctx.moveTo(-r * 6, 0); ctx.lineTo(r * 2, 0); ctx.stroke();
-      ctx.strokeStyle = '#ffe0e0'; ctx.lineWidth = r * 0.9; ctx.beginPath(); ctx.moveTo(-r * 5, 0); ctx.lineTo(r * 1.6, 0); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,165,30,0.6)'; ctx.lineWidth = r * 2.6; ctx.beginPath(); ctx.moveTo(-r * 6, 0); ctx.lineTo(r * 2, 0); ctx.stroke();
+      ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = r * 0.9; ctx.beginPath(); ctx.moveTo(-r * 5, 0); ctx.lineTo(r * 1.6, 0); ctx.stroke();
       ctx.restore(); return true;
     }
     case 'asteroid_frag': { // Campo Asteroidi di Hoth: rocce di ghiaccio con scia gelida
@@ -161,7 +162,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   // Anello Halo: un anello luminoso continuo unisce i satelliti
   const sat = p.abilities.find(a => a.type === 'orbiting_satellites' && a.evolved);
   if (sat) {
-    const d = Math.min((70 + sat.level * 10) * (1 + p.areaBonus), 200);
+    const d = Math.min((70 + powerLevel(sat) * 10) * (1 + p.areaBonus), 200);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(155,231,255,0.25)'; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); ctx.stroke();
     ctx.strokeStyle = '#9be7ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.pos.x, p.pos.y, d, d * 0.92, time * 0.5, 0, TAU); ctx.stroke();
@@ -170,7 +171,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   // Orizzonte degli Eventi: disco nero con bordo di fuoco che ruota attorno alla nave
   const gf = p.abilities.find(a => a.type === 'gravity_field' && a.evolved);
   if (gf) {
-    const R = (150 + gf.level * 20) * (1 + p.areaBonus);
+    const R = (150 + Math.min(powerLevel(gf), 10) * 20) * (1 + p.areaBonus);
     ctx.save();
     const g = ctx.createRadialGradient(p.pos.x, p.pos.y, R * 0.55, p.pos.x, p.pos.y, R);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.75, 'rgba(10,0,25,0.35)'); g.addColorStop(0.92, 'rgba(255,140,40,0.35)'); g.addColorStop(1, 'rgba(255,140,40,0)');

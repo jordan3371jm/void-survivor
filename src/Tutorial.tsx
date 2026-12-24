@@ -30,12 +30,12 @@ export const Tutorial: React.FC<TutorialProps> = ({ lang, touch, onClose }) => {
     {
       icon: <Sparkles size={40} />, color: '#c084fc',
       title: L(lang, 'Sali di livello', 'Level up', 'Sube de nivel', 'Monte de niveau', '升级'),
-      text: L(lang, 'A ogni livello scegli una nuova arma, una passiva o un potenziamento. Non ti piacciono le scelte? Usa "Rimescola".', 'Each level, pick a new weapon, a passive or an upgrade. Don’t like the choices? Use "Reroll".', 'En cada nivel elige un arma nueva, una pasiva o una mejora. ¿No te gustan las opciones? Usa "Cambiar".', 'À chaque niveau, choisis une nouvelle arme, un passif ou une amélioration. Les choix ne te plaisent pas ? Utilise « Relancer ».', '每次升级可选择新武器、被动或强化。不喜欢这些选项？使用"刷新"。'),
+      text: L(lang, 'A ogni livello scegli una nuova arma, una passiva o un potenziamento. Non ti piacciono le scelte? Usa "Rigenera".', 'Each level, pick a new weapon, a passive or an upgrade. Don’t like the choices? Use "Reroll".', 'En cada nivel elige un arma nueva, una pasiva o una mejora. ¿No te gustan las opciones? Usa "Cambiar".', 'À chaque niveau, choisis une nouvelle arme, un passif ou une amélioration. Les choix ne te plaisent pas ? Utilise « Relancer ».', '每次升级可选择新武器、被动或强化。不喜欢这些选项？使用"刷新"。'),
     },
     {
       icon: <Crown size={40} />, color: '#ef4444',
       title: L(lang, 'Boss', 'Bosses', 'Jefes', 'Boss', 'Boss'),
-      text: L(lang, 'Ogni poche ondate arriva un boss. Le zone rosse lampeggianti mostrano dove colpirà: spostati in tempo! Una freccia indica il boss quando è fuori schermo.', 'Every few waves a boss arrives. Flashing red zones show where it will strike: move away in time! An arrow points to the boss when it is off-screen.', 'Cada pocas oleadas llega un jefe. Las zonas rojas parpadeantes muestran dónde atacará: ¡apártate a tiempo! Una flecha señala al jefe fuera de pantalla.', "Toutes les quelques vagues, un boss arrive. Les zones rouges clignotantes montrent où il va frapper : écarte-toi à temps ! Une flèche indique le boss hors de l'écran.", '每隔几波就会出现Boss。闪烁的红色区域表示攻击位置：及时躲开！Boss在屏幕外时会有箭头指示。'),
+      text: L(lang, 'Ogni poche ondate arriva un boss. Le zone che lampeggiano mostrano dove colpirà: spostati in tempo! Una freccia indica il boss quando è fuori schermo.', 'Every few waves a boss arrives. Flashing zones show where it will strike: move away in time! An arrow points to the boss when it is off-screen.', 'Cada pocas oleadas llega un jefe. Las zonas que parpadean muestran dónde atacará: ¡apártate a tiempo! Una flecha señala al jefe fuera de pantalla.', "Toutes les quelques vagues, un boss arrive. Les zones qui clignotent montrent où il va frapper : écarte-toi à temps ! Une flèche indique le boss hors de l'écran.", '每隔几波就会出现Boss。闪烁的区域表示攻击位置：及时躲开！Boss在屏幕外时会有箭头指示。'),
     },
     {
       icon: <Gift size={40} />, color: '#fbbf24',

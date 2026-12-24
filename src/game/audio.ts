@@ -28,19 +28,21 @@ function getAudioContext(): AudioContext {
 }
 
 // Audio disattivato dalla piattaforma (Playgama): separato dai volumi scelti dal giocatore, che restano salvati.
-let platformMuted = false;
+let platformMuted = false; // chiesto dalla piattaforma
+let userMuted = false; // pulsante audio del gioco
+const silent = (): boolean => platformMuted || userMuted;
 // Tutti gli effetti passano da qui: azzerandolo si zittiscono subito anche i suoni gia' in corso.
 let sfxMaster: GainNode | null = null;
 function sfxOut(ctx: AudioContext): AudioNode {
   if (!sfxMaster || sfxMaster.context !== ctx) {
     sfxMaster = ctx.createGain();
-    sfxMaster.gain.value = platformMuted ? 0 : 1;
+    sfxMaster.gain.value = silent() ? 0 : 1;
     sfxMaster.connect(ctx.destination);
   }
   return sfxMaster;
 }
 /** Volume della musica effettivo (0 se la piattaforma ha tolto l'audio). */
-function musicLevel(): number { return platformMuted ? 0 : musicVolume; }
+function musicLevel(): number { return silent() ? 0 : musicVolume; }
 function applyMusicVolume(): void {
   const v = musicLevel();
   if (customAudioElement) customAudioElement.volume = v * TRACK_GAIN;
@@ -49,13 +51,15 @@ function applyMusicVolume(): void {
 }
 
 /** La piattaforma toglie o ridà l'audio: effetti zittiti all'istante (anche quelli gia' partiti) e musica a zero. */
-export function setPlatformMuted(muted: boolean): void {
-  platformMuted = muted;
+export function setPlatformMuted(muted: boolean): void { platformMuted = muted; applyMute(); }
+/** Pulsante audio: zittisce tutto, i volumi scelti restano. */
+export function setUserMuted(muted: boolean): void { userMuted = muted; applyMute(); }
+function applyMute(): void {
   try {
     if (sfxMaster) {
       const t = sfxMaster.context.currentTime;
       sfxMaster.gain.cancelScheduledValues(t);
-      sfxMaster.gain.setValueAtTime(muted ? 0 : 1, t);
+      sfxMaster.gain.setValueAtTime(silent() ? 0 : 1, t);
     }
   } catch { /* audio non disponibile */ }
   applyMusicVolume();
@@ -428,7 +432,7 @@ function loadSamples(ctx: AudioContext): void {
 
 /** Suona un effetto: volume relativo e lieve variazione di altezza per non sentire sempre lo stesso colpo. */
 function playSample(name: string, volume: number, rate = 1): void {
-  if (sfxVolume <= 0 || platformMuted || audioUnavailable) return;
+  if (sfxVolume <= 0 || silent() || audioUnavailable) return;
   const ctx = getAudioContext();
   loadSamples(ctx);
   if (ctx.state !== 'running' || activeVoices >= MAX_VOICES) return;

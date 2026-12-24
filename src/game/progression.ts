@@ -2,7 +2,7 @@
 // Scrigni del tesoro, evoluzione delle armi e oggetti da raccogliere.
 // ---------------------------------------------------------------------------
 import { getEvolutionColor } from './evolutions';
-import type { AbilityType, ChestReward, GameState, Pickup, Vector2 } from './types';
+import type { Ability, AbilityType, ChestReward, GameState, Pickup, Vector2 } from './types';
 
 /** Arma -> passiva necessaria per l'evoluzione (arma al livello massimo + passiva + scrigno di un boss). */
 export const EVOLUTIONS: Partial<Record<AbilityType, AbilityType>> = {
@@ -35,17 +35,33 @@ export const EVOLUTIONS: Partial<Record<AbilityType, AbilityType>> = {
 
 let pid = 0;
 
+/**
+ * Livello di potenza di un'arma: quello che decide numero di colpi, area e portata. Un'arma evoluta mostra di nuovo
+ * i livelli da 1 a 5, ma la potenza continua dal 10 (prima ripartiva da 1 e perdeva lame, satelliti e area:
+ * 8 armi su 22 diventavano piu' deboli proprio quando si evolvevano).
+ */
+export function powerLevel(a: Pick<Ability, 'level' | 'evolved'>): number { return a.evolved ? 9 + a.level : a.level; }
+
+/** Trasforma un'arma al livello massimo nella sua versione evoluta, sempre piu' forte di quella di partenza. */
+export function evolveAbility(a: Ability): void {
+  a.evolved = true;
+  a.color = getEvolutionColor(a.type) || a.color;
+  a.damage *= 1.5; a.cooldown = Math.max(0.05, a.cooldown * 0.85);
+  a.level = 1; a.maxLevel = 5;
+}
+
 export function spawnPickup(state: GameState, pos: Vector2, type: Pickup['type']): void {
   if (!state.pickups) state.pickups = [];
   if (type !== 'chest' && state.pickups.length > 25) return;
   state.pickups.push({ id: `p${pid++}`, type, pos: { x: pos.x, y: pos.y }, t: 0 });
 }
 
-/** Possibili oggetti lasciati da un nemico normale. */
+/** Possibili oggetti lasciati da un nemico normale (la fortuna li rende piu' frequenti). */
 export function rollEnemyDrop(state: GameState, pos: Vector2): void {
   const r = Math.random();
-  if (r < 0.012) spawnPickup(state, pos, 'heart');
-  else if (r < 0.016) spawnPickup(state, pos, 'magnet');
+  const luck = 1 + Math.max(0, state.player.luckBonus);
+  if (r < 0.012 * luck) spawnPickup(state, pos, 'heart');
+  else if (r < 0.016 * luck) spawnPickup(state, pos, 'magnet');
 }
 
 /** Calcola il contenuto dello scrigno e lo applica subito. */
@@ -55,14 +71,8 @@ function openChest(state: GameState, upgradeAbility: (a: any) => any, applyPassi
   // 1) evoluzione: la prima arma al livello massimo si evolve (non serve piu' la passiva abbinata)
   const evo = p.abilities.find(a => !a.type.startsWith('passive_') && !a.evolved && a.level >= a.maxLevel && EVOLUTIONS[a.type]);
   if (evo) {
-    evo.evolved = true;
+    evolveAbility(evo);
     state.evolutionsDone = (state.evolutionsDone || 0) + 1;
-    evo.color = getEvolutionColor(evo.type) || evo.color;
-    evo.damage *= 2.2;
-    evo.cooldown = Math.max(0.05, evo.cooldown * 0.7);
-    // l'arma evoluta ha i suoi livelli: riparte da 1 e sale fino a 5
-    evo.level = 1;
-    evo.maxLevel = 5;
     rewards.push({ kind: 'evolve', abilityType: evo.type });
   }
   // 2) fino a 3 potenziamenti di abilita' non al massimo

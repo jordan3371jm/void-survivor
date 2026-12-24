@@ -50,7 +50,9 @@ export interface Player extends Entity {
   critDamage: number;
   // Valori di base (nave + potenziamenti dello shop) catturati al primo calcolo delle passive.
   // Servono a rendere applyPassiveAbilities() ripetibile senza accumuli ne' perdite.
-  base?: { maxHp: number; speed: number; magnetRange: number; armor: number; regen: number; luck: number; exp: number };
+  base?: { maxHp: number; speed: number; magnetRange: number; armor: number; regen: number; luck: number; exp: number; crit: number };
+  /** bonus proprio della nave (vedi ships.ts), sommato dalle passive */
+  shipBonus?: import('./ships').ShipBonus;
 }
 
 export interface Enemy extends Entity {
@@ -80,7 +82,14 @@ export interface Enemy extends Entity {
   attackTimer?: number;
   currentAttack?: string;
   attackData?: any;
+  /** spinta ricevuta (Onde Gravitazionali), in unita' al secondo: si esaurisce da sola */
+  push?: Vector2;
+  /** movimento proprio del tipo (vedi enemyAI.ts) */
+  mv?: EnemyMove;
 }
+
+/** Stato del movimento di un nemico: `t` tempo nella fase, `phase` 0 = normale, `a` direzione bloccata o rotta, `seed` 0..1. */
+export interface EnemyMove { t: number; phase: number; a: number; seed: number; clock: number; }
 
 export interface Projectile extends Entity {
   fromPlayer: boolean;
@@ -233,7 +242,6 @@ export interface StormHitbox {
   color: string;
   lifetime: number;
   maxLifetime: number;
-  shape: 'circle' | 'star' | 'square';
   rotation: number;
 }
 
@@ -358,7 +366,7 @@ export interface LevelUpChoice {
   color: string;
 }
 
-export type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas';
+export type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas' | 'sectors';
 
 export interface GameState {
   player: Player;
@@ -431,6 +439,36 @@ export interface GameState {
   pendingSwarms?: PendingSwarm[];
   /** scritta dell'evento in corso (sciame, mini boss) */
   eventBanner?: { text: string; t: number } | null;
+  /** effetti visivi di breve durata (colpi, esplosioni, entrata e morte dei boss) */
+  fx?: Fx[];
+  /** ultimo boss sconfitto: secondi che mancano alla schermata di vittoria (si vede l'esplosione) */
+  endTimer?: number;
+  /** modalita' Settori: indice del settore, 0-7 (vedi sectors.ts) */
+  sector?: number;
+  /** prossimo evento dell'apertura della partita (indice in OPENING, vedi waves.ts) */
+  openingStep?: number;
+  /** avviso rosso ai bordi dopo un colpo subito: 1 -> 0 */
+  hurt?: number;
+  /** scenario di sfondo: passaggio da `from` a `to` (k 0 -> 1) */
+  scenery?: { from: number; to: number; k: number };
+  /** secondi di rallentatore rimasti (morte di un boss) */
+  slowMo?: number;
+}
+
+/** Materia di un nemico: decide come va in pezzi. */
+export type Matter = 'rock' | 'metal' | 'flesh' | 'energy';
+export type FxKind = 'hit' | 'crit' | 'muzzle' | 'burst' | 'ring' | 'impact' | 'block' | 'warp' | 'bossdeath';
+/** Effetto visivo di breve durata (vedi fx.ts): non influisce sul gioco. */
+export interface Fx {
+  kind: FxKind;
+  x: number; y: number;
+  t: number; dur: number;
+  size: number; color: string; angle: number;
+  /** fissa la forma irregolare di schegge e scintille */
+  seed: number;
+  matter?: Matter;
+  /** morte di un boss: quale corpo disegnare */
+  enemyType?: EnemyType;
 }
 export interface PendingSwarm { at: number; a: number; n: number; }
 export interface Pickup {

@@ -135,7 +135,9 @@ describe('armi iniziali delle navi', () => {
     for (const mode of ['normal', 'boss_rush'] as const) {
       const s = createInitialState('shield_ship', mode);
       s.player.hp = s.player.maxHp = 1e9;
-      run(s, 90, st => { st.player.invincibleTimer = 1; }); // nessun colpo assorbito: lo scudo non pulsa mai
+      // nessun colpo assorbito: lo scudo non pulsa mai. Ci si ferma alla prima uccisione: il tempo che serve per il
+      // primo boss dipende dal caso (con 90 secondi fissi e la nave ferma il test falliva una volta su tre)
+      for (let t = 0; t < 300 && s.kills === 0; t += 5) run(s, 5, st => { st.player.invincibleTimer = 1; st.touchDir = { x: Math.cos(st.time), y: Math.sin(st.time) }; });
       expect(s.kills).toBeGreaterThan(0);
     }
   });

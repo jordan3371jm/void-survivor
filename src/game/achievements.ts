@@ -646,7 +646,7 @@ export function getDifficultyColor(difficulty: AchievementDifficulty): string {
 // Funzione per ottenere il nome della difficoltà
 export function getDifficultyName(difficulty: AchievementDifficulty, lang: string): string {
   const names: Record<string, Record<AchievementDifficulty, string>> = {
-    it: { S: 'LEGgendARIO', A: 'EPICO', B: 'DIFFICILE', C: 'MEDIO', D: 'FACILE' },
+    it: { S: 'LEGGENDARIO', A: 'EPICO', B: 'DIFFICILE', C: 'MEDIO', D: 'FACILE' },
     en: { S: 'LEGENDARY', A: 'EPIC', B: 'HARD', C: 'MEDIUM', D: 'EASY' },
     es: { S: 'LEGENDARIO', A: 'ÉPICO', B: 'DIFÍCIL', C: 'MEDIO', D: 'FÁCIL' },
     fr: { S: 'LÉGENDAIRE', A: 'ÉPIQUE', B: 'DIFFICILE', C: 'MOYEN', D: 'FACILE' },

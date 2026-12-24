@@ -3,13 +3,12 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 
-// Versione per itch.io (VITE_TARGET=itch): la pagina non carica Playgama Bridge.
-const itchHtml = (): Plugin => ({
-  name: 'itch-html',
+// Versioni per itch.io (VITE_TARGET=itch) e per l'app Android (VITE_TARGET=app): la pagina non carica Playgama Bridge.
+const withoutBridge = (): Plugin => ({
+  name: 'without-bridge',
   transformIndexHtml(html) {
-    if (process.env.VITE_TARGET !== 'itch') return html;
+    if (process.env.VITE_TARGET !== 'itch' && process.env.VITE_TARGET !== 'app') return html;
     return html
-      .replace(/\s*<link rel="preconnect" href="https:\/\/bridge\.playgama\.com" crossorigin \/>/, '')
       .replace(/\s*<!-- Playgama Bridge[\s\S]*?<\/script>/, '');
   },
 });
@@ -18,7 +17,7 @@ const itchHtml = (): Plugin => ({
 // sia dentro una sottocartella / iframe (es. Playgama).
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), itchHtml()],
+  plugins: [react(), tailwindcss(), withoutBridge()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

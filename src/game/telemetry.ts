@@ -5,7 +5,7 @@
 import type { GameState } from './types';
 import { storageGetItem, storageSetItem } from './storage';
 
-export const GAME_VERSION = '1.17.8';
+export const GAME_VERSION = '1.20.0';
 const TIME_MILESTONES = [180, 300, 600]; // 3, 5 e 10 minuti di partita
 
 function send(name: string, data?: Record<string, string | number | boolean>): void {
@@ -17,22 +17,25 @@ function send(name: string, data?: Record<string, string | number | boolean>): v
 
 function isFirstRun(): boolean { return storageGetItem('vs_runs_started') === null; }
 
-interface RunTrack { mode: string; first: boolean; times: Set<number>; levelUp: boolean; bossSeen: boolean; bossesDone: number; ended: boolean; }
+interface RunTrack { mode: string; sector?: number; first: boolean; times: Set<number>; levelUp: boolean; bossSeen: boolean; bossesDone: number; ended: boolean; }
 let run: RunTrack | null = null;
 
-/** Inizio partita */
-export function trackRunStart(mode: string): void {
+/** Modalita' e, nei Settori, il numero del settore (1-8). */
+const where = (r: RunTrack): Record<string, string | number> => (r.sector ? { mode: r.mode, sector: r.sector } : { mode: r.mode });
+
+/** Inizio partita (`sector`: numero del settore, 1-8) */
+export function trackRunStart(mode: string, sector?: number): void {
   const first = isFirstRun();
   const n = Number(storageGetItem('vs_runs_started') || 0) + 1;
   storageSetItem('vs_runs_started', String(n));
-  run = { mode, first, times: new Set(), levelUp: false, bossSeen: false, bossesDone: 0, ended: false };
-  send('progression_started', { step_id: 'run', mode, first_run: first, run_index: Math.min(n, 50) });
+  run = { mode, sector, first, times: new Set(), levelUp: false, bossSeen: false, bossesDone: 0, ended: false };
+  send('progression_started', { step_id: 'run', ...where(run), first_run: first, run_index: Math.min(n, 50) });
 }
 
 /** Da chiamare a ogni frame dopo l'aggiornamento del gioco */
 export function trackFrame(state: GameState): void {
   if (!run || run.ended) return;
-  const base = { mode: run.mode, first_run: run.first };
+  const base = { ...where(run), first_run: run.first };
   for (const t of TIME_MILESTONES) {
     if (state.time >= t && !run.times.has(t)) { run.times.add(t); send('run_time_reached', { ...base, minutes: t / 60, wave: state.wave, level: state.player.level }); }
   }
@@ -46,7 +49,7 @@ export function trackFrame(state: GameState): void {
 export function trackRunEnd(state: GameState | null, reason: 'death' | 'quit' | 'victory'): void {
   if (!run || run.ended || !state) return;
   run.ended = true;
-  const data = { step_id: 'run', mode: run.mode, first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0 };
+  const data = { step_id: 'run', ...where(run), first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0 };
   send(reason === 'victory' ? 'progression_completed' : 'progression_failed', data);
 }
 

@@ -3,10 +3,11 @@ import type { GameState, LevelUpChoice, AbilityType, ChestReward } from './game/
 import { EVOLUTIONS } from './game/progression';
 import { getEvolutionName } from './game/evolutions';
 import { getAbilityInfo } from './game/abilityInfo';
-import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
+import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, setUserMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
 import { t, Language, languageNames } from './game/i18n';
 import { plFromEn } from './game/pl';
-import { loadStore, saveStore, applyUpgrade, getUpgradeCost, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, applyDiamondUpgrade, getDiamondUpgradeCost, applyCoinUpgrade, getCoinUpgradeCost, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile } from './game/store';
+import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
+import { shipBonusText } from './game/ships';
 import { STORAGE_LATE_EVENT } from './game/storage';
 import { playgama } from './game/playgame';
 import { trackRunStart, trackFrame, trackRunEnd, trackTutorial, trackPerfFrame } from './game/telemetry';
@@ -20,8 +21,13 @@ import { autopilotDir, autopilotChoice } from './game/autopilot';
 import { SHIPS, PACKS, grantPack, AD_REWARDS, DIAMOND_EXCHANGE, ACTIVE_ABILITIES, PASSIVE_ABILITIES, CHRISTMAS_PACK_DIAMOND_VERSION } from './ui/catalog';
 import { isChristmasEventActive, msUntilChristmasEnd, CHRISTMAS_PACK_DIAMONDS, CHRISTMAS_FIRST_WIN_REWARD, CHRISTMAS_BOSSES } from './game/christmas';
 import type { Pack } from './ui/catalog';
-import { L, packTitle, clean, isWeakDevice, formatTime, Currency, TopBar, Toggle } from './ui/common';
+import { L, packTitle, clean, isWeakDevice, formatTime, Currency, SoundButton, TopBar, Toggle } from './ui/common';
 import { SettingsScreen } from './ui/SettingsScreen';
+import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
+import { RunAdvice } from './ui/RunAdvice';
+import { SECTOR_COUNT, sectorName, sectorUnlocked, winSector } from './game/sectors';
+import { nextGoal, type NextGoal } from './game/runAdvice';
+import { newQuality, pixelCap, sampleFrame } from './game/quality';
 import { isItch } from './game/target';
 import { ArrowLeft, Ban, CalendarDays, Shuffle, SkipForward, Heart, Clapperboard, Coins, Crosshair, Gem, Gift, Home, Infinity as InfinityIcon, Joystick, Lock, Music2, Pause, Play, RotateCcw, Rocket, Settings2, Shield, Skull, Sparkles, Star, Swords, Target, Timer, Trophy, UserRound, Volume2, X, Zap, FolderOpen, Check, SunMoon, ShoppingBag, Bot } from 'lucide-react';
 
@@ -36,7 +42,7 @@ const ASSET_BASE_URL: string = import.meta.env.BASE_URL || '/';
 const BOSS_ICON_LIST = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
 
 type Screen = 'home' | 'upgrades' | 'ships' | 'settings' | 'playing' | 'shop';
-type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas';
+type GameMode = 'normal' | 'endless' | 'boss_rush' | 'christmas' | 'sectors';
 
 interface FinalStats {
   score: number; time: number; kills: number; level: number; wave: number;
@@ -59,6 +65,9 @@ export default function App() {
   // true quando i premi e le statistiche della partita corrente sono gia' stati salvati
   const runFinalizedRef = useRef(true);
   const lastModeRef = useRef<GameMode>('normal');
+  const lastSectorRef = useRef(0);
+  const [showSectors, setShowSectors] = useState(false);
+  const [runGoal, setRunGoal] = useState<NextGoal | null>(null);
 
   const [screen, setScreen] = useState<Screen>('home');
   // prezzi del negozio (dal catalogo della piattaforma); null = pagamenti non disponibili
@@ -70,6 +79,7 @@ export default function App() {
   const [finalStats, setFinalStats] = useState<FinalStats>({ score: 0, time: 0, kills: 0, level: 0, wave: 0, coins: 0, diamonds: 0, points: 0, victory: false });
   const [paused, setPaused] = useState(false);
   const [upgradeTab, setUpgradeTab] = useState<'general' | 'active' | 'passive'>('general');
+  const [buyCount, setBuyCount] = useState<1 | 10 | 'max'>(1);
   const [store, setStore] = useState<GameStore>(loadStore);
   // Copia sempre aggiornata dello store: il game loop altrimenti userebbe una copia vecchia
   // e a fine partita sovrascriverebbe acquisti/miglioramenti fatti nel frattempo.
@@ -124,6 +134,11 @@ export default function App() {
     return () => window.removeEventListener(STORAGE_LATE_EVENT, onLate);
   }, []);
 
+  // Pulsante audio: vale subito, anche per i suoni gia' partiti
+  const muted = !!store.settings.muted;
+  useEffect(() => { setUserMuted(muted); }, [muted]);
+  const toggleSound = useCallback(() => { const c = storeRef.current; commitStore({ ...c, settings: { ...c.settings, muted: !c.settings.muted } }); }, []);
+
   // Tema chiaro/scuro: attributo su <html> (il CSS fa il resto; "auto" segue il dispositivo)
   const theme = store.settings.theme || 'dark';
   useEffect(() => {
@@ -158,7 +173,6 @@ export default function App() {
         if (pl && !cur.settings.languageChosen && (Object.keys(languageNames) as string[]).includes(pl) && cur.settings.language !== pl) {
           commitStore({ ...cur, settings: { ...cur.settings, language: pl as Language } });
         }
-        playgama.sendGameReady();
         // Negozio: prezzi dal catalogo e ripristino delle astronavi gia' comprate (checklist 2.4.5 / 2.4.6)
         if (playgama.paymentsSupported()) {
           playgama.getCatalog().then(c => setIapPrices(c)).catch(() => setIapPrices({}));
@@ -380,6 +394,8 @@ export default function App() {
       ns = { ...ns, coins: ns.coins + CHRISTMAS_FIRST_WIN_REWARD.coins, diamonds: ns.diamonds + CHRISTMAS_FIRST_WIN_REWARD.diamonds, christmasWinRewarded: true };
       setChristmasRewardGranted(true);
     }
+    // Settori: la vittoria sblocca il successivo
+    if (state.gameMode === 'sectors' && state.victory) ns = { ...ns, sectorsCleared: winSector(ns.sectorsCleared || 0, state.sector || 0) };
     if (!ns.userProfile) ns = { ...ns, userProfile: createUserProfile('local@player.com', 'Giocatore Locale', DEFAULT_AVATAR) };
     ns = addHighScore(ns, score, state.kills, state.time, state.player.level);
 
@@ -423,11 +439,9 @@ export default function App() {
       .catch((err: any) => console.error('[App] Errore salvataggio punteggio globale:', err));
   }, [commitStore]);
 
-  // Modalita' leggera automatica: se durante la partita gli fps restano sotto 42 per 4 secondi,
-  // niente bagliori, meno particelle e risoluzione piu' bassa (per il resto della sessione).
-  // Sui telefoni poco potenti (pochi core o poca memoria) parte gia' attiva: i bagliori (shadowBlur) li rallentano molto.
-  const lowFxRef = useRef(isWeakDevice());
-  const perfRef = useRef({ acc: 0, n: 0, slow: 0 });
+  // Qualita' automatica (vedi quality.ts): se la partita rallenta prima cala la risoluzione, poi arriva la modalita' leggera.
+  // Sui telefoni poco potenti (pochi core o poca memoria) la modalita' leggera parte gia' attiva.
+  const qualityRef = useRef(newQuality(isWeakDevice()));
 
   const resizeCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -435,7 +449,7 @@ export default function App() {
     const w = canvas.clientWidth || window.innerWidth || 800;
     const h = canvas.clientHeight || window.innerHeight || 600;
     // Nitido sugli schermi ad alta densita', ma con un tetto di pixel per non rallentare i telefoni
-    const maxDpr = Math.sqrt((lowFxRef.current ? 1_000_000 : 2_400_000) / Math.max(1, w * h));
+    const maxDpr = Math.sqrt(pixelCap(qualityRef.current.level) / Math.max(1, w * h));
     const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDpr));
     const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
     if (canvas.width !== bw) canvas.width = bw;
@@ -488,6 +502,7 @@ export default function App() {
         level: state.player.level, wave: state.wave, coins: state.coinsEarned, diamonds: state.diamondsEarned,
         points: state.player.points, victory: !!state.victory,
       });
+      setRunGoal(nextGoal(state));
       finalizeRun();
       setGameOver(true);
     }
@@ -515,14 +530,8 @@ export default function App() {
         // Pilota automatico: guida lui finche' il giocatore non tocca i comandi
         if (active && settings.autoPlay && !joystickRef.current.active) state.touchDir = state.keys.size ? null : autopilotDir(state, dt);
         if (active) { engine.updateGame(state, dt); trackFrame(state); }
-        if (active && !lowFxRef.current && rawMs > 0 && rawMs < 250) {
-          const pf = perfRef.current; pf.acc += rawMs; pf.n++;
-          if (pf.acc >= 2000) {
-            pf.slow = pf.n * 1000 / pf.acc < 42 ? pf.slow + 1 : 0; pf.acc = 0; pf.n = 0;
-            if (pf.slow >= 2) { lowFxRef.current = true; resizeCanvas(); }
-          }
-        }
-        state.lowFx = lowFxRef.current;
+        if (active && sampleFrame(qualityRef.current, rawMs, canvas.width * canvas.height)) resizeCanvas();
+        state.lowFx = qualityRef.current.level === 2;
         trackPerfFrame(rawMs, active);
 
         syncGameUi(state);
@@ -589,7 +598,7 @@ export default function App() {
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
   }, []);
 
-  const startRun = useCallback(async (mode: GameMode) => {
+  const startRun = useCallback(async (mode: GameMode, sector = 0) => {
     if (startRunPendingRef.current) return;
     startRunPendingRef.current = true;
     resumeAudio();
@@ -598,8 +607,9 @@ export default function App() {
       finalizeRun(); // sicurezza: la partita precedente viene sempre accreditata una sola volta
       const s = storeRef.current;
       if (mode === 'christmas' && !isChristmasEventActive()) mode = 'normal'; // evento finito
+      if (mode === 'sectors' && !sectorUnlocked(s.sectorsCleared || 0, sector)) sector = Math.min(s.sectorsCleared || 0, SECTOR_COUNT - 1);
       setChristmasRewardGranted(false);
-      const newState = engine.createInitialState(s.currentShip as any, mode);
+      const newState = engine.createInitialState(s.currentShip as any, mode, sector);
       // Potenziamenti del negozio: non valgono nella Boss Rush (senza nemici normali la renderebbero troppo facile)
       if (mode !== 'boss_rush') {
         engine.applyShopStats(newState, s.stats);
@@ -609,9 +619,10 @@ export default function App() {
         newState.player.maxHp = 300;
         newState.player.hp = 300;
       }
+      engine.applyShipBonus(newState); // dopo negozio e 300 di vita: vale in tutte le modalita'
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
 
-      lastModeRef.current = mode;
+      lastModeRef.current = mode; lastSectorRef.current = sector;
       gameStateRef.current = newState;
       runFinalizedRef.current = false;
       pausedRef.current = false;
@@ -621,7 +632,7 @@ export default function App() {
       chestShownRef.current = false;
       setChestRewards(null);
       joystickRef.current = { active: false, id: null, startX: 0, startY: 0, currentX: 0, currentY: 0 };
-      setShowModeSelection(false);
+      setShowModeSelection(false); setShowSectors(false);
       setGameOver(false);
       setLevelUpPending(false);
       setLevelUpChoices([]);
@@ -632,7 +643,7 @@ export default function App() {
       setScreen('playing');
       setAudioPaused(false);
       startBackgroundMusic();
-      trackRunStart(mode);
+      trackRunStart(mode, mode === 'sectors' ? sector + 1 : undefined);
       if (!s.settings.tutorialDone) { tutorialOpenRef.current = true; setShowTutorial(true); }
     } catch (error) {
       setGameLoadError(true);
@@ -644,7 +655,8 @@ export default function App() {
     }
   }, [ensureGameEngine, finalizeRun]);
 
-  const retryRun = useCallback(() => startRun(lastModeRef.current), [startRun]);
+  const retryRun = useCallback(() => startRun(lastModeRef.current, lastSectorRef.current), [startRun]);
+  const nextSector = useCallback(() => startRun('sectors', lastSectorRef.current + 1), [startRun]);
 
   const endRun = useCallback(() => {
     finalizeRun();
@@ -1004,12 +1016,24 @@ export default function App() {
     }
   }, [screen, commitStore]);
 
-  const goTo = (next: Screen) => { setShowModeSelection(false); setScreen(next); };
+  /** settore appena vinto, con un altro ancora da giocare dopo */
+  const wonSector = finalStats.victory && lastModeRef.current === 'sectors' && lastSectorRef.current + 1 < SECTOR_COUNT;
+  const goTo = (next: Screen) => { setShowModeSelection(false); setShowSectors(false); setScreen(next); };
 
   // ---------------------------------------------------------------------------
   // SELEZIONE MODALITA'
   // ---------------------------------------------------------------------------
+  if (showModeSelection && showSectors && screen === 'home') {
+    return (
+      <SectorScreen lang={lang} cleared={store.sectorsCleared || 0} busy={isStartingGame} onBack={() => setShowSectors(false)} right={<Currency store={store} compact />} onPlay={(i) => { void startRun('sectors', i); }}>
+        {isStartingGame && (
+          <div className="vs-status" role="status" aria-live="polite"><span className="vs-spinner" aria-hidden="true" />{L(lang, 'Preparazione partita…', 'Preparing your run…', 'Preparando partida…', 'Préparation de la partie…', '正在准备游戏…')}</div>
+        )}
+      </SectorScreen>
+    );
+  }
   if (showModeSelection && screen === 'home') {
+    const sectorsCleared = store.sectorsCleared || 0, sectorNow = Math.min(sectorsCleared, SECTOR_COUNT - 1);
     const maxWaveReached = store.userProfile?.maxWave || 0;
     const xmasDays = Math.ceil(msUntilChristmasEnd() / 86400000);
     const modes: { id: GameMode; unlocked: boolean; need: number; accent: string; title: string; desc: string; art: React.ReactNode; badge: string }[] = [
@@ -1024,8 +1048,15 @@ export default function App() {
             ))}
           </div>
         ),
-        badge: L(lang, `Fino al 10 gennaio · ancora ${xmasDays} g`, `Until January 10 · ${xmasDays}d left`, `Hasta el 10 de enero · quedan ${xmasDays} d`, `Jusqu’au 10 janvier · encore ${xmasDays} j`, `截至1月10日 · 剩余${xmasDays}天`),
+        badge: lang === 'pl' ? `Do 10 stycznia · zostało ${xmasDays} d` : L(lang, `Fino al 10 gennaio · ancora ${xmasDays} g`, `Until January 10 · ${xmasDays}d left`, `Hasta el 10 de enero · quedan ${xmasDays} d`, `Jusqu’au 10 janvier · encore ${xmasDays} j`, `截至1月10日 · 剩余${xmasDays}天`),
       }] : []),
+      {
+        id: 'sectors' as const, unlocked: true, need: 0, accent: 'cyan',
+        title: L(lang, 'Settori', 'Sectors', 'Sectores', 'Secteurs', '星区'),
+        desc: L(lang, 'Missioni brevi, ognuna col suo pianeta, i suoi nemici e i suoi boss. Vincine una per sbloccare la successiva.', 'Short missions, each with its own planet, enemies and bosses. Win one to unlock the next.', 'Misiones cortas, cada una con su planeta, sus enemigos y sus jefes. Gana una para desbloquear la siguiente.', 'Des missions courtes, chacune avec sa planète, ses ennemis et ses boss. Gagnes-en une pour débloquer la suivante.', '短任务，每个都有自己的行星、敌人和Boss。获胜后解锁下一个。'),
+        art: <SectorPlanet index={sectorNow} size={118} className="vs-mode-planet" />,
+        badge: sectorsCleared >= SECTOR_COUNT ? L(lang, 'Tutti i settori completati', 'All sectors completed', 'Todos los sectores completados', 'Tous les secteurs terminés', '所有星区已完成') : `${sectorNow + 1}/${SECTOR_COUNT} · ${sectorName(sectorNow, lang)}`,
+      },
       {
         id: 'normal' as const, unlocked: true, need: 0, accent: 'teal',
         title: t(lang, 'normal_mode'), desc: t(lang, 'normal_mode_desc'),
@@ -1057,14 +1088,14 @@ export default function App() {
         <TopBar title={t(lang, 'select_mode')} onBack={() => setShowModeSelection(false)} lang={lang} right={<Currency store={store} compact />} />
         <main className="vs-content vs-content--center">
           <p className="vs-eyebrow">{L(lang, 'SCEGLI LA TUA MISSIONE', 'SELECT YOUR MISSION', 'ELIGE TU MISIÓN', 'CHOISIS TA MISSION', '选择你的任务')}</p>
-          <div className={`vs-mode-grid${modes.length > 3 ? ' vs-mode-grid--4' : ''}`}>
+          <div className={`vs-mode-grid${modes.length > 3 ? ' vs-mode-grid--4' : ''}${modes.length > 4 ? ' vs-mode-grid--5' : ''}`}>
             {modes.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 className={`vs-mode-card vs-accent-${m.accent}${m.unlocked ? '' : ' is-locked'}`}
                 disabled={!m.unlocked || isStartingGame}
-                onClick={() => m.unlocked && startRun(m.id)}
+                onClick={() => { if (!m.unlocked) return; if (m.id === 'sectors') setShowSectors(true); else void startRun(m.id); }}
               >
                 <div className="vs-mode-art">{m.art}{!m.unlocked && <span className="vs-mode-lock"><Lock size={26} /></span>}</div>
                 <h2 className="vs-mode-title">{m.title}</h2>
@@ -1145,6 +1176,7 @@ export default function App() {
               </button>
             )}
             <Currency store={store} />
+            <SoundButton muted={muted} onToggle={toggleSound} lang={lang} />
           </div>
         </header>
 
@@ -1297,8 +1329,10 @@ export default function App() {
       { type: 'expBonus' as DiamondUpgradeType, nameKey: 'stat_exp', icon: 'passive_galactic_crown', color: '#d8a2ff', unit: '%', format: (v: number) => (v || 0).toFixed(0), increment: '+1%' },
     ];
 
-    const renderStatCard = (u: { nameKey: string; icon: string; color: string; unit: string; format: (v: number) => string; increment: string }, value: number, level: number, maxLevel: number, cost: number, currency: 'coin' | 'gem', onBuy: () => void) => {
+    const renderStatCard = (u: { type: UpgradeStat; nameKey: string; icon: string; color: string; unit: string; format: (v: number) => string; increment: string }, value: number, level: number, maxLevel: number, currency: 'coin' | 'gem') => {
       const isMaxed = level >= maxLevel;
+      const { levels, cost } = bulkPrice(store, u.type, buyCount);
+      const onBuy = () => { const r = bulkBuy(storeRef.current, u.type, buyCount); if (r) commitStore(r.store); };
       const canAfford = (currency === 'coin' ? store.coins : store.diamonds) >= cost;
       return (
         <div className="vs-card vs-stat-card" style={{ ['--accent' as any]: u.color }}>
@@ -1315,7 +1349,7 @@ export default function App() {
           </div>
           <span className="vs-progress"><span style={{ width: `${Math.min(100, (level / Math.max(1, maxLevel)) * 100)}%` }} /></span>
           <button type="button" className={`vs-btn vs-btn--sm vs-btn--block ${isMaxed ? 'vs-btn--done' : canAfford ? 'vs-btn--accent' : 'vs-btn--muted'}`} disabled={isMaxed || !canAfford} onClick={onBuy}>
-            {isMaxed ? t(lang, 'maxLevel') : <>{currency === 'coin' ? <Coins size={15} /> : <Gem size={15} />}{cost.toLocaleString()}</>}
+            {isMaxed ? t(lang, 'maxLevel') : <>{buyCount !== 1 && <b className="vs-buy-n">+{levels}</b>}{currency === 'coin' ? <Coins size={15} /> : <Gem size={15} />}{cost.toLocaleString()}</>}
           </button>
         </div>
       );
@@ -1336,17 +1370,20 @@ export default function App() {
 
           {upgradeTab === 'general' && (
             <>
+              {/* quanti livelli comprare a ogni tocco: alcune statistiche ne hanno 1000 */}
+              <div className="vs-buy-count" role="group" aria-label={L(lang, 'Livelli per acquisto', 'Levels per purchase', 'Niveles por compra', 'Niveaux par achat', '每次购买等级数')}>
+                <span className="vs-muted">{L(lang, 'Compra', 'Buy', 'Comprar', 'Acheter', '购买')}</span>
+                {([1, 10, 'max'] as const).map(n => (
+                  <button key={n} type="button" className={`vs-tab${buyCount === n ? ' is-active' : ''}`} aria-pressed={buyCount === n} onClick={() => setBuyCount(n)}>{n === 'max' ? 'MAX' : `×${n}`}</button>
+                ))}
+              </div>
               <h2 className="vs-section-title vs-text-gold"><Coins size={18} />{clean(t(lang, 'coin_upgrades'))}</h2>
               <div className="vs-grid vs-grid--stats">
                 {coinUpgrades.map(u => {
                   const value = u.type === 'maxHp' ? (store.stats.maxHp || 100) : (store.stats[u.type] || 0);
                   const level = u.type === 'maxHp' ? (store.upgrades.maxHp?.level || 0) : getStatLevel(u.type as CoinUpgradeType, value);
                   const maxLevel = u.type === 'maxHp' ? (store.upgrades.maxHp?.maxLevel || 500) : getStatMaxLevel(u.type as CoinUpgradeType);
-                  const cost = u.type === 'maxHp' ? getUpgradeCost(level) : getCoinUpgradeCost(u.type as CoinUpgradeType, level);
-                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, maxLevel, cost, 'coin', () => {
-                    const ns = u.type === 'maxHp' ? applyUpgrade(storeRef.current, 'maxHp') : applyCoinUpgrade(storeRef.current, u.type as CoinUpgradeType);
-                    if (ns) commitStore(ns);
-                  })}</React.Fragment>;
+                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, maxLevel, 'coin')}</React.Fragment>;
                 })}
               </div>
               <h2 className="vs-section-title vs-text-cyan"><Gem size={18} />{clean(t(lang, 'diamond_upgrades'))}</h2>
@@ -1354,10 +1391,7 @@ export default function App() {
                 {diamondUpgrades.map(u => {
                   const value = store.stats[u.type] || 0;
                   const level = getStatLevel(u.type, value);
-                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, getStatMaxLevel(u.type), getDiamondUpgradeCost(u.type, level), 'gem', () => {
-                    const ns = applyDiamondUpgrade(storeRef.current, u.type);
-                    if (ns) commitStore(ns);
-                  })}</React.Fragment>;
+                  return <React.Fragment key={u.type}>{renderStatCard(u, value, level, getStatMaxLevel(u.type), 'gem')}</React.Fragment>;
                 })}
               </div>
             </>
@@ -1438,6 +1472,7 @@ export default function App() {
             <span>{t(lang, extraInfo.name)}</span>
           </div>
         ); })()}
+        {shipBonusText(ship.type, lang).length > 0 && <p className="vs-ship-bonus">{shipBonusText(ship.type, lang).map(line => <span key={line}>{line}</span>)}</p>}
         {!owned && ship.event ? (
           <button type="button" className="vs-btn vs-btn--sm vs-btn--block vs-btn--primary" onClick={() => goTo('shop')}>
             <Gift size={15} />{packTitle(lang, 'christmas_pack')}
@@ -1752,7 +1787,7 @@ export default function App() {
                       <span className="vs-chest-text">
                         <b>{r.abilityType ? (r.kind === 'evolve' ? getEvolutionName(r.abilityType, lang) || clean(t(lang, info!.name)) : clean(t(lang, info!.name))) : r.kind === 'coins' ? `+${r.amount} ${t(lang, 'coins')}` : `+${r.amount} HP`}</b>
                         <small>
-                          {r.kind === 'evolve' ? `${clean(t(lang, info!.name))} → ` + L(lang, 'EVOLUTA! Danno x2.2', 'EVOLVED! Damage x2.2', '¡EVOLUCIONADA! Daño x2.2', 'ÉVOLUÉE ! Dégâts x2.2', '进化！伤害x2.2')
+                          {r.kind === 'evolve' ? `${clean(t(lang, info!.name))} → ` + L(lang, 'EVOLUTA! Danno x1.5', 'EVOLVED! Damage x1.5', '¡EVOLUCIONADA! Daño x1.5', 'ÉVOLUÉE ! Dégâts x1.5', '进化！伤害x1.5')
                             : r.kind === 'upgrade' ? `${t(lang, 'level')} ${r.level}`
                             : r.kind === 'coins' ? L(lang, 'Bottino del boss', 'Boss loot', 'Botín del jefe', 'Butin du boss', 'Boss战利品')
                             : L(lang, 'Riparazioni', 'Repairs', 'Reparaciones', 'Réparations', '修复')}
@@ -1807,6 +1842,7 @@ export default function App() {
         {paused && !gameOver && !levelUpPending && (
           <div className="vs-overlay">
             <div className="vs-modal vs-modal--game">
+              <SoundButton muted={muted} onToggle={toggleSound} lang={lang} className="vs-sound--corner" />
               <span className="vs-modal-emblem"><Pause size={34} /></span>
               <h2 className="vs-modal-title vs-gradient-text">{t(lang, 'pause')}</h2>
               <p className="vs-muted vs-keys-hint">{t(lang, 'pauseInfo')}</p>
@@ -1829,7 +1865,7 @@ export default function App() {
             <div className={`vs-modal vs-modal--game ${finalStats.victory ? 'vs-tone-victory' : 'vs-tone-danger'}`}>
               <span className={`vs-modal-emblem ${finalStats.victory ? 'vs-emblem-victory' : 'vs-emblem-danger'}`}>{finalStats.victory ? <Trophy size={40} /> : <Skull size={40} />}</span>
               <h2 className={`vs-modal-title ${finalStats.victory ? 'vs-text-gold' : 'vs-text-danger'}`}>
-                {finalStats.victory ? L(lang, 'VITTORIA!', 'VICTORY!', '¡VICTORIA!', 'VICTOIRE !', '胜利！') : clean(t(lang, 'gameOver'))}
+                {finalStats.victory ? (lastModeRef.current === 'sectors' ? L(lang, 'SETTORE COMPLETATO!', 'SECTOR COMPLETE!', '¡SECTOR COMPLETADO!', 'SECTEUR TERMINÉ !', '星区完成！') : L(lang, 'VITTORIA!', 'VICTORY!', '¡VICTORIA!', 'VICTOIRE !', '胜利！')) : clean(t(lang, 'gameOver'))}
               </h2>
               <div className="vs-stats">
                 <div><span>{t(lang, 'time')}</span><b>{formatTime(finalStats.time)}</b></div>
@@ -1870,8 +1906,17 @@ export default function App() {
                   <Clapperboard size={18} />{clean(t(lang, 'watch_ad_double_coins'))} (+{finalStats.coins})
                 </button>
               ))}
+              {wonSector && (
+                <div className="vs-sector-unlocked" style={{ ['--accent' as any]: sectorColor(lastSectorRef.current + 1) }}>
+                  <SectorPlanet index={lastSectorRef.current + 1} size={48} />
+                  <span><small>{L(lang, 'Sbloccato', 'Unlocked', 'Desbloqueado', 'Débloqué', '已解锁')}</small><b>{sectorName(lastSectorRef.current + 1, lang)}</b></span>
+                </div>
+              )}
+              <RunAdvice lang={lang} store={store} goal={runGoal} showUpgrade={!finalStats.victory && lastModeRef.current !== 'boss_rush'} onBuy={(stat, levels) => { const r = bulkBuy(storeRef.current, stat, levels); if (r) commitStore(r.store); }} />
               <div className="vs-btn-row">
-                <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={retryRun}><RotateCcw size={19} />{t(lang, 'retry')}</button>
+                {wonSector
+                  ? <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={nextSector}><Play size={19} fill="currentColor" />{L(lang, 'Prossimo', 'Next', 'Siguiente', 'Suivant', '下一个')}</button>
+                  : <button type="button" className="vs-btn vs-btn--primary vs-btn--lg" onClick={retryRun}><RotateCcw size={19} />{t(lang, 'retry')}</button>}
                 <button type="button" className="vs-btn vs-btn--ghost vs-btn--lg" onClick={endRun}><Home size={19} />{t(lang, 'home')}</button>
               </div>
               <button type="button" className="vs-link" onClick={() => setShowDamageStats(true)}><Swords size={16} />{clean(t(lang, 'total_damage'))}</button>

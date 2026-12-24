@@ -634,7 +634,7 @@ svg { flex-shrink: 0; }
 .vs-mode-glyph { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 28px; color: #d8b4fe; background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.4); }
 .vs-mode-lock { position: absolute; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: rgba(var(--scrim-rgb), 0.8); border: 1px solid var(--line-strong); color: var(--muted); }
 .vs-mode-title { margin: 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; letter-spacing: 0.05em; color: color-mix(in srgb, var(--accent) var(--accent-text-mix), #0d1030); text-transform: uppercase; }
-.vs-mode-desc { margin: 0; flex: 1; font-size: 0.88rem; color: #c3c9e6; line-height: 1.45; }
+.vs-mode-desc { margin: 0; flex: 1; font-size: 0.88rem; color: color-mix(in srgb, var(--text) 80%, transparent); line-height: 1.45; }
 .vs-mode-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; font-weight: 800; color: color-mix(in srgb, var(--accent) var(--accent-text-mix), #0d1030); }
 .vs-mode-progress { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .vs-mode-progress-label { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
@@ -779,6 +779,12 @@ svg { flex-shrink: 0; }
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
 }
+/* bonus proprio della nave: una o due righe corte sotto l'arma iniziale */
+.vs-ship-bonus { display: flex; flex-direction: column; gap: 1px; margin: 0; font-size: 0.76rem; font-weight: 700; line-height: 1.25; text-align: center; color: var(--teal); }
+/* quantita' di livelli per acquisto (x1, x10, MAX) */
+.vs-buy-count { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 auto 4px; }
+.vs-buy-count .vs-tab { min-width: 56px; justify-content: center; }
+.vs-buy-n { opacity: 0.8; margin-right: 2px; }
 .vs-ship-ability > svg, .vs-ship-ability > img { flex-shrink: 0; }
 /* nome dell'arma su due righe al massimo invece di tagliarlo con i puntini (schede strette sui telefoni) */
 .vs-ship-ability span {
@@ -1585,6 +1591,73 @@ svg { flex-shrink: 0; }
   .vs-dock-icon { width: 32px; height: 32px; }
 }
 
+/* Lo stesso su computer e in orizzontale: con il banner in basso la barra dei menu usciva di 20-60 px gia' su 1366x768
+   e 1280x800. La nave prende solo lo spazio che avanza (altezza della home meno tutto il resto). */
+@container home (orientation: landscape) and (min-height: 641px) and (max-height: 820px) {
+  .vs-home-main { gap: 16px; padding: 2px 0; }
+  .vs-hero { gap: 6px; }
+  .vs-hero-ship, .vs-screen--home:has(.vs-xmas-banner) .vs-hero-ship { width: clamp(76px, calc(100cqh - 572px), 220px); }
+  .vs-logo-top { font-size: clamp(2.4rem, 8cqh, 4rem); }
+  .vs-logo-bottom { font-size: clamp(1.25rem, 4.2cqh, 2.1rem); }
+}
+@container home (orientation: landscape) and (min-height: 521px) and (max-height: 640px) {
+  .vs-home-main { gap: 10px; padding: 0; }
+  .vs-hero { gap: 4px; }
+  .vs-hero-ship, .vs-screen--home:has(.vs-xmas-banner) .vs-hero-ship { width: clamp(56px, calc(100cqh - 430px), 140px); }
+  .vs-logo-top { font-size: clamp(1.7rem, 7cqh, 2.8rem); }
+  .vs-logo-bottom { font-size: clamp(0.9rem, 3.4cqh, 1.4rem); }
+  .vs-btn--xl { min-height: 50px; }
+  .vs-menu { gap: 10px; }
+  .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 62px; gap: 4px; padding: 8px 4px; }
+  .vs-dock { padding: 5px; }
+  .vs-dock-icon { width: 36px; height: 36px; }
+}
+/* finestre quasi quadrate e piccole: resta una colonna sola, senza la nave */
+@media (orientation: portrait) {
+  @container home (orientation: landscape) and (max-height: 520px) {
+    .vs-home-main { gap: 8px; padding: 0; }
+    .vs-hero-ship { display: none; }
+    .vs-logo-top { font-size: clamp(1.4rem, 8cqh, 2.2rem); }
+    .vs-logo-bottom { font-size: clamp(0.76rem, 4cqh, 1.1rem); }
+    .vs-xmas-banner-text small { display: none; }
+    .vs-xmas-banner img { width: 26px; height: 26px; }
+    .vs-btn--xl { min-height: 44px; font-size: 1rem; }
+    .vs-menu { gap: 8px; }
+    .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 54px; gap: 3px; padding: 5px 4px; font-size: 0.78rem; }
+    .vs-menu-icon { width: 28px; height: 28px; }
+    .vs-dock { padding: 4px; }
+    .vs-dock-btn { padding: 3px 2px; gap: 2px; }
+    .vs-dock-icon { width: 32px; height: 32px; }
+  }
+}
+/* telefono in orizzontale con il banner */
+@media (orientation: landscape) and (max-height: 560px) {
+  @container home (max-height: 330px) {
+    .vs-home-top { margin-bottom: -6px; }
+    .vs-home-main { padding: 0; }
+    .vs-hero-ship { width: clamp(56px, 26cqh, 90px); }
+    .vs-hero { gap: 2px; }
+    .vs-logo-top { font-size: clamp(1.4rem, 9.5cqh, 2rem); }
+    .vs-logo-bottom { font-size: clamp(0.78rem, 5cqh, 1.05rem); }
+    .vs-menu { gap: 6px; }
+    .vs-btn--xl, .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 42px; }
+    .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 44px; flex-direction: row; gap: 6px; padding: 4px; font-size: 0.76rem; }
+    .vs-menu-icon { width: 26px; height: 26px; flex: none; }
+    .vs-dock { padding: 3px; }
+    .vs-dock-btn { padding: 2px; }
+    .vs-dock-icon { width: 34px; height: 34px; }
+  }
+  @container home (max-height: 262px) {
+    .vs-screen--home .vs-profile-pill { height: 34px; }
+    .vs-xmas-banner { padding: 1px 12px; }
+    .vs-xmas-banner img { width: 24px; height: 24px; }
+    .vs-btn--xl, .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 36px; font-size: 0.92rem; }
+    .vs-menu { gap: 4px; }
+    .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 38px; }
+    .vs-dock-icon { width: 30px; height: 30px; border-radius: 10px; }
+  }
+}
+
 /* Tutorial su schermi bassi (telefono in orizzontale, con il banner): la scheda deve stare tutta nello schermo.
    Prima era piu' alta dello spazio: dopo "Avanti" scorreva e "Salta tutorial" finiva fuori in alto. */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -1701,3 +1774,124 @@ svg { flex-shrink: 0; }
 @media (min-width: 480px) and (max-height: 720px) {
   .vs-chest-rewards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 }
+
+/* --------------------------------------------------------------------------
+   SETTORI e consigli a fine partita
+   -------------------------------------------------------------------------- */
+.vs-accent-cyan { --accent: #38bdf8; }
+.vs-mode-planet { filter: drop-shadow(0 6px 22px color-mix(in srgb, var(--accent) 45%, transparent)); }
+.vs-mode-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 1320px; gap: 14px; }
+.vs-mode-grid--5 .vs-mode-title { font-size: 1.08rem; }
+.vs-mode-grid--5 .vs-mode-desc { font-size: 0.82rem; }
+@media (max-width: 1180px) and (min-width: 761px) { .vs-mode-grid--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 940px; } }
+@media (max-width: 760px) { .vs-mode-grid--5 { grid-template-columns: 1fr; } .vs-mode-planet { width: 92px !important; height: 92px !important; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .vs-mode-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .vs-mode-grid--5 .vs-mode-planet { width: 50px !important; height: 50px !important; }
+  .vs-mode-grid--5 .vs-mode-title { font-size: 0.74rem; }
+  .vs-mode-grid--5 .vs-mode-progress-label { flex-direction: column; align-items: center; gap: 2px; }
+  .vs-mode-grid--5 .vs-mode-desc { display: none; } /* cinque schede: resta spazio per il pulsante GIOCA */
+}
+.vs-sector-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; width: 100%; max-width: 1080px; }
+.vs-sector-card {
+  --accent: var(--teal);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 12px; border-radius: 20px; text-align: center; color: inherit; cursor: pointer;
+  background: radial-gradient(100% 70% at 50% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%), var(--glass-strong);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); box-shadow: var(--shadow); transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.vs-sector-card:not(:disabled):hover { transform: translateY(-3px); border-color: var(--accent); }
+.vs-sector-card.is-next { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 14px 44px color-mix(in srgb, var(--teal) 22%, transparent); }
+.vs-sector-card.is-locked { cursor: default; border-color: var(--line); }
+.vs-sector-card.is-locked .vs-sector-planet canvas, .vs-sector-card.is-locked .vs-sector-bosses { filter: grayscale(1) brightness(0.55); }
+.vs-sector-card.is-locked .vs-sector-info { opacity: 0.6; }
+.vs-sector-planet { position: relative; display: grid; place-items: center; }
+.vs-sector-lock, .vs-sector-done { position: absolute; display: grid; place-items: center; border-radius: 50%; }
+.vs-sector-lock { width: 40px; height: 40px; background: rgba(var(--scrim-rgb), 0.8); border: 1px solid var(--line-strong); color: var(--muted); }
+.vs-sector-done { right: 2px; bottom: 6px; width: 26px; height: 26px; background: var(--success); color: #04121a; }
+.vs-sector-info { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; min-width: 0; }
+.vs-sector-n { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.vs-sector-name { font-family: var(--font-display); font-size: 0.95rem; line-height: 1.25; }
+.vs-sector-bosses { display: flex; gap: 5px; margin-top: 3px; }
+.vs-sector-bosses img { width: 26px; height: 26px; object-fit: contain; }
+.vs-sector-cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; border-radius: 11px; font-weight: 800; border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) var(--accent-text-mix), #0d1030); }
+.vs-sector-card.is-next .vs-sector-cta { background: linear-gradient(100deg, #7df5dd, var(--teal)); color: #04121a; border-color: transparent; }
+@media (max-width: 760px) {
+  .vs-sector-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 460px; }
+  .vs-sector-card { flex-direction: row; text-align: left; gap: 12px; padding: 10px 12px; }
+  .vs-sector-planet canvas { width: 70px !important; height: 70px !important; }
+  .vs-sector-info { align-items: flex-start; }
+  .vs-sector-cta { width: auto; min-width: 92px; padding: 0 12px; min-height: 44px; }
+}
+@media (max-width: 360px) {
+  .vs-modal--game .vs-btn-row .vs-btn--lg { font-size: 0.76rem; gap: 5px; padding: 0 6px; }
+  .vs-sector-card { gap: 9px; padding: 9px; }
+  .vs-lang-grid > button { padding-inline: 3px; font-size: 0.74rem; letter-spacing: -0.01em; }
+  .vs-sector-planet canvas { width: 54px !important; height: 54px !important; }
+  .vs-sector-name { font-size: 0.85rem; overflow-wrap: anywhere; }
+  .vs-sector-cta { min-width: 0; padding: 0 9px; font-size: 0.82rem; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .vs-sector-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 1080px; }
+  .vs-sector-card { flex-direction: column; text-align: center; padding: 8px; gap: 4px; }
+  .vs-sector-planet canvas { width: 46px !important; height: 46px !important; }
+  .vs-sector-info { align-items: center; }
+  .vs-sector-bosses { display: none; }
+  .vs-sector-cta { width: 100%; min-height: 40px; }
+}
+.vs-sector-unlocked { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 6px 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.vs-sector-unlocked span { display: flex; flex-direction: column; text-align: left; }
+.vs-sector-unlocked small { color: var(--muted); font-weight: 700; }
+.vs-advice { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.vs-advice-goal { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0; font-weight: 700; font-size: 0.9rem; color: var(--gold); text-align: center; }
+.vs-advice-goal svg { flex: none; }
+.vs-advice-up { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.vs-advice-text { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; line-height: 1.25; }
+.vs-advice-text small { color: var(--muted); }
+.vs-advice-up .vs-btn { min-height: 44px; flex: none; }
+
+/* Fine partita con il banner in basso: "Riprova" deve restare sempre visibile, quindi si toglie prima cio' che serve meno */
+@media (max-height: 760px) {
+  .vs-modal--game:has(.vs-rewards) .vs-modal-emblem { display: none; }
+  .vs-modal--game:has(.vs-rewards) { gap: 8px; }
+}
+@media (max-width: 380px) and (max-height: 640px) {
+  .vs-modal--game:has(.vs-rewards) { gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats > div { padding: 5px 2px; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats span { font-size: 0.56rem; letter-spacing: 0; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats b { font-size: 0.86rem; }
+  .vs-modal--game:has(.vs-rewards) .vs-advice-text small { display: none; }
+}
+@media (max-height: 440px) {
+  .vs-modal--game:has(.vs-rewards) { gap: 4px; padding-top: 6px; padding-bottom: 6px; }
+  .vs-modal--game:has(.vs-rewards) .vs-damage-top, .vs-modal--game:has(.vs-rewards) .vs-advice-text small { display: none; }
+  .vs-modal--game:has(.vs-rewards) .vs-modal-title { font-size: 1.05rem; }
+  .vs-advice { gap: 4px; }
+  .vs-advice-goal { font-size: 0.8rem; }
+  .vs-advice-up { padding: 3px 8px; }
+  .vs-advice-up .vs-btn { min-height: 36px; }
+  .vs-sector-unlocked { padding: 2px 12px; }
+  .vs-sector-unlocked canvas { width: 34px !important; height: 34px !important; }
+}
+@media (max-height: 370px) {
+  .vs-modal--game:has(.vs-rewards) .vs-chip { height: 24px; }
+  .vs-modal--game:has(.vs-rewards) .vs-btn { min-height: 38px; }
+}
+@media (max-height: 340px) {
+  .vs-choice { padding-top: 5px; padding-bottom: 5px; gap: 2px; }
+}
+/* telefono in orizzontale: monete vinte e pulsante "raddoppia" su una riga, obiettivo e potenziamento su un'altra */
+@media (orientation: landscape) and (max-height: 440px) {
+  .vs-modal--game:has(.vs-rewards) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 10px; }
+  .vs-modal--game:has(.vs-rewards) > * { grid-column: 1 / -1; }
+  .vs-modal--game > .vs-rewards:has(+ .vs-btn--gold), .vs-modal--game > .vs-rewards + .vs-btn--gold,
+  .vs-modal--game > .vs-rewards:has(+ .vs-claimed), .vs-modal--game > .vs-rewards + .vs-claimed { grid-column: auto; min-height: 36px; font-size: 0.8rem; padding-inline: 8px; }
+  .vs-advice { flex-direction: row; align-items: center; }
+  .vs-advice > * { flex: 1; min-width: 0; }
+}
+
+/* Pulsante audio */
+.vs-sound { flex: none; width: 40px; height: 40px; }
+.vs-sound.is-muted { color: var(--muted); }
+.vs-sound--corner { position: absolute; top: 10px; right: 10px; z-index: 1; }
+@media (orientation: landscape) and (max-height: 560px) { .vs-sound--corner { top: 5px; right: 8px; width: 32px; height: 32px; border-radius: 10px; } }
