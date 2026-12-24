@@ -31,6 +31,7 @@ export const STORAGE_KEYS = [
   'dailyChallenges',
   'voidSurvivorsLocalUser',
   'voidSurvivorsLocalScores',
+  'vs_runs_started', // contatore delle partite (telemetria): senza rileggerlo ogni visita sembrava la prima
 ];
 
 function storageApi(): any | null {

@@ -4,6 +4,7 @@
 import { Capacitor } from '@capacitor/core';
 import { isItch } from './target';
 import { trackPurchase } from './telemetry';
+import { authorizePlatformPlayer, getPlatformPlayer } from './bridge';
 
 /** Pausa minima tra la fine di una pubblicita' con premio e il prossimo interstitial (come il limite tra due interstitial). */
 export const REWARDED_INTERSTITIAL_GAP_MS = 60000;
@@ -250,8 +251,28 @@ class PlaygamaSDK {
   /** Avvia l'acquisto: true solo se il pagamento e' andato a buon fine. */
   async purchase(id: string): Promise<boolean> {
     if (!this.paymentsSupported()) return false;
-    try { const r = await this.bridge.payments.purchase(id); trackPurchase(id, !!r, r ? undefined : null); return !!r; }
-    catch (e) { console.warn('[Playgama] acquisto annullato', e); trackPurchase(id, false, e); return false; }
+    // Playgama vende solo ai giocatori registrati: l'accesso si chiede prima, non dopo un pagamento rifiutato
+    if (this.needsLogin() && this.bridge.platform?.id === 'playgama') {
+      const r = await this.loginForPurchase(id); if (r !== 'pay') return r === 'owned';
+    }
+    try { return await this.pay(id); }
+    catch (e) {
+      // altre piattaforme: l'accesso si chiede solo se il pagamento lo pretende
+      if (this.needsLogin() && /regist|authori|log ?in|sign ?in/i.test(String((e as any)?.message ?? e))) {
+        const r = await this.loginForPurchase(id); if (r !== 'pay') return r === 'owned';
+        try { return await this.pay(id); } catch (e2) { e = e2; }
+      }
+      console.warn('[Playgama] acquisto annullato', e); trackPurchase(id, false, e); return false;
+    }
+  }
+  private async pay(id: string): Promise<boolean> {
+    const r = await this.bridge.payments.purchase(id); trackPurchase(id, !!r, r ? undefined : null); return !!r;
+  }
+  private needsLogin(): boolean { const p = getPlatformPlayer(); return p.supported && !p.authorized; }
+  /** 'pay' = si puo' pagare; 'owned' = l'account l'aveva gia' comprato (si consegna senza pagare); 'stop' = accesso rifiutato. */
+  private async loginForPurchase(id: string): Promise<'pay' | 'owned' | 'stop'> {
+    if (!(await authorizePlatformPlayer())) { trackPurchase(id, false, 'login_declined'); return 'stop'; }
+    return (await this.getPurchases()).includes(id) ? 'owned' : 'pay';
   }
 
   // Banner (Advanced Banners), visibili su ogni dispositivo senza coprire niente:
