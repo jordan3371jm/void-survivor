@@ -4,6 +4,7 @@ import { Check, Lock, Play } from 'lucide-react';
 import type { Language } from '../game/i18n';
 import { SECTORS, sectorName, sectorUnlocked } from '../game/sectors';
 import { SCENERIES, drawPlanetIcon } from '../game/scenery';
+import { assetName } from '../game/assetNames';
 import { L, TopBar } from './common';
 
 const ASSET_BASE_URL: string = import.meta.env.BASE_URL || '/';
@@ -34,7 +35,7 @@ export function SectorScreen({ lang, cleared, busy, onPlay, onBack, right, child
                 <span className="vs-sector-info">
                   <span className="vs-sector-n">{L(lang, 'Settore', 'Sector', 'Sector', 'Secteur', '星区')} {i + 1}</span>
                   <b className="vs-sector-name">{sectorName(i, lang)}</b>
-                  <span className="vs-sector-bosses">{s.bosses.map(b => <img key={b} src={`${ASSET_BASE_URL}assets/icons/${b}.webp`} alt="" width={26} height={26} loading="lazy" decoding="async" draggable={false} />)}</span>
+                  <span className="vs-sector-bosses">{s.bosses.map(b => <img key={b} src={`${ASSET_BASE_URL}assets/icons/${assetName(b)}.webp`} alt="" width={26} height={26} loading="lazy" decoding="async" draggable={false} />)}</span>
                 </span>
                 {open && <span className="vs-sector-cta"><Play size={14} fill="currentColor" />{done ? L(lang, 'Rigioca', 'Replay', 'Repetir', 'Rejouer', '重玩') : L(lang, 'GIOCA', 'PLAY', 'JUGAR', 'JOUER', '开始')}</span>}
               </button>

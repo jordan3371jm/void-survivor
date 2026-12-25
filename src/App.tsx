@@ -27,6 +27,7 @@ import { SettingsScreen } from './ui/SettingsScreen';
 import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
 import { RunAdvice } from './ui/RunAdvice';
 import { SECTOR_COUNT, sectorName, sectorUnlocked } from './game/sectors';
+import { assetName } from './game/assetNames';
 import { homeBanner, recommendedMode } from './game/homeHints';
 import { nextGoal, type NextGoal } from './game/runAdvice';
 import { newQuality, pixelCap, sampleFrame } from './game/quality';
@@ -1053,7 +1054,7 @@ export default function App() {
         art: (
           <div className="vs-mode-bosses vs-mode-bosses--xmas">
             {CHRISTMAS_BOSSES.map((b) => (
-              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${b}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
+              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${assetName(b)}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
             ))}
           </div>
         ),
@@ -1078,7 +1079,7 @@ export default function App() {
         art: (
           <div className="vs-mode-bosses">
             {BOSS_ICON_LIST.map((b) => (
-              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${b}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
+              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${assetName(b)}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
             ))}
           </div>
         ),

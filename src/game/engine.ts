@@ -1,3 +1,4 @@
+import { assetName } from './assetNames';
 import { appBossName } from './appNames';
 import { plFromEn } from './pl';
 import type { NebulaPool } from './types';
@@ -59,8 +60,8 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   void_spider: { file: 'void_spider', scale: 1.6, mode: 'up' },
   star_fish: { file: 'star_fish', scale: 1.45, mode: 'spin' },
   cosmic_squid: { file: 'cosmic_squid', scale: 1.7, mode: 'up' },
-  star_destroyer: { file: 'star_destroyer', scale: 1.5, mode: 'up' },
-  imperial_probe: { file: 'imperial_probe', scale: 1.5, mode: 'fixed' },
+  star_destroyer: { file: 'heavy_cruiser', scale: 1.5, mode: 'up' },
+  imperial_probe: { file: 'scout_probe', scale: 1.5, mode: 'fixed' },
   kamikaze: { file: 'kamikaze', scale: 1.55, mode: 'up' },
   parasite: { file: 'parasite', scale: 1.35, mode: 'spin' },
   swarm: { file: 'swarm', scale: 1.7, mode: 'up' },
@@ -69,10 +70,10 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   mini_hunter: { file: 'star_scorpion', scale: 1.8, mode: 'down' },
   mini_warden: { file: 'cosmic_squid', scale: 1.9, mode: 'up' },
   mini_reaper: { file: 'void_spider', scale: 1.9, mode: 'up' },
-  boss_death_star: { file: 'boss_death_star', scale: 1.1, mode: 'fixed' },
-  boss_xenomorph: { file: 'boss_xenomorph', scale: 1.25, mode: 'fixed' },
+  boss_death_star: { file: 'boss_planet_destroyer', scale: 1.1, mode: 'fixed' },
+  boss_xenomorph: { file: 'boss_hive_queen', scale: 1.25, mode: 'fixed' },
   boss_cthulhu: { file: 'boss_cthulhu', scale: 1.25, mode: 'fixed' },
-  boss_borg_cube: { file: 'boss_borg_cube', scale: 1.2, mode: 'fixed' },
+  boss_borg_cube: { file: 'boss_assimilator_cube', scale: 1.2, mode: 'fixed' },
   boss_space_kraken: { file: 'boss_space_kraken', scale: 1.25, mode: 'fixed' },
   boss_galaxy_devourer: { file: 'boss_galaxy_devourer', scale: 1.2, mode: 'spin' },
   boss_void_emperor: { file: 'boss_void_emperor', scale: 1.25, mode: 'fixed' },
@@ -118,7 +119,7 @@ export function preloadSprites(): void {
   // Dopo: boss, icone e abilita' (arrivano molto piu' tardi in partita), cosi' non rallentano l'avvio.
   setTimeout(() => {
     for (const d of Object.values(SPRITE_DEFS)) if (d && d.file.startsWith('boss_')) loadImage(`bosses/${d.file}.webp`);
-    for (const t of BOSS_ICON_TYPES) loadImage(`icons/${t}.webp`);
+    for (const t of BOSS_ICON_TYPES) loadImage(`icons/${assetName(t)}.webp`);
     for (const t of ABILITY_SPRITE_TYPES) loadImage(`abilities/${t}.webp`);
   }, 2500);
 }
@@ -130,7 +131,7 @@ export function getWorldZoom(width: number): number {
 
 /** Immagini delle astronavi (public/assets/ships/<tipo>.webp, 256x256, sfondo trasparente). */
 export function getShipSprite(shipType: string): HTMLImageElement | null {
-  return loadImage(`ships/${shipType}.webp`);
+  return loadImage(`ships/${assetName(shipType)}.webp`);
 }
 
 /** Icone delle abilità (public/assets/abilities/<tipo>.webp, 128x128, tonde). */
@@ -144,7 +145,7 @@ const BOSS_ICON_TYPES: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss
 
 /** Icona del boss (128x128, sfondo trasparente) oppure null se non ancora caricata. */
 export function getBossIcon(type: string): HTMLImageElement | null {
-  return loadImage(`icons/${type}.webp`);
+  return loadImage(`icons/${assetName(type)}.webp`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1937,15 +1938,13 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff66'; ctx.beginPath(); ctx.arc(-1, -1, enemy.radius * 0.3, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.isBoss) {
       if (enemy.type === 'boss_death_star') {
+        // sei artigli attorno a un nucleo incandescente
         const r = enemy.radius;
-        ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(r * 0.1, r * 0.1, r * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        const gradient = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 0, 0, 0, r); gradient.addColorStop(0, '#b8b8b8'); gradient.addColorStop(0.5, '#888888'); gradient.addColorStop(1, '#555555'); ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-r, -r * 0.08, r * 2, r * 0.16);
-        ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1; for (let i = -r; i < r; i += r * 0.15) { ctx.beginPath(); ctx.moveTo(i, -r * 0.08); ctx.lineTo(i, r * 0.08); ctx.stroke(); }
-        ctx.save(); ctx.translate(-r * 0.35, -r * 0.35); const laserGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.25); laserGradient.addColorStop(0, '#4a4a4a'); laserGradient.addColorStop(0.7, '#3a3a3a'); laserGradient.addColorStop(1, '#2a2a2a'); ctx.fillStyle = laserGradient; ctx.beginPath(); ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = '#5a5a5a'; ctx.lineWidth = 1; for (let i = 0; i < 8; i++) { const angle = (i / 8) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(angle) * r * 0.22, Math.sin(angle) * r * 0.22); ctx.stroke(); } ctx.fillStyle = '#6a6a6a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.05, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        ctx.strokeStyle = '#6a6a6a'; ctx.lineWidth = 0.5; ctx.globalAlpha = 0.3; for (let i = 0; i < 12; i++) { const angle = (i / 12) * Math.PI * 2; const x1 = Math.cos(angle) * r * 0.4; const y1 = Math.sin(angle) * r * 0.4; const x2 = Math.cos(angle) * r * 0.9; const y2 = Math.sin(angle) * r * 0.9; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); } for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(0, 0, r * (0.3 + i * 0.2), 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
-        ctx.save(); ctx.globalAlpha = 0.2; const highlightGradient = ctx.createRadialGradient(-r * 0.4, -r * 0.4, 0, -r * 0.4, -r * 0.4, r * 0.6); highlightGradient.addColorStop(0, '#ffffff'); highlightGradient.addColorStop(1, 'transparent'); ctx.fillStyle = highlightGradient; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        ctx.strokeStyle = '#444444'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#4a4448'; ctx.strokeStyle = '#ff7a2a'; ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.38) * r * 0.6, Math.sin(a - 0.38) * r * 0.6); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a + 0.38) * r * 0.6, Math.sin(a + 0.38) * r * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        ctx.fillStyle = '#2a2426'; ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const core = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.34); core.addColorStop(0, '#fff3c4'); core.addColorStop(0.5, '#ffab3c'); core.addColorStop(1, 'rgba(255, 90, 20, 0)');
+        ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
       } else if (enemy.type === 'boss_xenomorph') {
         const r = enemy.radius;
         const bodyGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, r); bodyGradient.addColorStop(0, '#3a3a3a'); bodyGradient.addColorStop(0.5, '#1a1a1a'); bodyGradient.addColorStop(1, '#0a0a0a'); ctx.fillStyle = bodyGradient; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2); ctx.fill();
@@ -2189,13 +2188,11 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = '#ff3300'; ctx.shadowColor = '#ff3300'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(-r * 0.2, r * 0.85, r * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(r * 0.2, r * 0.85, r * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
       ctx.fillStyle = '#ff6600'; ctx.shadowColor = '#ff6600'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.arc(0, -r * 0.3, r * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
     } else if (ship === 'tie_fighter_ship') {
-      // TIE Fighter - pannelli esagonali con cabina sferica
-      ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.moveTo(-r * 1.5, -r * 1.2); ctx.lineTo(-r * 0.9, -r * 0.9); ctx.lineTo(-r * 0.9, r * 0.9); ctx.lineTo(-r * 1.5, r * 1.2); ctx.lineTo(-r * 2.1, r * 0.9); ctx.lineTo(-r * 2.1, -r * 0.9); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#444444'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(r * 1.5, -r * 1.2); ctx.lineTo(r * 0.9, -r * 0.9); ctx.lineTo(r * 0.9, r * 0.9); ctx.lineTo(r * 1.5, r * 1.2); ctx.lineTo(r * 2.1, r * 0.9); ctx.lineTo(r * 2.1, -r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-r * 0.9, -r * 0.15, r * 0.6, r * 0.3); ctx.fillRect(r * 0.3, -r * 0.15, r * 0.6, r * 0.3);
-      ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#444444'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#00aaff'; ctx.shadowColor = '#00aaff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#66ccff'; ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      // Sciabola: due lame ricurve e fusoliera ad ago
+      ctx.fillStyle = '#3a4152'; ctx.strokeStyle = '#5fe3ff'; ctx.lineWidth = 1.5;
+      for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(k * r * 0.15, -r * 0.6); ctx.quadraticCurveTo(k * r * 1.7, -r * 0.7, k * r * 1.6, r * 0.9); ctx.quadraticCurveTo(k * r * 1.2, 0, k * r * 0.2, r * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#8b94a8'; ctx.beginPath(); ctx.moveTo(0, -r * 1.5); ctx.lineTo(r * 0.3, r * 0.4); ctx.lineTo(r * 0.2, r); ctx.lineTo(-r * 0.2, r); ctx.lineTo(-r * 0.3, r * 0.4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5fe3ff'; ctx.beginPath(); ctx.ellipse(0, -r * 0.2, r * 0.1, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
     } else if (ship === 'viper_ship') {
       // Viper - corpo allungato con ali a V e scia motore
       ctx.fillStyle = '#5a5a5a'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.35, r * 1.1, 0, 0, Math.PI * 2); ctx.fill();
@@ -2207,18 +2204,11 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = '#00aaff'; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(-r * 0.15, r * 1.2); ctx.quadraticCurveTo(0, r * 1.6 + trailOffset, r * 0.15, r * 1.2); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
       ctx.fillStyle = '#88ccff'; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.ellipse(0, -r * 0.4, r * 0.18, r * 0.25, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     } else if (ship === 'federation_ship') {
-      // Enterprise - disco saucer con gondole warp
-      ctx.fillStyle = '#cccccc'; ctx.beginPath(); ctx.ellipse(0, -r * 0.3, r * 1.1, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#999999'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = '#dddddd'; ctx.beginPath(); ctx.ellipse(0, -r * 0.4, r * 0.35, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#00aaff'; ctx.shadowColor = '#00aaff'; ctx.shadowBlur = 6;
-      [-0.4, 0, 0.4].forEach(pos => { ctx.beginPath(); ctx.arc(r * pos, -r * 0.3, r * 0.06, 0, Math.PI * 2); ctx.fill(); });
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#bbbbbb'; ctx.fillRect(-r * 0.12, -r * 0.1, r * 0.24, r * 0.5);
-      ctx.fillStyle = '#aaaaaa'; ctx.beginPath(); ctx.ellipse(0, r * 0.6, r * 0.5, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#999999'; ctx.beginPath(); ctx.roundRect(-r * 1.3, r * 0.3, r * 0.7, r * 0.2, r * 0.1); ctx.fill();
-      ctx.beginPath(); ctx.roundRect(r * 0.6, r * 0.3, r * 0.7, r * 0.2, r * 0.1); ctx.fill();
-      ctx.fillStyle = '#ff3300'; ctx.shadowColor = '#ff3300'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(-r * 1.25, r * 0.4, r * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(r * 1.25, r * 0.4, r * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      // Bastione: scafo corazzato, torri ai lati e lancia centrale
+      ctx.strokeStyle = '#d9a83c'; ctx.lineWidth = 1.5;
+      for (const k of [-1, 1]) { ctx.fillStyle = '#c3c9d6'; ctx.fillRect(k * r * 0.95 - r * 0.17, -r * 0.6, r * 0.34, r * 1.4); ctx.fillStyle = '#4c9dff'; ctx.fillRect(k * r * 0.95 - r * 0.05, -r * 0.35, r * 0.1, r * 0.5); }
+      ctx.fillStyle = '#e3e7f0'; ctx.beginPath(); ctx.moveTo(0, -r * 1.1); ctx.lineTo(r * 0.55, -r * 0.35); ctx.lineTo(r * 0.5, r * 0.75); ctx.lineTo(-r * 0.5, r * 0.75); ctx.lineTo(-r * 0.55, -r * 0.35); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#3a4152'; ctx.fillRect(-r * 0.08, -r * 1.5, r * 0.16, r * 1.1); ctx.fillStyle = '#4c9dff'; ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.16, 0, Math.PI * 2); ctx.fill();
     } else if (ship === 'mechanical_ship') {
       // Nave meccanica - forma geometrica con ingranaggi
       ctx.fillStyle = '#666666'; ctx.fillRect(-r * 0.6, -r * 0.8, r * 1.2, r * 1.6);

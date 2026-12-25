@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
 import { loadStore } from "./game/store";
+import { assetName } from "./game/assetNames";
 
 const asset = (path: string) => new URL(`${import.meta.env.BASE_URL}assets/${path}`, document.baseURI).href;
 
@@ -14,7 +15,7 @@ export async function loadFirstScene(progress: (fraction: number) => void): Prom
   const image = (src: string) => new Promise<void>((resolve) => { const i = new Image(); i.onload = i.onerror = () => resolve(); i.src = src; });
   const jobs: Promise<unknown>[] = [
     image(asset("bg_nebula.webp")),
-    image(asset(`ships/${loadStore().currentShip}.webp`)),
+    image(asset(`ships/${assetName(loadStore().currentShip)}.webp`)),
     ...(document.fonts ? ['800 16px "Orbitron"', '400 16px "Exo 2"'].map((f) => document.fonts.load(f).catch(() => {})) : []),
   ];
   let done = 0;

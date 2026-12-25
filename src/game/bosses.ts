@@ -422,12 +422,12 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'charge', weight: 1.5, run: c => { dashAt(c, 0.9, 820); return 1.9; } },
   ],
 
-  // DISTRUTTORE DI PIANETI: superlaser verde, turbolaser rossi, caccia imperiali, trincea
+  // DISTRUTTORE DI PIANETI: raggio di metallo fuso, raffiche rosse, sonde, corridoio di raggi
   boss_death_star: [
     { id: 'superlaser', weight: 3, run: c => {
       c.ai.anchor = 2.6 * c.tele; pose(c, 'swell', 1.4 * c.tele);
       playShoot('boss_charge');
-      beamFromBoss(c, { angle: c.aim(), telegraph: 1.4, active: 1.15, width: 64 + Math.min(c.tier, 6) * 5, dps: c.dmg * 2.4, style: 'superlaser', color: '#4dff7a', trackTelegraph: true, sweep: c.enraged ? (Math.random() < 0.5 ? -0.45 : 0.45) : 0 });
+      beamFromBoss(c, { angle: c.aim(), telegraph: 1.4, active: 1.15, width: 64 + Math.min(c.tier, 6) * 5, dps: c.dmg * 2.4, style: 'superlaser', color: '#ff9a3c', trackTelegraph: true, sweep: c.enraged ? (Math.random() < 0.5 ? -0.45 : 0.45) : 0 });
       c.at(1.4 * c.tele, () => { playShoot('boss_beam'); c.state.screenShake = 0.6; pose(c, 'recoil', 0.9, c.aim()); });
       return 2.7;
     } },
@@ -448,7 +448,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
       for (let k = -3; k <= 3; k++) {
         if (k === gap) continue;
         const cx = c.state.player.pos.x + nx * k * 130, cy = c.state.player.pos.y + ny * k * 130;
-        lineStrike(c, cx, cy, a, 2600, 56, 1.3, 'superlaser', '#4dff7a', c.dmg * 1.4);
+        lineStrike(c, cx, cy, a, 2600, 56, 1.3, 'superlaser', '#ff9a3c', c.dmg * 1.4);
       }
       c.at(1.3 * c.tele, () => playShoot('boss_beam'));
       return 2.0;

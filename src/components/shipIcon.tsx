@@ -1,4 +1,5 @@
 import React from 'react';
+import { assetName } from '../game/assetNames';
 
 interface ShipIconProps {
   shipType: string;
@@ -13,7 +14,7 @@ const ASSET_BASE: string = import.meta.env.BASE_URL || '/';
 /** Immagine dell'astronave (public/assets/ships/<tipo>.webp, 256x256, sfondo trasparente). */
 export const ShipIcon: React.FC<ShipIconProps> = ({ shipType, color, size = 64, className, eager }) => (
   <img
-    src={`${ASSET_BASE}assets/ships/${shipType}.webp`}
+    src={`${ASSET_BASE}assets/ships/${assetName(shipType)}.webp`}
     width={size}
     height={size}
     alt=""
