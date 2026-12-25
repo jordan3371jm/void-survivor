@@ -1509,7 +1509,7 @@ svg { flex-shrink: 0; }
 /* Obiettivi: filtri a pillola colorati per difficolta' */
 .vs-ach-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
-  border-radius: 999px; font-size: 0.8rem; font-weight: 800; color: color-mix(in srgb, var(--chip) var(--accent-text-mix), #0d1030);
+  border-radius: 999px; font-size: 0.8rem; font-weight: 800; color: color-mix(in srgb, color-mix(in srgb, var(--chip) 80%, var(--text)) var(--accent-text-mix), #0d1030);
   background: color-mix(in srgb, var(--chip) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--chip) 45%, transparent);
   transition: background 0.15s ease, transform 0.15s ease;
@@ -1858,7 +1858,7 @@ svg { flex-shrink: 0; }
 .vs-sector-name { font-family: var(--font-display); font-size: 0.95rem; line-height: 1.25; }
 .vs-sector-bosses { display: flex; gap: 5px; margin-top: 3px; }
 .vs-sector-bosses img { width: 26px; height: 26px; object-fit: contain; }
-.vs-sector-cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; border-radius: 11px; font-weight: 800; border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 40%, var(--text)); }
+.vs-sector-cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; border-radius: 11px; font-weight: 800; border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 24%, var(--text)); }
 .vs-sector-card.is-next .vs-sector-cta { background: linear-gradient(100deg, #7df5dd, #2ee6c5); color: #04121a; border-color: transparent; }
 @media (max-width: 760px) {
   .vs-sector-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 460px; }
