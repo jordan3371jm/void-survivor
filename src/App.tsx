@@ -27,6 +27,7 @@ import { SettingsScreen } from './ui/SettingsScreen';
 import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
 import { RunAdvice } from './ui/RunAdvice';
 import { SECTOR_COUNT, sectorName, sectorUnlocked } from './game/sectors';
+import { homeBanner, recommendedMode } from './game/homeHints';
 import { nextGoal, type NextGoal } from './game/runAdvice';
 import { newQuality, pixelCap, sampleFrame } from './game/quality';
 import { isItch } from './game/target';
@@ -1042,6 +1043,7 @@ export default function App() {
   if (showModeSelection && screen === 'home') {
     const sectorsCleared = store.sectorsCleared || 0, sectorNow = Math.min(sectorsCleared, SECTOR_COUNT - 1);
     const maxWaveReached = store.userProfile?.maxWave || 0;
+    const recommended = recommendedMode(sectorsCleared);
     const xmasDays = Math.ceil(msUntilChristmasEnd() / 86400000);
     const modes: { id: GameMode; unlocked: boolean; need: number; accent: string; title: string; desc: string; art: React.ReactNode; badge: string }[] = [
       ...(isChristmasEventActive() ? [{
@@ -1104,6 +1106,7 @@ export default function App() {
                 disabled={!m.unlocked || isStartingGame}
                 onClick={() => { if (!m.unlocked) return; if (m.id === 'sectors') setShowSectors(true); else void startRun(m.id); }}
               >
+                {m.id === recommended && <span className="vs-mode-tip">{L(lang, 'Consigliato', 'Recommended', 'Recomendado', 'Conseillé', '推荐')}</span>}
                 <div className="vs-mode-art">{m.art}{!m.unlocked && <span className="vs-mode-lock"><Lock size={26} /></span>}</div>
                 <h2 className="vs-mode-title">{m.title}</h2>
                 <p className="vs-mode-desc">{m.desc}</p>
@@ -1161,6 +1164,7 @@ export default function App() {
       { key: 'profile', label: clean(t(lang, 'profile')), title: clean(t(lang, 'profile')), icon: <UserRound size={20} />, onClick: () => setShowProfileModal(true), tone: 'violet' },
     ];
 
+    const banner = homeBanner(store.sectorsCleared || 0, isChristmasEventActive());
     return (
       <div className="vs-screen vs-screen--home">
         <header className="vs-home-top">
@@ -1203,7 +1207,7 @@ export default function App() {
             <button type="button" className="vs-btn vs-btn--primary vs-btn--xl vs-start" onClick={() => { resumeAudio(); setShowModeSelection(true); }}>
               <Rocket size={22} aria-hidden="true" />{clean(t(lang, 'startRun'))}
             </button>
-            {isChristmasEventActive() && (
+            {banner?.kind === 'christmas' && (
               <button type="button" className="vs-xmas-banner" onClick={() => { resumeAudio(); setShowModeSelection(true); }}>
                 <img src={`${ASSET_BASE_URL}assets/icons/boss_santa.webp`} alt="" width={44} height={44} draggable={false} />
                 <span className="vs-xmas-banner-text">
@@ -1211,6 +1215,16 @@ export default function App() {
                   <small>{L(lang, 'Sconfiggi Babbo Natale · fino al 10 gennaio', 'Defeat Santa · until January 10', 'Derrota a Papá Noel · hasta el 10 de enero', 'Bats le Père Noël · jusqu’au 10 janvier', '击败圣诞老人 · 截至1月10日')}</small>
                 </span>
                 <Gift size={22} aria-hidden="true" />
+              </button>
+            )}
+            {banner?.kind === 'sector' && (
+              <button type="button" className="vs-xmas-banner vs-sector-banner" style={{ ['--accent' as any]: sectorColor(banner.sector) }} onClick={() => { resumeAudio(); setShowModeSelection(true); setShowSectors(true); }}>
+                <SectorPlanet index={banner.sector} size={44} />
+                <span className="vs-xmas-banner-text">
+                  <b>{L(lang, 'Settore', 'Sector', 'Sector', 'Secteur', '星区')} {banner.sector + 1}</b>
+                  <small>{sectorName(banner.sector, lang)} · {L(lang, '3 boss in 8 minuti', '3 bosses in 8 minutes', '3 jefes en 8 minutos', '3 boss en 8 minutes', '8分钟3个Boss')}</small>
+                </span>
+                <Play size={20} fill="currentColor" aria-hidden="true" />
               </button>
             )}
             <div className="vs-menu-grid">

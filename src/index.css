@@ -1416,7 +1416,7 @@ svg { flex-shrink: 0; }
   transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
 .vs-xmas-banner:hover { transform: translateY(-2px); box-shadow: 0 0 30px rgba(255, 215, 107, 0.4); }
-.vs-xmas-banner img { width: 44px; height: 44px; object-fit: contain; flex: none; filter: drop-shadow(0 0 6px rgba(255, 215, 107, 0.6)); }
+.vs-xmas-banner :is(img, canvas) { width: 44px !important; height: 44px !important; object-fit: contain; flex: none; filter: drop-shadow(0 0 6px rgba(255, 215, 107, 0.6)); }
 .vs-xmas-banner-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .vs-xmas-banner-text b { font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: #ffd76b; }
 .vs-xmas-banner-text small { font-size: 0.78rem; opacity: 0.9; }
@@ -1449,7 +1449,7 @@ svg { flex-shrink: 0; }
 /* Banner di Natale nel menu: su schermi bassi lo si compatta, cosi' la barra in basso resta visibile */
 @media (max-height: 720px) {
   .vs-xmas-banner { padding: 5px 12px; }
-  .vs-xmas-banner img { width: 34px; height: 34px; }
+  .vs-xmas-banner :is(img, canvas) { width: 34px !important; height: 34px !important; }
   .vs-xmas-banner-text small { font-size: 0.7rem; }
 }
 @media (orientation: portrait) and (max-height: 720px) {
@@ -1458,7 +1458,7 @@ svg { flex-shrink: 0; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
   .vs-xmas-banner { padding: 3px 12px; }
-  .vs-xmas-banner img { width: 28px; height: 28px; }
+  .vs-xmas-banner :is(img, canvas) { width: 28px !important; height: 28px !important; }
   .vs-xmas-banner-text small { display: none; }
   .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 46px; }
   .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 56px; }
@@ -1623,7 +1623,7 @@ svg { flex-shrink: 0; }
     .vs-logo-top { font-size: clamp(1.4rem, 8cqh, 2.2rem); }
     .vs-logo-bottom { font-size: clamp(0.76rem, 4cqh, 1.1rem); }
     .vs-xmas-banner-text small { display: none; }
-    .vs-xmas-banner img { width: 26px; height: 26px; }
+    .vs-xmas-banner :is(img, canvas) { width: 26px !important; height: 26px !important; }
     .vs-btn--xl { min-height: 44px; font-size: 1rem; }
     .vs-menu { gap: 8px; }
     .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 54px; gap: 3px; padding: 5px 4px; font-size: 0.78rem; }
@@ -1653,7 +1653,7 @@ svg { flex-shrink: 0; }
   @container home (max-height: 262px) {
     .vs-screen--home .vs-profile-pill { height: 34px; }
     .vs-xmas-banner { padding: 1px 12px; }
-    .vs-xmas-banner img { width: 24px; height: 24px; }
+    .vs-xmas-banner :is(img, canvas) { width: 24px !important; height: 24px !important; }
     .vs-btn--xl, .vs-screen--home:has(.vs-xmas-banner) .vs-btn--xl { min-height: 36px; font-size: 0.92rem; }
     .vs-menu { gap: 4px; }
     .vs-menu-btn, .vs-screen--home:has(.vs-xmas-banner) .vs-menu-btn { min-height: 38px; }
@@ -1790,7 +1790,7 @@ svg { flex-shrink: 0; }
 @media (max-width: 760px) { .vs-mode-grid--5 { grid-template-columns: 1fr; } .vs-mode-planet { width: 92px !important; height: 92px !important; } }
 @media (orientation: landscape) and (max-height: 560px) {
   .vs-mode-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-  .vs-mode-grid--5 .vs-mode-planet { width: 50px !important; height: 50px !important; }
+  .vs-mode-grid--4 .vs-mode-planet { width: 46px !important; height: 46px !important; } /* vale con 4 e con 5 schede */
   .vs-mode-grid--5 .vs-mode-title { font-size: 0.74rem; }
   .vs-mode-grid--5 .vs-mode-progress-label { flex-direction: column; align-items: center; gap: 2px; }
   .vs-mode-grid--5 .vs-mode-desc { display: none; } /* cinque schede: resta spazio per il pulsante GIOCA */
@@ -1898,3 +1898,24 @@ svg { flex-shrink: 0; }
 .vs-sound.is-muted { color: var(--muted); }
 .vs-sound--corner { position: absolute; top: 10px; right: 10px; z-index: 1; }
 @media (orientation: landscape) and (max-height: 560px) { .vs-sound--corner { top: 5px; right: 8px; width: 32px; height: 32px; border-radius: 10px; } }
+
+/* Fascia del prossimo settore (stessa forma di quella di Natale, quando l'evento non c'e') */
+.vs-sector-banner {
+  --tone: color-mix(in srgb, var(--accent) 45%, #38a8ff); /* alcuni pianeti sono grigi: un po' di azzurro li ravviva */
+  background: linear-gradient(100deg, rgba(10, 22, 52, 0.94), color-mix(in srgb, var(--tone) 42%, rgb(10, 22, 52)));
+  border-color: color-mix(in srgb, var(--tone) 80%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--tone) 28%, transparent);
+}
+.vs-sector-banner:hover { box-shadow: 0 0 30px color-mix(in srgb, var(--tone) 45%, transparent); }
+.vs-sector-banner canvas { filter: none; }
+.vs-sector-banner .vs-xmas-banner-text b { color: color-mix(in srgb, var(--tone) 45%, #fff); }
+/* Etichetta sulla modalita' consigliata a chi inizia */
+.vs-mode-tip {
+  position: absolute; top: 0; left: 50%; z-index: 2; transform: translate(-50%, -50%);
+  padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  background: linear-gradient(90deg, #ffd76b, #ffb02e); color: #221500; box-shadow: 0 4px 14px rgba(255, 176, 46, 0.45);
+  font-size: 0.74rem; font-weight: 800; letter-spacing: 0.04em;
+}
+@media (max-width: 760px) and (orientation: portrait) { .vs-mode-tip { left: 20px; transform: translateY(-50%); } } /* schede larghe: lontano dal titolo */
+@media (orientation: landscape) and (max-height: 560px) { .vs-mode-tip { padding: 2px 9px; font-size: 0.64rem; transform: translate(-50%, -40%); } }
+@media (orientation: landscape) and (max-height: 350px) { .vs-mode-grid--4 .vs-mode-desc { display: none; } } /* schermi bassissimi: prima il pulsante GIOCA */

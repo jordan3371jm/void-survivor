@@ -561,6 +561,9 @@ const PL_FROM_EN: Record<string, string> = {
   "Interrupted run, earnings saved": "Przerwana gra, zdobycze zapisane",
   "coins": "monet",
   "diamonds": "diamentów",
+  // home: fascia del prossimo settore e modalita' consigliata
+  "3 bosses in 8 minutes": "3 bossowie w 8 minut",
+  "Recommended": "Polecane",
   "Awards": "Trofea",
   "Speed": "Prędkość",
   "Ranks": "Ranking",
