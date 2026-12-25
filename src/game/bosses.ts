@@ -60,7 +60,7 @@ interface BossAI {
   enraged: boolean;
   anchor: number;           // secondi in cui il boss resta fermo (sta caricando)
   dash: { vx: number; vy: number; t: number } | null;
-  shield: number;           // secondi di scudo (Borg): subisce solo il 25% dei danni
+  shield: number;           // secondi di scudo (Cubo Assimilatore): subisce solo il 25% dei danni
   lastHp: number;
   steps: { at: number; fn: () => void }[];
   time: number;
@@ -422,12 +422,12 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'charge', weight: 1.5, run: c => { dashAt(c, 0.9, 820); return 1.9; } },
   ],
 
-  // MORTE NERA: superlaser verde, turbolaser rossi, caccia imperiali, trincea
+  // DISTRUTTORE DI PIANETI: raggio di metallo fuso, raffiche rosse, sonde, corridoio di raggi
   boss_death_star: [
     { id: 'superlaser', weight: 3, run: c => {
       c.ai.anchor = 2.6 * c.tele; pose(c, 'swell', 1.4 * c.tele);
       playShoot('boss_charge');
-      beamFromBoss(c, { angle: c.aim(), telegraph: 1.4, active: 1.15, width: 64 + Math.min(c.tier, 6) * 5, dps: c.dmg * 2.4, style: 'superlaser', color: '#4dff7a', trackTelegraph: true, sweep: c.enraged ? (Math.random() < 0.5 ? -0.45 : 0.45) : 0 });
+      beamFromBoss(c, { angle: c.aim(), telegraph: 1.4, active: 1.15, width: 64 + Math.min(c.tier, 6) * 5, dps: c.dmg * 2.4, style: 'superlaser', color: '#ff9a3c', trackTelegraph: true, sweep: c.enraged ? (Math.random() < 0.5 ? -0.45 : 0.45) : 0 });
       c.at(1.4 * c.tele, () => { playShoot('boss_beam'); c.state.screenShake = 0.6; pose(c, 'recoil', 0.9, c.aim()); });
       return 2.7;
     } },
@@ -448,14 +448,14 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
       for (let k = -3; k <= 3; k++) {
         if (k === gap) continue;
         const cx = c.state.player.pos.x + nx * k * 130, cy = c.state.player.pos.y + ny * k * 130;
-        lineStrike(c, cx, cy, a, 2600, 56, 1.3, 'superlaser', '#4dff7a', c.dmg * 1.4);
+        lineStrike(c, cx, cy, a, 2600, 56, 1.3, 'superlaser', '#ff9a3c', c.dmg * 1.4);
       }
       c.at(1.3 * c.tele, () => playShoot('boss_beam'));
       return 2.0;
     } },
   ],
 
-  // REGINA XENOMORFA: acido, balzi, uova/parassiti, coda, urlo
+  // REGINA DELL'ALVEARE: acido, balzi, uova/parassiti, coda, urlo
   boss_xenomorph: [
     { id: 'acid', weight: 3, run: c => {
       const n = c.enraged ? 5 : 3;
@@ -532,7 +532,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'tidal', weight: 2.5, run: c => wallSweep(c, 'tentacle', '#2bd48a') },
   ],
 
-  // CUBO BORG: raggio traente, droni, griglia laser, adattamento
+  // CUBO ASSIMILATORE: raggio traente, droni, griglia laser, adattamento
   boss_borg_cube: [
     { id: 'tractor', weight: 3, run: c => {
       // mira durante il preavviso, poi il raggio resta FERMO: basta spostarsi di lato
@@ -1168,7 +1168,7 @@ function updateBossInner(state: GameState, boss: Enemy, dt: number, toPlayer: Ve
   const ai = getAI(state, boss);
   ai.time += dt;
 
-  // Scudo di adattamento Borg: restituisce il 75% dei danni subiti dall'ultimo frame
+  // Scudo di adattamento del Cubo: restituisce il 75% dei danni subiti dall'ultimo frame
   if (ai.shield > 0) {
     ai.shield -= dt;
     if (boss.hp < ai.lastHp) boss.hp = ai.lastHp - (ai.lastHp - boss.hp) * 0.25;
@@ -1842,7 +1842,7 @@ export function drawBossHazards(ctx: CanvasRenderingContext2D, state: GameState,
   }
 }
 
-/** Scudo esagonale del Borg e aura della seconda fase, disegnati sul boss. */
+/** Scudo esagonale del Cubo e aura della seconda fase, disegnati sul boss. */
 export function drawBossAura(ctx: CanvasRenderingContext2D, boss: Enemy, time: number): void {
   const ai = (boss as any).ai as BossAI | undefined;
   if (!ai) return;

@@ -6,11 +6,12 @@ import { getAbilityInfo } from './game/abilityInfo';
 import { resumeAudio, setSfxVolume, setMusicVolume, setPlatformMuted, setUserMuted, loadCustomMusic, hasCustomMusic, startBackgroundMusic, stopBackgroundMusic, setAudioPaused } from './game/audio';
 import { t, Language, languageNames } from './game/i18n';
 import { plFromEn } from './game/pl';
-import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, addHighScore, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
+import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
 import { shipBonusText } from './game/ships';
-import { STORAGE_LATE_EVENT } from './game/storage';
+import { flushStorage, STORAGE_LATE_EVENT } from './game/storage';
+import { creditRun, OPEN_RUN_EVERY_MS, recordRun, recoverRun, runScore, type RunRecord } from './game/openRun';
 import { playgama } from './game/playgame';
-import { trackRunStart, trackFrame, trackRunEnd, trackTutorial, trackPerfFrame } from './game/telemetry';
+import { trackRunStart, trackFrame, trackRunEnd, trackClosedRun, trackTutorial, trackPerfFrame } from './game/telemetry';
 import { getLoginRewardsState, hasUnclaimedReward } from './game/loginRewards';
 import { AbilityIcon } from './components/abilityIcon';
 import { Avatar, DEFAULT_AVATAR } from './components/avatar';
@@ -25,7 +26,9 @@ import { L, packTitle, clean, isWeakDevice, formatTime, Currency, SoundButton, T
 import { SettingsScreen } from './ui/SettingsScreen';
 import { SectorPlanet, SectorScreen, sectorColor } from './ui/SectorScreen';
 import { RunAdvice } from './ui/RunAdvice';
-import { SECTOR_COUNT, sectorName, sectorUnlocked, winSector } from './game/sectors';
+import { SECTOR_COUNT, sectorName, sectorUnlocked } from './game/sectors';
+import { assetName } from './game/assetNames';
+import { homeBanner, recommendedMode } from './game/homeHints';
 import { nextGoal, type NextGoal } from './game/runAdvice';
 import { newQuality, pixelCap, sampleFrame } from './game/quality';
 import { isItch } from './game/target';
@@ -64,6 +67,8 @@ export default function App() {
   const canvasSizeRef = useRef({ w: 0, h: 0, dpr: 1 });
   // true quando i premi e le statistiche della partita corrente sono gia' stati salvati
   const runFinalizedRef = useRef(true);
+  const runIdRef = useRef(''); // distingue la partita in corso da una interrotta (vedi openRun.ts)
+  const openRunAtRef = useRef(0);
   const lastModeRef = useRef<GameMode>('normal');
   const lastSectorRef = useRef(0);
   const [showSectors, setShowSectors] = useState(false);
@@ -127,9 +132,10 @@ export default function App() {
   // solo in sviluppo: accesso allo stato della partita per i test automatici
   if (import.meta.env.DEV) (window as any).__vsGame = gameStateRef;
 
+  const recoverOpenRunRef = useRef<() => void>(() => {});
   // Salvataggi arrivati dopo l'avvio (piattaforma lenta): si ricaricano i progressi veri al posto di quelli di default
   useEffect(() => {
-    const onLate = () => { const s = loadStore(); storeRef.current = s; setStore(s); };
+    const onLate = () => { const s = loadStore(); storeRef.current = s; setStore(s); recoverOpenRunRef.current(); };
     window.addEventListener(STORAGE_LATE_EVENT, onLate);
     return () => window.removeEventListener(STORAGE_LATE_EVENT, onLate);
   }, []);
@@ -376,68 +382,67 @@ export default function App() {
   }, []);
 
   /** Accredita premi e statistiche della partita corrente (una sola volta per partita). */
+  // Missioni e classifica mondiale: stanno fuori dal salvataggio principale (vedi openRun.ts per il resto)
+  const afterCredit = (ns: GameStore, r: RunRecord): void => {
+    try {
+      recordRunForDailyChallenges({ kills: r.kills, time: r.time, level: r.level, wave: r.wave, bosses: r.bosses, coins: r.coins, chests: r.chests, evolutions: r.evolutions, bossRush: r.mode === 'boss_rush' });
+    } catch (error) { console.warn('[App] Sfide giornaliere non aggiornate:', error); }
+    const p = ns.userProfile!;
+    void import('./game/auth')
+      .then(({ saveGlobalScore }) => saveGlobalScore(p.id, p.name, p.avatar, runScore(r.kills, r.time), r.kills, r.time, r.level))
+      .catch((err: any) => console.error('[App] Errore salvataggio punteggio globale:', err));
+  };
+
   const finalizeRun = useCallback(() => {
     const state = gameStateRef.current;
     if (runFinalizedRef.current || !state) return;
     runFinalizedRef.current = true;
     trackRunEnd(state, state.victory ? 'victory' : state.gameOver ? 'death' : 'quit');
-
-    const score = state.kills * 10 + Math.floor(state.time) * 5;
-    let ns: GameStore = {
-      ...storeRef.current,
-      coins: storeRef.current.coins + state.coinsEarned,
-      diamonds: storeRef.current.diamonds + state.diamondsEarned,
-      points: storeRef.current.points + state.player.points,
-    };
-    // Evento di Natale: la prima vittoria contro Babbo Natale vale un premio extra (una volta sola)
-    if (state.gameMode === 'christmas' && state.victory && !ns.christmasWinRewarded) {
-      ns = { ...ns, coins: ns.coins + CHRISTMAS_FIRST_WIN_REWARD.coins, diamonds: ns.diamonds + CHRISTMAS_FIRST_WIN_REWARD.diamonds, christmasWinRewarded: true };
-      setChristmasRewardGranted(true);
-    }
-    // Settori: la vittoria sblocca il successivo
-    if (state.gameMode === 'sectors' && state.victory) ns = { ...ns, sectorsCleared: winSector(ns.sectorsCleared || 0, state.sector || 0) };
-    if (!ns.userProfile) ns = { ...ns, userProfile: createUserProfile('local@player.com', 'Giocatore Locale', DEFAULT_AVATAR) };
-    ns = addHighScore(ns, score, state.kills, state.time, state.player.level);
-
-    const p = ns.userProfile!;
-    // Boss Rush: non conta per gli obiettivi (ne' per i contatori su cui si basano); restano solo i danni per arma
-    const bossRush = state.gameMode === 'boss_rush';
-    let profile: any = bossRush ? {
-      ...p,
-      abilityDamageStats: {
-        ...(p.abilityDamageStats || {}),
-        ...Object.fromEntries(Object.entries(state.abilityDamageStats || {}).map(([key, value]) => [key, (p.abilityDamageStats?.[key] || 0) + (value as number)])),
-      },
-    } : {
-      ...p,
-      totalKills: (p.totalKills || 0) + state.kills,
-      totalBossesDefeated: (p.totalBossesDefeated || 0) + (state.bossesDefeated || 0),
-      abilityDamageStats: {
-        ...(p.abilityDamageStats || {}),
-        ...Object.fromEntries(Object.entries(state.abilityDamageStats || {}).map(([key, value]) => [key, (p.abilityDamageStats?.[key] || 0) + (value as number)])),
-      },
-      currentKills: state.kills,
-      currentPlayTime: state.time,
-      currentLevel: state.player.level,
-      currentScore: state.score,
-      currentWave: state.wave,
-      totalPlayTime: (p.totalPlayTime || 0) + state.time,
-      totalGamesPlayed: (p.totalGamesPlayed || 0) + 1,
-      maxLevel: Math.max(p.maxLevel || 0, state.player.level),
-      maxScore: Math.max(p.maxScore || 0, state.score),
-      maxWave: Math.max(p.maxWave || 0, state.wave),
-    };
-    if (!bossRush) profile = checkAndCompleteAchievements(profile, ns.settings.speedBoostTimer);
-    ns = { ...ns, userProfile: profile };
+    const record = recordRun(state, runIdRef.current), before = storeRef.current;
+    const ns = creditRun(before, record);
+    if (ns.christmasWinRewarded && !before.christmasWinRewarded) setChristmasRewardGranted(true);
     commitStore(ns);
-    try {
-      recordRunForDailyChallenges({ kills: state.kills, time: state.time, level: state.player.level, wave: state.wave, bosses: state.bossesDefeated || 0, coins: state.coinsEarned, chests: state.chestsOpened || 0, evolutions: state.evolutionsDone || 0, bossRush: state.gameMode === 'boss_rush' });
-    } catch (error) { console.warn('[App] Sfide giornaliere non aggiornate:', error); }
-
-    void import('./game/auth')
-      .then(({ saveGlobalScore }) => saveGlobalScore(p.id, p.name, p.avatar, score, state.kills, state.time, state.player.level))
-      .catch((err: any) => console.error('[App] Errore salvataggio punteggio globale:', err));
+    afterCredit(ns, record);
   }, [commitStore]);
+
+  // Mentre si gioca il riassunto della partita resta nel salvataggio: chi chiude la pagina non perde quello che ha guadagnato
+  const saveOpenRun = useCallback(() => {
+    const state = gameStateRef.current;
+    if (runFinalizedRef.current || !state || state.time < 1) return;
+    openRunAtRef.current = performance.now();
+    const last = storeRef.current.openRun;
+    if (last?.id === runIdRef.current && last.time === state.time && last.coins === state.coinsEarned) return; // partita ferma: gia' salvata
+    storeRef.current = { ...storeRef.current, openRun: recordRun(state, runIdRef.current) };
+    saveStore(storeRef.current); // niente setStore: non cambia niente di quello che si vede
+  }, []);
+
+  useEffect(() => {
+    const save = () => { saveOpenRun(); flushStorage(); };
+    const onHide = () => { if (document.hidden) save(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    window.addEventListener('beforeunload', save);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+      window.removeEventListener('beforeunload', save);
+    };
+  }, [saveOpenRun]);
+
+  // Alla riapertura: la partita interrotta viene accreditata una volta sola
+  recoverOpenRunRef.current = () => {
+    const found = recoverRun(storeRef.current, runFinalizedRef.current ? undefined : runIdRef.current);
+    if (!found) return;
+    commitStore(found.store);
+    afterCredit(found.store, found.run);
+    trackClosedRun(found.run);
+    const { coins, diamonds } = found.run, l = found.store.settings.language;
+    if (coins + diamonds <= 0) return;
+    const parts = [coins > 0 && `+${coins.toLocaleString()} ${L(l, 'monete', 'coins', 'monedas', 'pièces', '金币')}`, diamonds > 0 && `+${diamonds.toLocaleString()} ${L(l, 'diamanti', 'diamonds', 'diamantes', 'diamants', '钻石')}`].filter(Boolean);
+    setAdNotice(`${L(l, 'Partita interrotta, guadagni salvati', 'Interrupted run, earnings saved', 'Partida interrumpida, ganancias guardadas', 'Partie interrompue, gains sauvegardés', '对局中断，收益已保存')}: ${parts.join(' · ')}`);
+    window.setTimeout(() => setAdNotice(''), 7000);
+  };
+  useEffect(() => { recoverOpenRunRef.current(); }, []);
 
   // Qualita' automatica (vedi quality.ts): se la partita rallenta prima cala la risoluzione, poi arriva la modalita' leggera.
   // Sui telefoni poco potenti (pochi core o poca memoria) la modalita' leggera parte gia' attiva.
@@ -530,6 +535,7 @@ export default function App() {
         // Pilota automatico: guida lui finche' il giocatore non tocca i comandi
         if (active && settings.autoPlay && !joystickRef.current.active) state.touchDir = state.keys.size ? null : autopilotDir(state, dt);
         if (active) { engine.updateGame(state, dt); trackFrame(state); }
+        if (timestamp - openRunAtRef.current > OPEN_RUN_EVERY_MS) saveOpenRun();
         if (active && sampleFrame(qualityRef.current, rawMs, canvas.width * canvas.height)) resizeCanvas();
         state.lowFx = qualityRef.current.level === 2;
         trackPerfFrame(rawMs, active);
@@ -588,6 +594,7 @@ export default function App() {
         state.touchDir = autopilotDir(state, dt);
         engine.updateGame(state, dt);
       }
+      if (now - openRunAtRef.current > OPEN_RUN_EVERY_MS) saveOpenRun();
       syncGameUi(state);
     }, 250);
     return () => window.clearInterval(id);
@@ -623,6 +630,8 @@ export default function App() {
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
 
       lastModeRef.current = mode; lastSectorRef.current = sector;
+      runIdRef.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      openRunAtRef.current = performance.now();
       gameStateRef.current = newState;
       runFinalizedRef.current = false;
       pausedRef.current = false;
@@ -1035,6 +1044,7 @@ export default function App() {
   if (showModeSelection && screen === 'home') {
     const sectorsCleared = store.sectorsCleared || 0, sectorNow = Math.min(sectorsCleared, SECTOR_COUNT - 1);
     const maxWaveReached = store.userProfile?.maxWave || 0;
+    const recommended = recommendedMode(sectorsCleared);
     const xmasDays = Math.ceil(msUntilChristmasEnd() / 86400000);
     const modes: { id: GameMode; unlocked: boolean; need: number; accent: string; title: string; desc: string; art: React.ReactNode; badge: string }[] = [
       ...(isChristmasEventActive() ? [{
@@ -1044,7 +1054,7 @@ export default function App() {
         art: (
           <div className="vs-mode-bosses vs-mode-bosses--xmas">
             {CHRISTMAS_BOSSES.map((b) => (
-              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${b}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
+              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${assetName(b)}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
             ))}
           </div>
         ),
@@ -1069,7 +1079,7 @@ export default function App() {
         art: (
           <div className="vs-mode-bosses">
             {BOSS_ICON_LIST.map((b) => (
-              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${b}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
+              <img key={b} src={`${ASSET_BASE_URL}assets/icons/${assetName(b)}.webp`} alt="" width={40} height={40} loading="lazy" decoding="async" draggable={false} />
             ))}
           </div>
         ),
@@ -1097,6 +1107,7 @@ export default function App() {
                 disabled={!m.unlocked || isStartingGame}
                 onClick={() => { if (!m.unlocked) return; if (m.id === 'sectors') setShowSectors(true); else void startRun(m.id); }}
               >
+                {m.id === recommended && <span className="vs-mode-tip">{L(lang, 'Consigliato', 'Recommended', 'Recomendado', 'Conseillé', '推荐')}</span>}
                 <div className="vs-mode-art">{m.art}{!m.unlocked && <span className="vs-mode-lock"><Lock size={26} /></span>}</div>
                 <h2 className="vs-mode-title">{m.title}</h2>
                 <p className="vs-mode-desc">{m.desc}</p>
@@ -1154,6 +1165,7 @@ export default function App() {
       { key: 'profile', label: clean(t(lang, 'profile')), title: clean(t(lang, 'profile')), icon: <UserRound size={20} />, onClick: () => setShowProfileModal(true), tone: 'violet' },
     ];
 
+    const banner = homeBanner(store.sectorsCleared || 0, isChristmasEventActive());
     return (
       <div className="vs-screen vs-screen--home">
         <header className="vs-home-top">
@@ -1196,7 +1208,7 @@ export default function App() {
             <button type="button" className="vs-btn vs-btn--primary vs-btn--xl vs-start" onClick={() => { resumeAudio(); setShowModeSelection(true); }}>
               <Rocket size={22} aria-hidden="true" />{clean(t(lang, 'startRun'))}
             </button>
-            {isChristmasEventActive() && (
+            {banner?.kind === 'christmas' && (
               <button type="button" className="vs-xmas-banner" onClick={() => { resumeAudio(); setShowModeSelection(true); }}>
                 <img src={`${ASSET_BASE_URL}assets/icons/boss_santa.webp`} alt="" width={44} height={44} draggable={false} />
                 <span className="vs-xmas-banner-text">
@@ -1204,6 +1216,16 @@ export default function App() {
                   <small>{L(lang, 'Sconfiggi Babbo Natale · fino al 10 gennaio', 'Defeat Santa · until January 10', 'Derrota a Papá Noel · hasta el 10 de enero', 'Bats le Père Noël · jusqu’au 10 janvier', '击败圣诞老人 · 截至1月10日')}</small>
                 </span>
                 <Gift size={22} aria-hidden="true" />
+              </button>
+            )}
+            {banner?.kind === 'sector' && (
+              <button type="button" className="vs-xmas-banner vs-sector-banner" style={{ ['--accent' as any]: sectorColor(banner.sector) }} onClick={() => { resumeAudio(); setShowModeSelection(true); setShowSectors(true); }}>
+                <SectorPlanet index={banner.sector} size={44} />
+                <span className="vs-xmas-banner-text">
+                  <b>{L(lang, 'Settore', 'Sector', 'Sector', 'Secteur', '星区')} {banner.sector + 1}</b>
+                  <small>{sectorName(banner.sector, lang)} · {L(lang, '3 boss in 8 minuti', '3 bosses in 8 minutes', '3 jefes en 8 minutos', '3 boss en 8 minutes', '8分钟3个Boss')}</small>
+                </span>
+                <Play size={20} fill="currentColor" aria-hidden="true" />
               </button>
             )}
             <div className="vs-menu-grid">
@@ -1307,7 +1329,7 @@ export default function App() {
             </div>
           );
         })()}
-        {adNotice && <div className="vs-toast" role="status">{adNotice}</div>}
+        {adNotice && <div className={`vs-toast${screen === 'home' ? ' vs-toast--top' : ''}`} role="status">{adNotice}</div>}
       </div>
     );
   }

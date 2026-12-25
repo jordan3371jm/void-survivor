@@ -147,17 +147,17 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
           <button type="button" className="vs-icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>
         </div>
 
-        <div className="bg-black/30 rounded-xl p-2 sm:p-4 mb-4 sm:mb-6">
+        <div className="vs-ach-box rounded-xl p-2 sm:p-4 mb-4 sm:mb-6">
           <div className="grid grid-cols-5 gap-1 sm:gap-3 text-center">
             {(['S', 'A', 'B', 'C', 'D'] as const).map(difficulty => (
-              <div key={difficulty} className="bg-black/40 rounded-lg p-1.5 sm:p-3">
-                <div className="text-lg sm:text-2xl font-bold" style={{ color: getDifficultyColor(difficulty) }}>
+              <div key={difficulty} className="vs-ach-box rounded-lg p-1.5 sm:p-3">
+                <div className="text-lg sm:text-2xl font-bold vs-accent-text" style={{ ['--accent' as any]: getDifficultyColor(difficulty) }}>
                   {difficulty}
                 </div>
-                <div className="text-xs sm:text-sm text-gray-300">
+                <div className="text-xs sm:text-sm vs-ach-desc">
                   {getCompletedCount(difficulty)}/{getTotalCount(difficulty)}
                 </div>
-                <div className="text-[10px] sm:text-xs text-gray-400 hidden sm:block">
+                <div className="text-[10px] sm:text-xs vs-muted hidden sm:block">
                   {getDifficultyName(difficulty, lang)}
                 </div>
               </div>
@@ -204,7 +204,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
             return (
               <div
                 key={achievement.id}
-                className={`bg-black/40 rounded-xl p-3 sm:p-4 border-2 transition-all relative ${
+                className={`vs-ach-box rounded-xl p-3 sm:p-4 border-2 transition-all relative ${
                   completed 
                     ? claimed 
                       ? 'border-green-500/50' 
@@ -217,20 +217,20 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
                 <div className="absolute top-2 right-2 sm:hidden">
                   {completed ? (
                     claimed ? (
-                      <div className="px-2 py-1 rounded-lg bg-green-600/20 border-2 border-green-500/50 text-green-400 font-bold text-xs">
+                      <div className="px-2 py-1 rounded-lg bg-green-600/20 border-2 border-green-500/50 vs-text-ok font-bold text-xs">
                         <Check size={14} />
                       </div>
                     ) : (
                       <button
                         onClick={() => claimReward(achievement.id)}
-                        className="px-2 py-1 rounded-lg bg-yellow-600 hover:bg-yellow-500 text-white font-bold text-xs transition-all hover:scale-105"
+                        className="px-2 py-1 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-black font-bold text-xs transition-all hover:scale-105"
                         aria-label={t(lang, 'achievement_claim')}
                       >
                         <Gift size={14} />
                       </button>
                     )
                   ) : (
-                    <div className="px-2 py-1 rounded-lg bg-gray-600/20 border-2 border-gray-500/50 text-gray-400 font-bold text-xs">
+                    <div className="px-2 py-1 rounded-lg vs-ach-lock font-bold text-xs">
                       <Lock size={12} className="inline" />{Math.floor(progress * 100)}%
                     </div>
                   )}
@@ -253,7 +253,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
                       className="px-2 py-0.5 rounded text-xs font-bold sm:text-sm"
                       style={{ 
                         backgroundColor: getDifficultyColor(achievement.difficulty),
-                        color: '#fff'
+                        color: '#0b0d1c'
                       }}
                     >
                       {achievement.difficulty}
@@ -262,20 +262,20 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
 
                   {/* Contenuto */}
                   <div className="flex-1 min-w-0 pr-12 sm:pr-0">
-                    <h3 className="text-base sm:text-lg font-bold text-white mb-1 break-words">
+                    <h3 className="text-base sm:text-lg font-bold vs-ach-name mb-1 break-words">
                       {t(lang, achievement.name)}
                     </h3>
                     
-                    <p className="text-xs sm:text-sm text-gray-300 mb-2 break-words">
+                    <p className="text-xs sm:text-sm vs-ach-desc mb-2 break-words">
                       {t(lang, achievement.description)}
                     </p>
 
                     {/* Ricompense */}
                     <div className="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm mb-2">
-                      <span className="text-yellow-400 font-bold">
+                      <span className="vs-text-coin font-bold">
                         <Coins size={14} className="inline" /> {achievement.rewardCoins}
                       </span>
-                      <span className="text-cyan-400 font-bold">
+                      <span className="vs-text-gem font-bold">
                         <Gem size={14} className="inline" /> {achievement.rewardDiamonds}
                       </span>
                     </div>
@@ -283,11 +283,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
                     {/* Barra progresso */}
                     {!completed && (
                       <div className="mb-2">
-                        <div className="flex justify-between text-xs text-gray-400 mb-1">
+                        <div className="flex justify-between text-xs vs-muted mb-1">
                           <span>{Math.floor(current)}/{achievement.target}</span>
                           <span>{Math.floor(progress * 100)}%</span>
                         </div>
-                        <div className="w-full bg-black/60 rounded-full h-2">
+                        <div className="w-full vs-ach-track rounded-full h-2">
                           <div 
                             className="h-2 rounded-full transition-all duration-500"
                             style={{ 
@@ -304,19 +304,19 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
                   <div className="hidden sm:block flex-shrink-0 sm:self-center">
                     {completed ? (
                       claimed ? (
-                        <div className="px-4 py-2 rounded-lg bg-green-600/20 border-2 border-green-500/50 text-green-400 font-bold text-sm">
+                        <div className="px-4 py-2 rounded-lg bg-green-600/20 border-2 border-green-500/50 vs-text-ok font-bold text-sm">
                           <Check size={14} className="inline" /> {t(lang, 'achievement_claimed')}
                         </div>
                       ) : (
                         <button
                           onClick={() => claimReward(achievement.id)}
-                          className="px-4 py-2 rounded-lg bg-yellow-600 hover:bg-yellow-500 text-white font-bold text-sm transition-all hover:scale-105"
+                          className="px-4 py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-black font-bold text-sm transition-all hover:scale-105"
                         >
                           <Gift size={14} className="inline" /> {t(lang, 'achievement_claim')}
                         </button>
                       )
                     ) : (
-                      <div className="px-4 py-2 rounded-lg bg-gray-600/20 border-2 border-gray-500/50 text-gray-400 font-bold text-sm">
+                      <div className="px-4 py-2 rounded-lg vs-ach-lock font-bold text-sm">
                         <Lock size={12} className="inline" /> {Math.floor(progress * 100)}%
                       </div>
                     )}
@@ -328,7 +328,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ store, set
         </div>
 
         {filteredAchievements.length === 0 && (
-          <div className="text-center py-8 sm:py-12 text-gray-400">
+          <div className="text-center py-8 sm:py-12 vs-muted">
             <div className="mb-3 sm:mb-4 flex justify-center"><Target size={56} /></div>
             <p className="text-sm sm:text-lg">{({ it: 'Nessun obiettivo trovato', en: 'No achievements found', es: 'No se encontraron logros', fr: 'Aucun succès trouvé', zh: '未找到成就', pl: 'Nie znaleziono osiągnięć' } as Record<string, string>)[lang]}</p>
           </div>

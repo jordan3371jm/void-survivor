@@ -157,7 +157,7 @@ export function drawStyledBeam(ctx: Ctx, h: BossHazard, L: number, time: number)
       energyBeam(ctx, L, w, c, time, fade, '#ffffff', seed); ctx.globalAlpha = fade * 0.75; ctx.lineWidth = 2.4;
       if (h.style === 'superlaser' || h.style === 'cosmic') {
         // eliche di energia intorno al raggio
-        for (const s of [0, Math.PI]) { ctx.strokeStyle = h.style === 'cosmic' ? (s ? '#7fd8ff' : '#ff9ae6') : '#eafff0'; ctx.beginPath(); for (let x = 0; x <= L; x += 22) ctx.lineTo(x, Math.sin(x * 0.021 - time * 22 + s) * w * 0.52); ctx.stroke(); }
+        for (const s of [0, Math.PI]) { ctx.strokeStyle = h.style === 'cosmic' ? (s ? '#7fd8ff' : '#ff9ae6') : '#fff0d8'; ctx.beginPath(); for (let x = 0; x <= L; x += 22) ctx.lineTo(x, Math.sin(x * 0.021 - time * 22 + s) * w * 0.52); ctx.stroke(); }
         for (let i = 0; i < 4; i++) { const x = ((time * 1500 + i * L / 4) % L); ctx.globalAlpha = fade * 0.6; drawGlow(ctx, x, 0, w * 0.85, shade(c, 0.4)); }
       } else if (h.style === 'gaze') {
         ctx.strokeStyle = '#fff6c0'; for (let x = (time * 520) % 90; x < L; x += 90) { ctx.beginPath(); ctx.ellipse(x, 0, w * 0.22, w * 0.62, 0, 0, TAU); ctx.stroke(); }

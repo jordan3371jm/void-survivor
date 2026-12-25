@@ -1,3 +1,4 @@
+import { assetName } from './assetNames';
 import { appBossName } from './appNames';
 import { plFromEn } from './pl';
 import type { NebulaPool } from './types';
@@ -17,10 +18,11 @@ import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
 import { drawDangerVignette, drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
+import { bossSubtitle, drawBossIntro, drawIntroText, type IntroBox } from './bossIntro';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
-import { sectorPool, sectorPower, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
+import { sectorPool, sectorPower, sectorSwarmGroup, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
 import { separateEnemies } from './crowd';
 import { drawTurned, resetSpriteSheets } from './spriteSheet';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
@@ -58,8 +60,8 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   void_spider: { file: 'void_spider', scale: 1.6, mode: 'up' },
   star_fish: { file: 'star_fish', scale: 1.45, mode: 'spin' },
   cosmic_squid: { file: 'cosmic_squid', scale: 1.7, mode: 'up' },
-  star_destroyer: { file: 'star_destroyer', scale: 1.5, mode: 'up' },
-  imperial_probe: { file: 'imperial_probe', scale: 1.5, mode: 'fixed' },
+  star_destroyer: { file: 'heavy_cruiser', scale: 1.5, mode: 'up' },
+  imperial_probe: { file: 'scout_probe', scale: 1.5, mode: 'fixed' },
   kamikaze: { file: 'kamikaze', scale: 1.55, mode: 'up' },
   parasite: { file: 'parasite', scale: 1.35, mode: 'spin' },
   swarm: { file: 'swarm', scale: 1.7, mode: 'up' },
@@ -68,10 +70,10 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   mini_hunter: { file: 'star_scorpion', scale: 1.8, mode: 'down' },
   mini_warden: { file: 'cosmic_squid', scale: 1.9, mode: 'up' },
   mini_reaper: { file: 'void_spider', scale: 1.9, mode: 'up' },
-  boss_death_star: { file: 'boss_death_star', scale: 1.1, mode: 'fixed' },
-  boss_xenomorph: { file: 'boss_xenomorph', scale: 1.25, mode: 'fixed' },
+  boss_death_star: { file: 'boss_planet_destroyer', scale: 1.1, mode: 'fixed' },
+  boss_xenomorph: { file: 'boss_hive_queen', scale: 1.25, mode: 'fixed' },
   boss_cthulhu: { file: 'boss_cthulhu', scale: 1.25, mode: 'fixed' },
-  boss_borg_cube: { file: 'boss_borg_cube', scale: 1.2, mode: 'fixed' },
+  boss_borg_cube: { file: 'boss_assimilator_cube', scale: 1.2, mode: 'fixed' },
   boss_space_kraken: { file: 'boss_space_kraken', scale: 1.25, mode: 'fixed' },
   boss_galaxy_devourer: { file: 'boss_galaxy_devourer', scale: 1.2, mode: 'spin' },
   boss_void_emperor: { file: 'boss_void_emperor', scale: 1.25, mode: 'fixed' },
@@ -117,7 +119,7 @@ export function preloadSprites(): void {
   // Dopo: boss, icone e abilita' (arrivano molto piu' tardi in partita), cosi' non rallentano l'avvio.
   setTimeout(() => {
     for (const d of Object.values(SPRITE_DEFS)) if (d && d.file.startsWith('boss_')) loadImage(`bosses/${d.file}.webp`);
-    for (const t of BOSS_ICON_TYPES) loadImage(`icons/${t}.webp`);
+    for (const t of BOSS_ICON_TYPES) loadImage(`icons/${assetName(t)}.webp`);
     for (const t of ABILITY_SPRITE_TYPES) loadImage(`abilities/${t}.webp`);
   }, 2500);
 }
@@ -129,7 +131,7 @@ export function getWorldZoom(width: number): number {
 
 /** Immagini delle astronavi (public/assets/ships/<tipo>.webp, 256x256, sfondo trasparente). */
 export function getShipSprite(shipType: string): HTMLImageElement | null {
-  return loadImage(`ships/${shipType}.webp`);
+  return loadImage(`ships/${assetName(shipType)}.webp`);
 }
 
 /** Icone delle abilità (public/assets/abilities/<tipo>.webp, 128x128, tonde). */
@@ -143,7 +145,7 @@ const BOSS_ICON_TYPES: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss
 
 /** Icona del boss (128x128, sfondo trasparente) oppure null se non ancora caricata. */
 export function getBossIcon(type: string): HTMLImageElement | null {
-  return loadImage(`icons/${type}.webp`);
+  return loadImage(`icons/${assetName(type)}.webp`);
 }
 
 // ---------------------------------------------------------------------------
@@ -226,8 +228,8 @@ function drawSprite(ctx: CanvasRenderingContext2D, img: Drawable, x: number, y: 
  * sola intorno all'immagine (in un canvas un po' piu' grande) e a ogni frame costa come un'immagine normale.
  */
 const RIM: Partial<Record<EnemyType, string>> = {
-  void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#ff7a6b', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
-  void_worm: '#ff7ad0', star_destroyer: '#8fc8ff', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
+  void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#c08bff', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
+  void_worm: '#ff7ad0', star_destroyer: '#ffb45c', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
   mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff',
 };
 /** margine intorno all'immagine, in parti della sua larghezza */
@@ -1152,7 +1154,8 @@ function updateMissionSpawns(state: GameState, gameDt: number, m: Mission): void
   if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
     const types = m.pool(state.time);
     const type = types[Math.floor(Math.random() * types.length)];
-    if (type === m.swarm) { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
+    const group = m.sector === undefined ? 5 : sectorSwarmGroup(m.sector, state.time);
+    if (type === m.swarm) { for (let i = 0; i < Math.min(Math.round(group * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
     else {
       const extra = curseSpawn - 1;
       const copies = 1 + Math.floor(extra) + (Math.random() < extra - Math.floor(extra) ? 1 : 0) + (state.wave >= 8 && Math.random() < Math.min(0.6, (state.wave - 7) * 0.03) ? 1 : 0);
@@ -1921,10 +1924,16 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = enemy.color; ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; const outerR = enemy.radius; const innerR = enemy.radius * 0.4; ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR); const a2 = a + Math.PI / 5; ctx.lineTo(Math.cos(a2) * innerR, Math.sin(a2) * innerR); } ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ffffff44'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.2, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.type === 'cosmic_squid') { 
       ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.ellipse(0, -enemy.radius * 0.3, enemy.radius * 0.6, enemy.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = enemy.color; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { const baseX = -enemy.radius * 0.4 + (i * enemy.radius * 0.16); ctx.beginPath(); ctx.moveTo(baseX, enemy.radius * 0.3); ctx.quadraticCurveTo(baseX + Math.sin(state.time * 3 + i) * enemy.radius * 0.3, enemy.radius * 0.8, baseX + Math.sin(state.time * 3 + i + 1) * enemy.radius * 0.4, enemy.radius * 1.3); ctx.stroke(); } ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-enemy.radius * 0.2, -enemy.radius * 0.4, enemy.radius * 0.15, 0, Math.PI * 2); ctx.arc(enemy.radius * 0.2, -enemy.radius * 0.4, enemy.radius * 0.15, 0, Math.PI * 2); ctx.fill();
-    } else if (enemy.type === 'star_destroyer') { 
-      ctx.fillStyle = enemy.color; const shipAngle = Math.atan2(state.player.pos.y - enemy.pos.y, state.player.pos.x - enemy.pos.x); ctx.save(); ctx.rotate(shipAngle); ctx.beginPath(); ctx.moveTo(enemy.radius, 0); ctx.lineTo(-enemy.radius * 0.7, -enemy.radius * 0.6); ctx.lineTo(-enemy.radius * 0.4, 0); ctx.lineTo(-enemy.radius * 0.7, enemy.radius * 0.6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
-    } else if (enemy.type === 'imperial_probe') { 
-      ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = enemy.color; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + state.time; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * enemy.radius, Math.sin(a) * enemy.radius); ctx.stroke(); } ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.2, 0, Math.PI * 2); ctx.fill();
+    } else if (enemy.type === 'star_destroyer') {
+      // incrociatore pesante: prua a forca e cannone centrale
+      const r = enemy.radius; ctx.fillStyle = '#6b5030'; ctx.strokeStyle = '#ffb45c'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-r * 0.55, -r); ctx.lineTo(-r * 0.2, -r * 0.2); ctx.lineTo(r * 0.2, -r * 0.2); ctx.lineTo(r * 0.55, -r); ctx.lineTo(r * 0.75, r * 0.8); ctx.lineTo(-r * 0.75, r * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffb45c'; ctx.fillRect(-r * 0.07, -r * 0.8, r * 0.14, r * 0.9);
+    } else if (enemy.type === 'imperial_probe') {
+      // sonda: occhio viola con tre pinne
+      const r = enemy.radius; ctx.fillStyle = '#3a3d47'; ctx.strokeStyle = '#c08bff'; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 - Math.PI / 2; ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.4) * r * 0.5, Math.sin(a - 0.4) * r * 0.5); ctx.lineTo(Math.cos(a - 0.5) * r * 1.3, Math.sin(a - 0.5) * r * 1.3); ctx.lineTo(Math.cos(a + 0.4) * r * 0.5, Math.sin(a + 0.4) * r * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e9ccff'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.4, r * 0.13, 0, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.type === 'kamikaze') { 
       ctx.save(); ctx.rotate(state.time * 8); ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.moveTo(0, -enemy.radius); ctx.lineTo(-enemy.radius * 0.6, enemy.radius * 0.7); ctx.lineTo(enemy.radius * 0.6, enemy.radius * 0.7); ctx.closePath(); ctx.fill(); ctx.restore(); ctx.fillStyle = '#ff440066'; ctx.beginPath(); ctx.arc(0, enemy.radius * 0.5, enemy.radius * 0.4 + Math.sin(state.time * 10) * 3, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.type === 'parasite') { 
@@ -1935,15 +1944,13 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff66'; ctx.beginPath(); ctx.arc(-1, -1, enemy.radius * 0.3, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.isBoss) {
       if (enemy.type === 'boss_death_star') {
+        // sei artigli attorno a un nucleo incandescente
         const r = enemy.radius;
-        ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(r * 0.1, r * 0.1, r * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        const gradient = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 0, 0, 0, r); gradient.addColorStop(0, '#b8b8b8'); gradient.addColorStop(0.5, '#888888'); gradient.addColorStop(1, '#555555'); ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-r, -r * 0.08, r * 2, r * 0.16);
-        ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1; for (let i = -r; i < r; i += r * 0.15) { ctx.beginPath(); ctx.moveTo(i, -r * 0.08); ctx.lineTo(i, r * 0.08); ctx.stroke(); }
-        ctx.save(); ctx.translate(-r * 0.35, -r * 0.35); const laserGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.25); laserGradient.addColorStop(0, '#4a4a4a'); laserGradient.addColorStop(0.7, '#3a3a3a'); laserGradient.addColorStop(1, '#2a2a2a'); ctx.fillStyle = laserGradient; ctx.beginPath(); ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = '#5a5a5a'; ctx.lineWidth = 1; for (let i = 0; i < 8; i++) { const angle = (i / 8) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(angle) * r * 0.22, Math.sin(angle) * r * 0.22); ctx.stroke(); } ctx.fillStyle = '#6a6a6a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.05, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        ctx.strokeStyle = '#6a6a6a'; ctx.lineWidth = 0.5; ctx.globalAlpha = 0.3; for (let i = 0; i < 12; i++) { const angle = (i / 12) * Math.PI * 2; const x1 = Math.cos(angle) * r * 0.4; const y1 = Math.sin(angle) * r * 0.4; const x2 = Math.cos(angle) * r * 0.9; const y2 = Math.sin(angle) * r * 0.9; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); } for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(0, 0, r * (0.3 + i * 0.2), 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
-        ctx.save(); ctx.globalAlpha = 0.2; const highlightGradient = ctx.createRadialGradient(-r * 0.4, -r * 0.4, 0, -r * 0.4, -r * 0.4, r * 0.6); highlightGradient.addColorStop(0, '#ffffff'); highlightGradient.addColorStop(1, 'transparent'); ctx.fillStyle = highlightGradient; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        ctx.strokeStyle = '#444444'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#4a4448'; ctx.strokeStyle = '#ff7a2a'; ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.38) * r * 0.6, Math.sin(a - 0.38) * r * 0.6); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a + 0.38) * r * 0.6, Math.sin(a + 0.38) * r * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        ctx.fillStyle = '#2a2426'; ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const core = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.34); core.addColorStop(0, '#fff3c4'); core.addColorStop(0.5, '#ffab3c'); core.addColorStop(1, 'rgba(255, 90, 20, 0)');
+        ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
       } else if (enemy.type === 'boss_xenomorph') {
         const r = enemy.radius;
         const bodyGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, r); bodyGradient.addColorStop(0, '#3a3a3a'); bodyGradient.addColorStop(0.5, '#1a1a1a'); bodyGradient.addColorStop(1, '#0a0a0a'); ctx.fillStyle = bodyGradient; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2); ctx.fill();
@@ -2187,13 +2194,11 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = '#ff3300'; ctx.shadowColor = '#ff3300'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(-r * 0.2, r * 0.85, r * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(r * 0.2, r * 0.85, r * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
       ctx.fillStyle = '#ff6600'; ctx.shadowColor = '#ff6600'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.arc(0, -r * 0.3, r * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
     } else if (ship === 'tie_fighter_ship') {
-      // TIE Fighter - pannelli esagonali con cabina sferica
-      ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.moveTo(-r * 1.5, -r * 1.2); ctx.lineTo(-r * 0.9, -r * 0.9); ctx.lineTo(-r * 0.9, r * 0.9); ctx.lineTo(-r * 1.5, r * 1.2); ctx.lineTo(-r * 2.1, r * 0.9); ctx.lineTo(-r * 2.1, -r * 0.9); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#444444'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(r * 1.5, -r * 1.2); ctx.lineTo(r * 0.9, -r * 0.9); ctx.lineTo(r * 0.9, r * 0.9); ctx.lineTo(r * 1.5, r * 1.2); ctx.lineTo(r * 2.1, r * 0.9); ctx.lineTo(r * 2.1, -r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-r * 0.9, -r * 0.15, r * 0.6, r * 0.3); ctx.fillRect(r * 0.3, -r * 0.15, r * 0.6, r * 0.3);
-      ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#444444'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#00aaff'; ctx.shadowColor = '#00aaff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#66ccff'; ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      // Sciabola: due lame ricurve e fusoliera ad ago
+      ctx.fillStyle = '#3a4152'; ctx.strokeStyle = '#5fe3ff'; ctx.lineWidth = 1.5;
+      for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(k * r * 0.15, -r * 0.6); ctx.quadraticCurveTo(k * r * 1.7, -r * 0.7, k * r * 1.6, r * 0.9); ctx.quadraticCurveTo(k * r * 1.2, 0, k * r * 0.2, r * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#8b94a8'; ctx.beginPath(); ctx.moveTo(0, -r * 1.5); ctx.lineTo(r * 0.3, r * 0.4); ctx.lineTo(r * 0.2, r); ctx.lineTo(-r * 0.2, r); ctx.lineTo(-r * 0.3, r * 0.4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5fe3ff'; ctx.beginPath(); ctx.ellipse(0, -r * 0.2, r * 0.1, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
     } else if (ship === 'viper_ship') {
       // Viper - corpo allungato con ali a V e scia motore
       ctx.fillStyle = '#5a5a5a'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.35, r * 1.1, 0, 0, Math.PI * 2); ctx.fill();
@@ -2205,18 +2210,11 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = '#00aaff'; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(-r * 0.15, r * 1.2); ctx.quadraticCurveTo(0, r * 1.6 + trailOffset, r * 0.15, r * 1.2); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
       ctx.fillStyle = '#88ccff'; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.ellipse(0, -r * 0.4, r * 0.18, r * 0.25, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     } else if (ship === 'federation_ship') {
-      // Enterprise - disco saucer con gondole warp
-      ctx.fillStyle = '#cccccc'; ctx.beginPath(); ctx.ellipse(0, -r * 0.3, r * 1.1, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#999999'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = '#dddddd'; ctx.beginPath(); ctx.ellipse(0, -r * 0.4, r * 0.35, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#00aaff'; ctx.shadowColor = '#00aaff'; ctx.shadowBlur = 6;
-      [-0.4, 0, 0.4].forEach(pos => { ctx.beginPath(); ctx.arc(r * pos, -r * 0.3, r * 0.06, 0, Math.PI * 2); ctx.fill(); });
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#bbbbbb'; ctx.fillRect(-r * 0.12, -r * 0.1, r * 0.24, r * 0.5);
-      ctx.fillStyle = '#aaaaaa'; ctx.beginPath(); ctx.ellipse(0, r * 0.6, r * 0.5, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#999999'; ctx.beginPath(); ctx.roundRect(-r * 1.3, r * 0.3, r * 0.7, r * 0.2, r * 0.1); ctx.fill();
-      ctx.beginPath(); ctx.roundRect(r * 0.6, r * 0.3, r * 0.7, r * 0.2, r * 0.1); ctx.fill();
-      ctx.fillStyle = '#ff3300'; ctx.shadowColor = '#ff3300'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(-r * 1.25, r * 0.4, r * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(r * 1.25, r * 0.4, r * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      // Bastione: scafo corazzato, torri ai lati e lancia centrale
+      ctx.strokeStyle = '#d9a83c'; ctx.lineWidth = 1.5;
+      for (const k of [-1, 1]) { ctx.fillStyle = '#c3c9d6'; ctx.fillRect(k * r * 0.95 - r * 0.17, -r * 0.6, r * 0.34, r * 1.4); ctx.fillStyle = '#4c9dff'; ctx.fillRect(k * r * 0.95 - r * 0.05, -r * 0.35, r * 0.1, r * 0.5); }
+      ctx.fillStyle = '#e3e7f0'; ctx.beginPath(); ctx.moveTo(0, -r * 1.1); ctx.lineTo(r * 0.55, -r * 0.35); ctx.lineTo(r * 0.5, r * 0.75); ctx.lineTo(-r * 0.5, r * 0.75); ctx.lineTo(-r * 0.55, -r * 0.35); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#3a4152'; ctx.fillRect(-r * 0.08, -r * 1.5, r * 0.16, r * 1.1); ctx.fillStyle = '#4c9dff'; ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.16, 0, Math.PI * 2); ctx.fill();
     } else if (ship === 'mechanical_ship') {
       // Nave meccanica - forma geometrica con ingranaggi
       ctx.fillStyle = '#666666'; ctx.fillRect(-r * 0.6, -r * 0.8, r * 1.2, r * 1.6);
@@ -2517,7 +2515,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       const bh = 12 * s;
       const bX = (width - bw) / 2;
       const bY = tY + tH + 16 * s;
-      const name = state.currentBossType && christmasName(state.currentBossType, lang) ? christmasName(state.currentBossType, lang)!.toUpperCase() : state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
+      const name = (state.currentBossType && (christmasName(state.currentBossType, lang) || appBossName(state.currentBossType, lang)) || 'BOSS').toUpperCase();
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
       ctx.fillText(`! ${name} !`, width / 2, bY - 9 * s);
@@ -2611,7 +2609,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   }
   if (state.currentBossType && state.bossNameTimer > 0) {
     const alpha = Math.min(1, state.bossNameTimer);
-    const bossName = christmasName(state.currentBossType, lang) || (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'en' ? getBossNameEN(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : getBossNameZH(state.currentBossType));
+    const bossName = christmasName(state.currentBossType, lang) || appBossName(state.currentBossType, lang) || 'BOSS';
     ctx.save(); ctx.globalAlpha = alpha;
     // I boss normali entrano da un varco vicino alla nave: la fascia sta in alto (sotto la nave sui telefoni in
     // verticale, dove il boss arriva dall'alto) per non coprire ne' lui ne' il giocatore
@@ -2622,25 +2620,21 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     // su schermi stretti il titolo del boss viene rimpicciolito per non uscire dallo schermo
     const introScale = Math.min(1, width / 760);
     if (introScale < 1) { ctx.translate(width / 2, height / 2 - 50); ctx.scale(introScale, introScale); ctx.translate(-width / 2, -(height / 2 - 50)); }
-    const bgWidth = width * 0.85 / introScale; const bgHeight = 140; const bgX = (width - bgWidth) / 2; const bgY = height / 2 - 110; const centerX = width / 2; const centerY = height / 2 - 50;
-    if (state.currentBossType === 'boss_death_star') { const bgGrad = ctx.createLinearGradient(bgX, bgY, bgX + bgWidth, bgY); bgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)'); bgGrad.addColorStop(0.2, 'rgba(20, 20, 40, 0.8)'); bgGrad.addColorStop(0.5, 'rgba(40, 0, 0, 0.9)'); bgGrad.addColorStop(0.8, 'rgba(20, 20, 40, 0.8)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#ff0000'; ctx.lineWidth = 2; ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 10; for (let i = 0; i < 3; i++) { const y = bgY + 30 + i * 40; ctx.globalAlpha = alpha * (0.3 + i * 0.2); ctx.beginPath(); ctx.moveTo(bgX + 30, y); ctx.lineTo(bgX + bgWidth - 30, y); ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#ffcc00'; ctx.font = 'bold 42px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#ffcc00'; ctx.shadowBlur = 25; ctx.fillText(bossName, centerX, centerY); ctx.shadowBlur = 40; ctx.globalAlpha = alpha * 0.4; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.7; ctx.fillStyle = '#ff4444'; ctx.font = 'bold 16px serif'; ctx.fillText('THE IRON TYRANNY', centerX, centerY + 35); }
-    else if (state.currentBossType === 'boss_xenomorph') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(0, 40, 0, 0.8)'); bgGrad.addColorStop(0.5, 'rgba(0, 20, 0, 0.6)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.fillStyle = '#00ff00'; ctx.shadowColor = '#00ff00'; ctx.shadowBlur = 8; for (let i = 0; i < 12; i++) { const dx = bgX + Math.random() * bgWidth; const dy = bgY + Math.random() * bgHeight; ctx.globalAlpha = alpha * (0.2 + Math.random() * 0.3); ctx.beginPath(); ctx.arc(dx, dy, 2 + Math.random() * 4, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#00ff44'; ctx.font = 'bold 44px monospace'; ctx.textAlign = 'center'; ctx.shadowColor = '#00ff00'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.3; ctx.fillStyle = '#44ff88'; ctx.fillText(bossName, centerX + 2, centerY + 2); }
-    else if (state.currentBossType === 'boss_cthulhu') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(0, 60, 40, 0.9)'); bgGrad.addColorStop(0.4, 'rgba(20, 40, 30, 0.7)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#00ff88'; ctx.lineWidth = 1; ctx.shadowColor = '#00ff88'; ctx.shadowBlur = 5; ctx.globalAlpha = alpha * 0.4; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + state.time * 0.5; const r = 60 + Math.sin(state.time * 2 + i) * 20; ctx.beginPath(); ctx.arc(centerX + Math.cos(a) * r, centerY + Math.sin(a) * r, 5, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#88ffaa'; ctx.font = 'bold italic 40px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#00ff88'; ctx.shadowBlur = 25; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.6; ctx.fillStyle = '#44aa66'; ctx.font = 'italic 14px serif'; ctx.fillText("Ph'nglui mglw'nafh", centerX, centerY + 35); }
-    else if (state.currentBossType === 'boss_borg_cube') { const bgGrad = ctx.createLinearGradient(bgX, bgY, bgX, bgY + bgHeight); bgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)'); bgGrad.addColorStop(0.3, 'rgba(0, 30, 0, 0.8)'); bgGrad.addColorStop(0.7, 'rgba(0, 30, 0, 0.8)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#00ff00'; ctx.lineWidth = 1; ctx.shadowColor = '#00ff00'; ctx.shadowBlur = 3; ctx.globalAlpha = alpha * 0.3; for (let i = 0; i < 20; i++) { const x = bgX + (i / 20) * bgWidth; ctx.beginPath(); ctx.moveTo(x, bgY); ctx.lineTo(x, bgY + bgHeight); ctx.stroke(); } for (let i = 0; i < 8; i++) { const y = bgY + (i / 8) * bgHeight; ctx.beginPath(); ctx.moveTo(bgX, y); ctx.lineTo(bgX + bgWidth, y); ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#00ff00'; ctx.font = 'bold 38px monospace'; ctx.textAlign = 'center'; ctx.shadowColor = '#00ff00'; ctx.shadowBlur = 20; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.7; ctx.fillStyle = '#88ff88'; ctx.font = '14px monospace'; ctx.fillText('ALL WILL BE ONE', centerX, centerY + 35); }
-    else if (state.currentBossType === 'boss_space_kraken') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(60, 0, 80, 0.8)'); bgGrad.addColorStop(0.5, 'rgba(30, 0, 60, 0.6)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#aa44ff'; ctx.lineWidth = 3; ctx.shadowColor = '#aa44ff'; ctx.shadowBlur = 10; ctx.globalAlpha = alpha * 0.5; for (let i = 0; i < 6; i++) { ctx.beginPath(); const startX = bgX + (i / 6) * bgWidth; ctx.moveTo(startX, bgY + bgHeight); for (let j = 0; j < 5; j++) { const cx = startX + Math.sin(state.time * 2 + i + j) * 30; const cy = bgY + bgHeight - (j / 5) * bgHeight; ctx.lineTo(cx, cy); } ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#ff44ff'; ctx.font = 'bold 44px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#ff00ff'; ctx.shadowBlur = 25; ctx.fillText(bossName, centerX, centerY); }
-    else if (state.currentBossType === 'boss_galaxy_devourer') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(40, 0, 60, 0.9)'); bgGrad.addColorStop(0.3, 'rgba(20, 0, 40, 0.7)'); bgGrad.addColorStop(0.7, 'rgba(10, 0, 20, 0.5)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#8844ff'; ctx.lineWidth = 2; ctx.shadowColor = '#8844ff'; ctx.shadowBlur = 8; ctx.globalAlpha = alpha * 0.4; for (let s = 0; s < 2; s++) { ctx.beginPath(); for (let i = 0; i < 50; i++) { const a = (i / 50) * Math.PI * 4 + s * Math.PI + state.time * 0.3; const r = (i / 50) * bgWidth * 0.4; const px = centerX + Math.cos(a) * r; const py = centerY + Math.sin(a) * r * 0.4; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#cc88ff'; ctx.font = 'bold 40px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#aa44ff'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); ctx.shadowBlur = 50; ctx.globalAlpha = alpha * 0.3; ctx.fillText(bossName, centerX, centerY); }
-    else if (state.currentBossType === 'boss_void_emperor') { const bgGrad = ctx.createLinearGradient(bgX, bgY, bgX + bgWidth, bgY); bgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)'); bgGrad.addColorStop(0.2, 'rgba(40, 0, 60, 0.8)'); bgGrad.addColorStop(0.5, 'rgba(80, 0, 100, 0.9)'); bgGrad.addColorStop(0.8, 'rgba(40, 0, 60, 0.8)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 2; ctx.shadowColor = '#ff00ff'; ctx.shadowBlur = 15; ctx.globalAlpha = alpha * 0.6; for (let i = 0; i < 7; i++) { const px = bgX + 60 + (i / 6) * (bgWidth - 120); ctx.beginPath(); ctx.moveTo(px, bgY + 20); ctx.lineTo(px + 10, bgY + 5); ctx.lineTo(px + 20, bgY + 20); ctx.stroke(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#ff88ff'; ctx.font = 'bold 46px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#ff00ff'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.6; ctx.fillStyle = '#cc44ff'; ctx.font = 'bold 14px serif'; ctx.fillText('RULER OF THE VOID', centerX, centerY + 35); }
-    else if (state.currentBossType === 'boss_cosmic_horror') { const bgGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, bgWidth / 2); bgGrad.addColorStop(0, 'rgba(0, 20, 40, 0.9)'); bgGrad.addColorStop(0.5, 'rgba(0, 10, 30, 0.7)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.globalAlpha = alpha * 0.5; for (let i = 0; i < 10; i++) { const ex = bgX + 40 + Math.random() * (bgWidth - 80); const ey = bgY + 20 + Math.random() * (bgHeight - 40); const er = 4 + Math.random() * 8; ctx.fillStyle = '#ffff00'; ctx.shadowColor = '#ffff00'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(ex, ey, er * 0.4, 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = alpha; ctx.fillStyle = '#ffff44'; ctx.font = 'bold italic 42px serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#ffff00'; ctx.shadowBlur = 35; ctx.fillText(bossName, centerX, centerY); ctx.globalAlpha = alpha * 0.3; ctx.fillStyle = '#ff8800'; ctx.fillText(bossName, centerX + 3, centerY - 2); }
-    else if (christmasSubtitle(state.currentBossType, lang)) { drawChristmasBossIntro(ctx, state, bossName, christmasSubtitle(state.currentBossType, lang)!, alpha, bgX, bgY, bgWidth, bgHeight, centerX, centerY); }
-    else { const bgGrad = ctx.createLinearGradient(bgX, bgY, bgX, bgY + bgHeight); bgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)'); bgGrad.addColorStop(0.3, 'rgba(255, 0, 68, 0.3)'); bgGrad.addColorStop(0.5, 'rgba(255, 0, 68, 0.5)'); bgGrad.addColorStop(0.7, 'rgba(255, 0, 68, 0.3)'); bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)'); ctx.fillStyle = bgGrad; ctx.fillRect(bgX, bgY, bgWidth, bgHeight); ctx.fillStyle = '#ff0044'; ctx.font = 'bold 48px monospace'; ctx.textAlign = 'center'; ctx.shadowColor = '#ff0044'; ctx.shadowBlur = 30; ctx.fillText(bossName, centerX, centerY); }
+    const bgWidth = width * 0.85 / introScale; const bgHeight = 140; const bgX = (width - bgWidth) / 2; const bgY = height / 2 - 110;
+    const iconSize = width < 768 ? 64 : 104, introK = introScale * (isChristmasType(state.currentBossType) ? 1 : Math.min(1, height / 560));
+    const box = { type: state.currentBossType, name: bossName, alpha, time: state.time, x: bgX, y: bgY, w: bgWidth, h: bgHeight, iconSize, scale: introK };
+    const xmasSub = christmasSubtitle(state.currentBossType, lang);
+    if (xmasSub) drawChristmasBossIntro(ctx, state, { ...box, subtitle: xmasSub });
+    else drawBossIntro(ctx, { ...box, subtitle: bossSubtitle(state.currentBossType, lang) });
     const bossIcon = getBossIcon(state.currentBossType);
-    if (bossIcon) { const iconSize = width < 768 ? 64 : 104; ctx.shadowColor = '#000000'; ctx.shadowBlur = 12; drawSprite(ctx, bossIcon, bgX + 12, bgY + (bgHeight - iconSize) / 2, iconSize, iconSize); ctx.drawImage(bossIcon, bgX + bgWidth - 12 - iconSize, bgY + (bgHeight - iconSize) / 2, iconSize, iconSize); ctx.shadowBlur = 0; }
+    if (bossIcon) { ctx.shadowColor = '#000000'; ctx.shadowBlur = 12; drawSprite(ctx, bossIcon, bgX + 12, bgY + (bgHeight - iconSize) / 2, iconSize, iconSize); ctx.drawImage(bossIcon, bgX + bgWidth - 12 - iconSize, bgY + (bgHeight - iconSize) / 2, iconSize, iconSize); ctx.shadowBlur = 0; }
     ctx.restore();
   }
 }
 
 /** Presentazione dei boss di Natale: fascia rossa e verde, fiocchi di neve, nome dorato e sottotitolo. */
-function drawChristmasBossIntro(ctx: CanvasRenderingContext2D, state: GameState, bossName: string, subtitle: string, alpha: number, bgX: number, bgY: number, bgWidth: number, bgHeight: number, centerX: number, centerY: number) {
+function drawChristmasBossIntro(ctx: CanvasRenderingContext2D, state: GameState, box: IntroBox) {
+  const { alpha, x: bgX, y: bgY, w: bgWidth, h: bgHeight } = box;
   const ice = state.currentBossType === 'boss_frost_titan', fire = state.currentBossType === 'boss_krampus';
   const mid = ice ? 'rgba(20, 70, 120, 0.9)' : fire ? 'rgba(90, 20, 0, 0.9)' : 'rgba(120, 0, 20, 0.9)';
   const side = ice ? 'rgba(10, 40, 80, 0.75)' : fire ? 'rgba(40, 10, 0, 0.75)' : 'rgba(0, 70, 30, 0.75)';
@@ -2659,12 +2653,7 @@ function drawChristmasBossIntro(ctx: CanvasRenderingContext2D, state: GameState,
     const fx = bgX + 40 + ((i * 97.3) % (bgWidth - 80)); const fy = bgY + 14 + ((i * 31.7 + state.time * 40) % (bgHeight - 28));
     ctx.globalAlpha = alpha * (0.35 + 0.4 * ((i * 13) % 7) / 7); ctx.beginPath(); ctx.arc(fx, fy, 1.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
   }
-  ctx.globalAlpha = alpha; ctx.textAlign = 'center';
-  ctx.fillStyle = ice ? '#dff6ff' : '#ffd76b'; ctx.shadowColor = ice ? '#5fd0ff' : fire ? '#ff6a1f' : '#ff2d3d'; ctx.shadowBlur = 28;
-  ctx.font = '900 44px Orbitron, serif'; ctx.fillText(bossName, centerX, centerY);
-  ctx.shadowBlur = 10; ctx.font = 'bold 16px "Exo 2", serif'; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = alpha * 0.85;
-  ctx.fillText(subtitle, centerX, centerY + 34);
-  ctx.globalAlpha = alpha; ctx.shadowBlur = 0;
+  drawIntroText(ctx, { ...box, color: ice ? '#dff6ff' : '#ffd76b', glow: ice ? '#5fd0ff' : fire ? '#ff6a1f' : '#ff2d3d' });
 }
 
 function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: string, x: number, y: number, size: number) {
@@ -2712,11 +2701,6 @@ function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: str
   ctx.restore();
 }
 
-function getBossNameIT(key: string): string { const app = appBossName(key, 'it'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'MORTE NERA', 'boss_xenomorph': 'REGINA XENOMORFA', 'boss_cthulhu': 'CTHULHU COSMICO', 'boss_borg_cube': 'CUBO BORG', 'boss_space_kraken': 'KRAKEN SPAZIALE', 'boss_galaxy_devourer': 'DIVORATORE DI GALASSIE', 'boss_void_emperor': 'IMPERATORE DEL VUOTO', 'boss_cosmic_horror': 'ORRORE COSMICO' }; return names[key] || 'BOSS'; }
-function getBossNameEN(key: string): string { const app = appBossName(key, 'en'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'DEATH STAR', 'boss_xenomorph': 'XENOMORPH QUEEN', 'boss_cthulhu': 'COSMIC CTHULHU', 'boss_borg_cube': 'BORG CUBE', 'boss_space_kraken': 'SPACE KRAKEN', 'boss_galaxy_devourer': 'GALAXY DEVOURER', 'boss_void_emperor': 'VOID EMPEROR', 'boss_cosmic_horror': 'COSMIC HORROR' }; return names[key] || 'BOSS'; }
-function getBossNameES(key: string): string { const app = appBossName(key, 'es'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'ESTRELLA DE LA MUERTE', 'boss_xenomorph': 'REINA XENOMORFA', 'boss_cthulhu': 'CTHULHU CÓSMICO', 'boss_borg_cube': 'CUBO BORG', 'boss_space_kraken': 'KRAKEN ESPACIAL', 'boss_galaxy_devourer': 'DEVORADOR DE GALAXIAS', 'boss_void_emperor': 'EMPERADOR DEL VACÍO', 'boss_cosmic_horror': 'HORROR CÓSMICO' }; return names[key] || 'JEFE'; }
-function getBossNameFR(key: string): string { const app = appBossName(key, 'fr'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'ÉTOILE DE LA MORT', 'boss_xenomorph': 'REINE XÉNOMORPHE', 'boss_cthulhu': 'CTHULHU COSMIQUE', 'boss_borg_cube': 'CUBE BORG', 'boss_space_kraken': 'KRAKEN SPATIAL', 'boss_galaxy_devourer': 'DÉVOREUR DE GALAXIES', 'boss_void_emperor': 'EMPEREUR DU VIDE', 'boss_cosmic_horror': 'HORREUR COSMIQUE' }; return names[key] || 'BOSS'; }
-function getBossNameZH(key: string): string { const app = appBossName(key, 'zh'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': '死星', 'boss_xenomorph': '异形女王', 'boss_cthulhu': '宇宙克苏鲁', 'boss_borg_cube': '博格立方体', 'boss_space_kraken': '太空克拉肯', 'boss_galaxy_devourer': '银河吞噬者', 'boss_void_emperor': '虚空皇帝', 'boss_cosmic_horror': '宇宙恐怖' }; return names[key] || 'BOSS'; }
 
 // Aiuti usati dal modulo dei boss
 export { genId as newId, spawnParticles, shieldPulse, spawnDamageNumber };

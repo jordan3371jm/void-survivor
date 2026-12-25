@@ -60,7 +60,7 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = r * 0.9; ctx.beginPath(); ctx.moveTo(-r * 5, 0); ctx.lineTo(r * 1.6, 0); ctx.stroke();
       ctx.restore(); return true;
     }
-    case 'asteroid_frag': { // Campo Asteroidi di Hoth: rocce di ghiaccio con scia gelida
+    case 'asteroid_frag': { // Campo di Asteroidi Ghiacciati: rocce di ghiaccio con scia gelida
       trail(ctx, proj, '#bfe9ff', r, 0.5);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(time * 3 + proj.pos.x * 0.01);
       ctx.fillStyle = '#e8f7ff'; ctx.strokeStyle = '#7cc8ff'; ctx.lineWidth = 2; ctx.beginPath();
@@ -133,7 +133,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   const p = state.player; const time = state.time;
   if (!p.abilities.some(a => a.evolved)) return;
   ctx.save();
-  // Collettivo Borg: i droni diventano cubi verdi con la griglia
+  // Sciame dell'Alveare: i droni diventano cubi verdi con la griglia
   if (evolved(state, 'drone_swarm')) for (const d of state.drones) {
     const s = d.radius * 1.5; ctx.save(); ctx.translate(d.pos.x, d.pos.y); ctx.rotate(time * 1.5);
     ctx.fillStyle = 'rgba(20,60,30,0.95)'; ctx.fillRect(-s, -s, s * 2, s * 2);
@@ -149,7 +149,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     for (let i = 0; i < 12; i++) { const an = i / 12 * TAU + time; ctx.beginPath(); ctx.moveTo(w.pos.x + Math.cos(an) * w.radius * 0.85, w.pos.y + Math.sin(an) * w.radius * 0.85); ctx.lineTo(w.pos.x + Math.cos(an) * w.radius, w.pos.y + Math.sin(an) * w.radius); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
-  // Spade Laser Jedi: lame luminose con nucleo bianco
+  // Lame al Plasma: lame luminose con nucleo bianco
   if (evolved(state, 'laser_swords')) for (const sw of state.laserSwords) {
     const sx = p.pos.x + Math.cos(sw.angle) * sw.distance, sy = p.pos.y + Math.sin(sw.angle) * sw.distance;
     const ex = sx + Math.cos(sw.angle + Math.PI / 2) * sw.length, ey = sy + Math.sin(sw.angle + Math.PI / 2) * sw.length;
@@ -201,7 +201,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     }
     ctx.restore();
   }
-  // Pozze evolute: Sangue Xenomorfo (acido che ribolle), Dispositivo Genesis (anelli di vita), Gargantua (disco dorato)
+  // Pozze evolute: Sangue Acido (ribolle), Ordigno Big Bang (anelli di vita), Gargantua (disco dorato)
   for (const pool of state.nebulaPools) {
     if (!(pool as any).evo) continue;
     const a = Math.max(0, 1 - pool.lifetime / pool.maxLifetime); const { x, y } = pool.pos; const R = pool.radius;

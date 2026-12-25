@@ -56,7 +56,8 @@ export function burstColor(type: EnemyType, color: string): string {
   if (type === 'boss_space_kraken' || type === 'boss_galaxy_devourer' || type === 'boss_void_emperor') return '#c45cff';
   if (type === 'boss_death_star') return '#ff6a4d';
   if (type.startsWith('asteroid')) return '#d9a066';
-  if (type === 'star_destroyer' || type === 'imperial_probe') return '#7fb8ff';
+  if (type === 'star_destroyer') return '#ffb45c';
+  if (type === 'imperial_probe') return '#c08bff';
   return color;
 }
 

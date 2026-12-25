@@ -1,6 +1,10 @@
 import { storageGetItem, storageSetItem } from './storage';
 import type { Language } from './i18n';
 import { isItch } from './target';
+import type { RunRecord } from './openRun';
+
+/** Avatar di chi non ne ha scelto uno (nave iniziale). */
+export const DEFAULT_AVATAR = 'ship:starter';
 
 export interface PlayerStats {
   maxHp: number;
@@ -70,6 +74,8 @@ export interface GlobalHighScore extends HighScore {
 }
 
 export interface GameStore {
+  /** riassunto della partita in corso: se la pagina si chiude viene accreditato alla riapertura (vedi openRun.ts) */
+  openRun?: RunRecord;
   /** acquisti permanenti gia' consegnati (pacchetto iniziale, x2 permanente): non vanno ridati */
   iapGranted?: string[];
   /** velocita' x2 comprata per sempre */
@@ -138,7 +144,7 @@ export interface GameStore {
   globalLeaderboard: GlobalHighScore[];
 }
 
-const DEFAULT_STORE: GameStore = {
+export const DEFAULT_STORE: GameStore = {
   coins: 100,
   diamonds: 5,
   points: 0,
@@ -323,8 +329,6 @@ export function addHighScore(store: GameStore, score: number, kills: number, tim
   const newHighScore: HighScore = { score, kills, time, level, date: Date.now() };
   const updatedProfile = { ...store.userProfile, highScores: [...store.userProfile.highScores, newHighScore].sort((a, b) => b.score - a.score).slice(0, 10) };
   const updatedLeaderboard = [...store.globalLeaderboard, { ...newHighScore, id: store.userProfile.id, name: store.userProfile.name, avatar: store.userProfile.avatar }].sort((a, b) => b.score - a.score).slice(0, 100);
-  const newStore = { ...store, userProfile: updatedProfile, globalLeaderboard: updatedLeaderboard };
-  saveStore(newStore);
-  return newStore;
+  return { ...store, userProfile: updatedProfile, globalLeaderboard: updatedLeaderboard };
 }
 
