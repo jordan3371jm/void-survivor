@@ -2519,7 +2519,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       const bh = 12 * s;
       const bX = (width - bw) / 2;
       const bY = tY + tH + 16 * s;
-      const name = state.currentBossType && christmasName(state.currentBossType, lang) ? christmasName(state.currentBossType, lang)!.toUpperCase() : state.currentBossType ? (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : lang === 'zh' ? getBossNameZH(state.currentBossType) : getBossNameEN(state.currentBossType)) : 'BOSS';
+      const name = (state.currentBossType && (christmasName(state.currentBossType, lang) || appBossName(state.currentBossType, lang)) || 'BOSS').toUpperCase();
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
       ctx.fillText(`! ${name} !`, width / 2, bY - 9 * s);
@@ -2613,7 +2613,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   }
   if (state.currentBossType && state.bossNameTimer > 0) {
     const alpha = Math.min(1, state.bossNameTimer);
-    const bossName = christmasName(state.currentBossType, lang) || (lang === 'pl' ? plFromEn(getBossNameEN(state.currentBossType)) : lang === 'it' ? getBossNameIT(state.currentBossType) : lang === 'en' ? getBossNameEN(state.currentBossType) : lang === 'es' ? getBossNameES(state.currentBossType) : lang === 'fr' ? getBossNameFR(state.currentBossType) : getBossNameZH(state.currentBossType));
+    const bossName = christmasName(state.currentBossType, lang) || appBossName(state.currentBossType, lang) || 'BOSS';
     ctx.save(); ctx.globalAlpha = alpha;
     // I boss normali entrano da un varco vicino alla nave: la fascia sta in alto (sotto la nave sui telefoni in
     // verticale, dove il boss arriva dall'alto) per non coprire ne' lui ne' il giocatore
@@ -2705,11 +2705,6 @@ function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: str
   ctx.restore();
 }
 
-function getBossNameIT(key: string): string { const app = appBossName(key, 'it'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'MORTE NERA', 'boss_xenomorph': 'REGINA XENOMORFA', 'boss_cthulhu': 'CTHULHU COSMICO', 'boss_borg_cube': 'CUBO BORG', 'boss_space_kraken': 'KRAKEN SPAZIALE', 'boss_galaxy_devourer': 'DIVORATORE DI GALASSIE', 'boss_void_emperor': 'IMPERATORE DEL VUOTO', 'boss_cosmic_horror': 'ORRORE COSMICO' }; return names[key] || 'BOSS'; }
-function getBossNameEN(key: string): string { const app = appBossName(key, 'en'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'DEATH STAR', 'boss_xenomorph': 'XENOMORPH QUEEN', 'boss_cthulhu': 'COSMIC CTHULHU', 'boss_borg_cube': 'BORG CUBE', 'boss_space_kraken': 'SPACE KRAKEN', 'boss_galaxy_devourer': 'GALAXY DEVOURER', 'boss_void_emperor': 'VOID EMPEROR', 'boss_cosmic_horror': 'COSMIC HORROR' }; return names[key] || 'BOSS'; }
-function getBossNameES(key: string): string { const app = appBossName(key, 'es'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'ESTRELLA DE LA MUERTE', 'boss_xenomorph': 'REINA XENOMORFA', 'boss_cthulhu': 'CTHULHU CÓSMICO', 'boss_borg_cube': 'CUBO BORG', 'boss_space_kraken': 'KRAKEN ESPACIAL', 'boss_galaxy_devourer': 'DEVORADOR DE GALAXIAS', 'boss_void_emperor': 'EMPERADOR DEL VACÍO', 'boss_cosmic_horror': 'HORROR CÓSMICO' }; return names[key] || 'JEFE'; }
-function getBossNameFR(key: string): string { const app = appBossName(key, 'fr'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': 'ÉTOILE DE LA MORT', 'boss_xenomorph': 'REINE XÉNOMORPHE', 'boss_cthulhu': 'CTHULHU COSMIQUE', 'boss_borg_cube': 'CUBE BORG', 'boss_space_kraken': 'KRAKEN SPATIAL', 'boss_galaxy_devourer': 'DÉVOREUR DE GALAXIES', 'boss_void_emperor': 'EMPEREUR DU VIDE', 'boss_cosmic_horror': 'HORREUR COSMIQUE' }; return names[key] || 'BOSS'; }
-function getBossNameZH(key: string): string { const app = appBossName(key, 'zh'); if (app) return app; const names: Record<string, string> = { 'boss_death_star': '死星', 'boss_xenomorph': '异形女王', 'boss_cthulhu': '宇宙克苏鲁', 'boss_borg_cube': '博格立方体', 'boss_space_kraken': '太空克拉肯', 'boss_galaxy_devourer': '银河吞噬者', 'boss_void_emperor': '虚空皇帝', 'boss_cosmic_horror': '宇宙恐怖' }; return names[key] || 'BOSS'; }
 
 // Aiuti usati dal modulo dei boss
 export { genId as newId, spawnParticles, shieldPulse, spawnDamageNumber };

@@ -60,7 +60,7 @@ interface BossAI {
   enraged: boolean;
   anchor: number;           // secondi in cui il boss resta fermo (sta caricando)
   dash: { vx: number; vy: number; t: number } | null;
-  shield: number;           // secondi di scudo (Borg): subisce solo il 25% dei danni
+  shield: number;           // secondi di scudo (Cubo Assimilatore): subisce solo il 25% dei danni
   lastHp: number;
   steps: { at: number; fn: () => void }[];
   time: number;
@@ -422,7 +422,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'charge', weight: 1.5, run: c => { dashAt(c, 0.9, 820); return 1.9; } },
   ],
 
-  // MORTE NERA: superlaser verde, turbolaser rossi, caccia imperiali, trincea
+  // DISTRUTTORE DI PIANETI: superlaser verde, turbolaser rossi, caccia imperiali, trincea
   boss_death_star: [
     { id: 'superlaser', weight: 3, run: c => {
       c.ai.anchor = 2.6 * c.tele; pose(c, 'swell', 1.4 * c.tele);
@@ -455,7 +455,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     } },
   ],
 
-  // REGINA XENOMORFA: acido, balzi, uova/parassiti, coda, urlo
+  // REGINA DELL'ALVEARE: acido, balzi, uova/parassiti, coda, urlo
   boss_xenomorph: [
     { id: 'acid', weight: 3, run: c => {
       const n = c.enraged ? 5 : 3;
@@ -532,7 +532,7 @@ const BOSS_MOVES: Partial<Record<EnemyType, Move[]>> = {
     { id: 'tidal', weight: 2.5, run: c => wallSweep(c, 'tentacle', '#2bd48a') },
   ],
 
-  // CUBO BORG: raggio traente, droni, griglia laser, adattamento
+  // CUBO ASSIMILATORE: raggio traente, droni, griglia laser, adattamento
   boss_borg_cube: [
     { id: 'tractor', weight: 3, run: c => {
       // mira durante il preavviso, poi il raggio resta FERMO: basta spostarsi di lato
@@ -1168,7 +1168,7 @@ function updateBossInner(state: GameState, boss: Enemy, dt: number, toPlayer: Ve
   const ai = getAI(state, boss);
   ai.time += dt;
 
-  // Scudo di adattamento Borg: restituisce il 75% dei danni subiti dall'ultimo frame
+  // Scudo di adattamento del Cubo: restituisce il 75% dei danni subiti dall'ultimo frame
   if (ai.shield > 0) {
     ai.shield -= dt;
     if (boss.hp < ai.lastHp) boss.hp = ai.lastHp - (ai.lastHp - boss.hp) * 0.25;
@@ -1842,7 +1842,7 @@ export function drawBossHazards(ctx: CanvasRenderingContext2D, state: GameState,
   }
 }
 
-/** Scudo esagonale del Borg e aura della seconda fase, disegnati sul boss. */
+/** Scudo esagonale del Cubo e aura della seconda fase, disegnati sul boss. */
 export function drawBossAura(ctx: CanvasRenderingContext2D, boss: Enemy, time: number): void {
   const ai = (boss as any).ai as BossAI | undefined;
   if (!ai) return;
