@@ -949,6 +949,7 @@ svg { flex-shrink: 0; }
   bottom: calc(24px + var(--safe-b));
   z-index: 200;
   transform: translateX(-50%);
+  width: max-content;
   max-width: calc(100vw - 32px);
   padding: 12px 18px;
   border-radius: 14px;
@@ -1320,6 +1321,8 @@ svg { flex-shrink: 0; }
 /* Banner Playgama in basso (telefoni, tablet, finestre piccole): schermate e finestre finiscono sopra la striscia */
 .vs-screen, .vs-game, .vs-modal-backdrop, .vs-overlay, .vs-legacy-backdrop, .vs-countdown { top: var(--ad-top, 0px); bottom: var(--ad-bottom, 0px); left: var(--ad-left, 0px); right: var(--ad-right, 0px); }
 .vs-toast { bottom: calc(24px + var(--safe-b) + var(--ad-bottom, 0px)); }
+/* nella home l'avviso sta sotto la barra in alto: in basso coprirebbe i pulsanti */
+.vs-toast--top { bottom: auto; top: calc(72px + var(--safe-t, 0px) + var(--ad-top, 0px)); }
 .vs-shop-note { margin: 0 0 14px; text-align: center; color: var(--muted, #9aa3c7); font-size: 0.9rem; }
 .vs-grid--exchange { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 8px; }
 .vs-exchange-card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 12px; }

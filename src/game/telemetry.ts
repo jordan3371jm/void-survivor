@@ -3,6 +3,7 @@
 // Tutto passa da bridge.analytics.send (nessun dato personale, nomi di eventi fissi).
 // ---------------------------------------------------------------------------
 import type { GameState } from './types';
+import type { RunRecord } from './openRun';
 import { storageGetItem, storageSetItem } from './storage';
 
 export const GAME_VERSION = '1.20.0';
@@ -51,6 +52,12 @@ export function trackRunEnd(state: GameState | null, reason: 'death' | 'quit' | 
   run.ended = true;
   const data = { step_id: 'run', ...where(run), first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0 };
   send(reason === 'victory' ? 'progression_completed' : 'progression_failed', data);
+}
+
+/** Partita interrotta (pagina chiusa o ricaricata), segnalata alla riapertura del gioco. */
+export function trackClosedRun(r: RunRecord): void {
+  const place: Record<string, string | number> = r.mode === 'sectors' ? { mode: r.mode, sector: r.sector + 1 } : { mode: r.mode };
+  send(r.victory ? 'progression_completed' : 'progression_failed', { step_id: 'run', ...place, reason: r.victory ? 'victory' : 'closed', seconds: Math.round(r.time), wave: r.wave, level: r.level, bosses: r.bosses });
 }
 
 export function trackTutorial(completed: boolean, step: number): void {

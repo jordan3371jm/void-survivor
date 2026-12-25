@@ -557,6 +557,10 @@ const PL_FROM_EN: Record<string, string> = {
   "BOSS": "BOSS",
   "Active ability upgrades coming soon!": "Ulepszenia umiejętności aktywnych już wkrótce!",
   // etichette brevi della barra in basso della home ("Daily" e "Missions" ci sono gia')
+  // avviso alla riapertura dopo una partita interrotta
+  "Interrupted run, earnings saved": "Przerwana gra, zdobycze zapisane",
+  "coins": "monet",
+  "diamonds": "diamentów",
   "Awards": "Trofea",
   "Speed": "Prędkość",
   "Ranks": "Ranking",
