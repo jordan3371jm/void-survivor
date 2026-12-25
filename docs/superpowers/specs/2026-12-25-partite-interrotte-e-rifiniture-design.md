@@ -17,7 +17,7 @@
 4. **Home**: senza evento la fascia mostra il prossimo settore. In «Seleziona modalità» chi non ha ancora vinto un settore vede
    «Consigliato» sui Settori.
 5. **Tema chiaro**: colori d'accento scuriti dove sono testo; Obiettivi e velocità seguono il tema.
-6. **Immagini**: boss Distruttore di Pianeti e navi Sciabola e Bastione ridisegnati (approvati), raggio del boss arancione, file
+6. **Immagini**: boss Distruttore di Pianeti e navi Sciabola e Bastione, nemici incrociatore e sonda ridisegnati (approvati), raggio del boss arancione, file
    rinominati. Gli identificatori interni restano: sono nei salvataggi e nel catalogo acquisti (vedi `assetNames.ts`).
 
 ## Non cambia

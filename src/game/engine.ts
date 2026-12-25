@@ -228,8 +228,8 @@ function drawSprite(ctx: CanvasRenderingContext2D, img: Drawable, x: number, y: 
  * sola intorno all'immagine (in un canvas un po' piu' grande) e a ogni frame costa come un'immagine normale.
  */
 const RIM: Partial<Record<EnemyType, string>> = {
-  void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#ff7a6b', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
-  void_worm: '#ff7ad0', star_destroyer: '#8fc8ff', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
+  void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#c08bff', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
+  void_worm: '#ff7ad0', star_destroyer: '#ffb45c', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
   mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff',
 };
 /** margine intorno all'immagine, in parti della sua larghezza */
@@ -1924,10 +1924,16 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       ctx.fillStyle = enemy.color; ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; const outerR = enemy.radius; const innerR = enemy.radius * 0.4; ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR); const a2 = a + Math.PI / 5; ctx.lineTo(Math.cos(a2) * innerR, Math.sin(a2) * innerR); } ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ffffff44'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.2, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.type === 'cosmic_squid') { 
       ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.ellipse(0, -enemy.radius * 0.3, enemy.radius * 0.6, enemy.radius * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = enemy.color; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { const baseX = -enemy.radius * 0.4 + (i * enemy.radius * 0.16); ctx.beginPath(); ctx.moveTo(baseX, enemy.radius * 0.3); ctx.quadraticCurveTo(baseX + Math.sin(state.time * 3 + i) * enemy.radius * 0.3, enemy.radius * 0.8, baseX + Math.sin(state.time * 3 + i + 1) * enemy.radius * 0.4, enemy.radius * 1.3); ctx.stroke(); } ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-enemy.radius * 0.2, -enemy.radius * 0.4, enemy.radius * 0.15, 0, Math.PI * 2); ctx.arc(enemy.radius * 0.2, -enemy.radius * 0.4, enemy.radius * 0.15, 0, Math.PI * 2); ctx.fill();
-    } else if (enemy.type === 'star_destroyer') { 
-      ctx.fillStyle = enemy.color; const shipAngle = Math.atan2(state.player.pos.y - enemy.pos.y, state.player.pos.x - enemy.pos.x); ctx.save(); ctx.rotate(shipAngle); ctx.beginPath(); ctx.moveTo(enemy.radius, 0); ctx.lineTo(-enemy.radius * 0.7, -enemy.radius * 0.6); ctx.lineTo(-enemy.radius * 0.4, 0); ctx.lineTo(-enemy.radius * 0.7, enemy.radius * 0.6); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
-    } else if (enemy.type === 'imperial_probe') { 
-      ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = enemy.color; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + state.time; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * enemy.radius, Math.sin(a) * enemy.radius); ctx.stroke(); } ctx.fillStyle = '#ff0000'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 0.2, 0, Math.PI * 2); ctx.fill();
+    } else if (enemy.type === 'star_destroyer') {
+      // incrociatore pesante: prua a forca e cannone centrale
+      const r = enemy.radius; ctx.fillStyle = '#6b5030'; ctx.strokeStyle = '#ffb45c'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-r * 0.55, -r); ctx.lineTo(-r * 0.2, -r * 0.2); ctx.lineTo(r * 0.2, -r * 0.2); ctx.lineTo(r * 0.55, -r); ctx.lineTo(r * 0.75, r * 0.8); ctx.lineTo(-r * 0.75, r * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffb45c'; ctx.fillRect(-r * 0.07, -r * 0.8, r * 0.14, r * 0.9);
+    } else if (enemy.type === 'imperial_probe') {
+      // sonda: occhio viola con tre pinne
+      const r = enemy.radius; ctx.fillStyle = '#3a3d47'; ctx.strokeStyle = '#c08bff'; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 - Math.PI / 2; ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.4) * r * 0.5, Math.sin(a - 0.4) * r * 0.5); ctx.lineTo(Math.cos(a - 0.5) * r * 1.3, Math.sin(a - 0.5) * r * 1.3); ctx.lineTo(Math.cos(a + 0.4) * r * 0.5, Math.sin(a + 0.4) * r * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e9ccff'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.4, r * 0.13, 0, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.type === 'kamikaze') { 
       ctx.save(); ctx.rotate(state.time * 8); ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.moveTo(0, -enemy.radius); ctx.lineTo(-enemy.radius * 0.6, enemy.radius * 0.7); ctx.lineTo(enemy.radius * 0.6, enemy.radius * 0.7); ctx.closePath(); ctx.fill(); ctx.restore(); ctx.fillStyle = '#ff440066'; ctx.beginPath(); ctx.arc(0, enemy.radius * 0.5, enemy.radius * 0.4 + Math.sin(state.time * 10) * 3, 0, Math.PI * 2); ctx.fill();
     } else if (enemy.type === 'parasite') { 

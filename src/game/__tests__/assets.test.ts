@@ -18,9 +18,9 @@ describe('immagini', () => {
   it('nessun file ha il nome di un film o di una serie', () => {
     expect(files('public/assets').filter(f => /death.?star|tie_|federation|borg|xeno|star_destroyer|imperial|falcon|enterprise/i.test(f))).toEqual([]);
   });
-  // boss e navi troppo simili a mezzi di film noti, sostituiti nella 1.21.0: non devono tornare
-  it('le tre immagini sostituite non ci sono piu\'', () => {
-    const removed = ['dbe6abb4270a', 'cab77c92a85f', '406e51bcab74', '2e9c44565025']; const now = new Set(files('public/assets').map(sha));
+  // boss, navi e nemici troppo simili a mezzi di film noti, sostituiti nella 1.21.0: non devono tornare
+  it('le cinque immagini sostituite non ci sono piu\'', () => {
+    const removed = ['dbe6abb4270a', 'cab77c92a85f', '406e51bcab74', '2e9c44565025', 'f9fcd884bbe1', 'cea902725790']; const now = new Set(files('public/assets').map(sha));
     expect(removed.filter(h => now.has(h))).toEqual([]);
   });
 });
