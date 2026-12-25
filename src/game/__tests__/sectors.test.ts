@@ -43,5 +43,27 @@ describe('Settori', () => {
     expect(sectorUnlocked(0, 0)).toBe(true); expect(sectorUnlocked(0, 1)).toBe(false);
     expect(winSector(0, 0)).toBe(1); expect(sectorUnlocked(1, 1)).toBe(true); expect(winSector(3, 0)).toBe(3); expect(winSector(7, 7)).toBe(8); expect(winSector(8, 7)).toBe(8);
   });
+  // Il primo settore e' la missione d'ingresso: per 3 minuti mandava il doppio dei nemici della Normale (quasi tutti sciami).
+  /** Quanti nemici arrivano nei primi `secs` secondi (media di piu' partite; ogni nemico viene contato e tolto). */
+  const arrivals = (mode: 'normal' | 'sectors', sector: number, secs: number): number => {
+    let n = 0; const RUNS = 6;
+    for (let r = 0; r < RUNS; r++) withSeed(100 + r, () => {
+      const s = E.createInitialState('starter', mode, sector); s.player.hp = s.player.maxHp = 1e9; s.player.abilities = [];
+      for (let i = 0; i < secs / DT; i++) { E.updateGame(s, DT); n += s.enemies.filter(e => !e.isBoss && !e.isMini).length; s.enemies = []; }
+    });
+    return n / RUNS;
+  };
+  it('il primo settore non manda piu\' nemici della Normale nei primi 3 minuti', () => {
+    const normal = arrivals('normal', 0, 180), first = arrivals('sectors', 0, 180);
+    expect(first).toBeLessThanOrEqual(normal * 1.05); expect(first).toBeGreaterThan(normal * 0.75);
+  });
+  it('gli arrivi dei primi 3 minuti crescono da un settore all\'altro', () => {
+    const [a, b, c] = [0, 3, 6].map(i => arrivals('sectors', i, 180));
+    expect(b).toBeGreaterThan(a * 1.05); expect(c).toBeGreaterThan(b * 1.05);
+  });
+  // Regina e Cthulhu, a livello 9, si battono in un caso su quattro; Cubo e Distruttore in tre su quattro (simulazioni 1.21.0)
+  it('i primi quattro settori cominciano con un boss abbordabile', () => {
+    for (let i = 0; i < 4; i++) expect(['boss_borg_cube', 'boss_death_star'], `settore ${i + 1}`).toContain(SECTORS[i].bosses[0]);
+  });
   it('ha un nome in tutte le lingue', () => { for (const l of ['it', 'en', 'es', 'fr', 'zh', 'pl']) expect(new Set(SECTORS.map((_, i) => sectorName(i, l))).size).toBe(8); });
 });

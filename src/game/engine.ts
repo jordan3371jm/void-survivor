@@ -20,7 +20,7 @@ import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, dra
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
-import { sectorPool, sectorPower, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
+import { sectorPool, sectorPower, sectorSwarmGroup, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
 import { separateEnemies } from './crowd';
 import { drawTurned, resetSpriteSheets } from './spriteSheet';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
@@ -1152,7 +1152,8 @@ function updateMissionSpawns(state: GameState, gameDt: number, m: Mission): void
   if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
     const types = m.pool(state.time);
     const type = types[Math.floor(Math.random() * types.length)];
-    if (type === m.swarm) { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
+    const group = m.sector === undefined ? 5 : sectorSwarmGroup(m.sector, state.time);
+    if (type === m.swarm) { for (let i = 0; i < Math.min(Math.round(group * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
     else {
       const extra = curseSpawn - 1;
       const copies = 1 + Math.floor(extra) + (Math.random() < extra - Math.floor(extra) ? 1 : 0) + (state.wave >= 8 && Math.random() < Math.min(0.6, (state.wave - 7) * 0.03) ? 1 : 0);

@@ -21,13 +21,13 @@ export interface Sector {
 export const SECTORS: Sector[] = [
   { name: { it: 'Orlo della Nebulosa', en: "Nebula's Edge", es: 'Borde de la Nebulosa', fr: 'Lisière de la Nébuleuse', zh: '星云边缘', pl: 'Skraj Mgławicy' },
     early: ['asteroid_small', 'swarm', 'drone_sentinel'], mid: ['drone_sentinel', 'star_raider', 'asteroid_medium', 'swarm'], late: ['star_raider', 'drone_sentinel', 'asteroid_large', 'imperial_probe', 'void_crawler'],
-    minis: ['mini_sentinel', 'mini_hunter', 'mini_warden'], bosses: ['boss_xenomorph', 'boss_borg_cube', 'boss_death_star'], ring: 'star_fish' },
+    minis: ['mini_sentinel', 'mini_hunter', 'mini_warden'], bosses: ['boss_borg_cube', 'boss_xenomorph', 'boss_death_star'], ring: 'star_fish' },
   { name: { it: 'Cintura di Smeraldo', en: 'Emerald Belt', es: 'Cinturón Esmeralda', fr: "Ceinture d'Émeraude", zh: '翡翠星带', pl: 'Szmaragdowy Pas' },
     early: ['star_beetle', 'swarm', 'void_crawler'], mid: ['star_beetle', 'void_spider', 'star_scorpion', 'swarm'], late: ['void_spider', 'star_scorpion', 'cosmic_crab', 'void_stinger', 'parasite'],
     minis: ['mini_hunter', 'mini_warden', 'mini_reaper'], bosses: ['boss_death_star', 'boss_cthulhu', 'boss_xenomorph'], ring: 'star_beetle' },
   { name: { it: 'Fucina Ardente', en: 'Burning Forge', es: 'Forja Ardiente', fr: 'Forge Ardente', zh: '炽热熔炉', pl: 'Płonąca Kuźnia' },
     early: ['asteroid_small', 'swarm', 'star_scorpion'], mid: ['asteroid_medium', 'asteroid_large', 'kamikaze', 'star_scorpion'], late: ['asteroid_large', 'kamikaze', 'star_scorpion', 'guardian', 'cosmic_crab'],
-    minis: ['mini_warden', 'mini_sentinel', 'mini_reaper'], bosses: ['boss_xenomorph', 'boss_death_star', 'boss_cthulhu'], ring: 'star_scorpion' },
+    minis: ['mini_warden', 'mini_sentinel', 'mini_reaper'], bosses: ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu'], ring: 'star_scorpion' },
   { name: { it: "Mare d'Ambra", en: 'Amber Sea', es: 'Mar de Ámbar', fr: "Mer d'Ambre", zh: '琥珀之海', pl: 'Bursztynowe Morze' },
     early: ['drone_sentinel', 'swarm', 'star_raider'], mid: ['star_raider', 'imperial_probe', 'drone_sentinel', 'swarm'], late: ['star_destroyer', 'imperial_probe', 'star_raider', 'kamikaze', 'guardian'],
     minis: ['mini_sentinel', 'mini_reaper', 'mini_hunter'], bosses: ['boss_death_star', 'boss_space_kraken', 'boss_borg_cube'], ring: 'star_raider' },
@@ -55,6 +55,14 @@ export const sectorPower = (i: number) => ({ hp: 1 + 0.13 * i, damage: 1 + 0.08 
 export function sectorPool(i: number, time: number): EnemyType[] {
   const s = SECTORS[i] || SECTORS[0];
   return time < 45 ? s.early : time < 180 ? s.mid : s.late;
+}
+/**
+ * Quanti nemici arrivano insieme quando tocca allo sciame, nei primi 3 minuti: pochi nel primo settore (come nella Normale),
+ * poi sempre di piu'. Con 5 per tutti il primo settore era piu' duro all'inizio della Normale.
+ */
+export function sectorSwarmGroup(i: number, time: number): number {
+  const k = Math.max(0, Math.min(1, i / (SECTOR_COUNT - 1)));
+  return time < 45 ? 2 + Math.round(3 * k) : 1 + Math.round(4 * k);
 }
 export const sectorName = (i: number, lang: string): string => { const n = (SECTORS[i] || SECTORS[0]).name; return (n as Record<string, string>)[lang] || n.en; };
 
