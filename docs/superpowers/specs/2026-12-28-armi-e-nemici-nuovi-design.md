@@ -35,3 +35,12 @@ Prezzi, premi, pacchetti, pubblicità, musica, navi, nemici e tempi del Natale, 
 3. `specials.ts`: arrivo, comportamento e disegno dei nemici nuovi. Test in `specials.test.ts`.
 4. Primo incontro (`seenFoes` nel salvataggio, dentro il riassunto della partita), colpo finale (`killer`), icona.
 5. Equilibrio con le simulazioni, fluidità, prove nel browser in 6 lingue e su tutte le misure, versione, tre compilazioni.
+
+## Correzioni dopo il controllo completo (28 dicembre, approvate: "Sistema tutto")
+- Nemici seminati volando dritto: ricompaiono davanti alla nave, fuori dallo schermo, uno alla volta (`stragglers.ts`). Natale e Boss Rush come prima.
+- Replicatore Molecolare: +20% di colpi per livello (al massimo il doppio) invece di +100%; i colpi non interi diventano una probabilità.
+- Limite dei colpi in volo: spariscono solo i più vecchi del giocatore, mai quelli di nemici e boss.
+- Suoni delle armi nuove rifatti da registrazioni CC0 già nel gioco (Playgama 3.3.2 non accetta suoni generati dal codice).
+- Cinque nomi di evoluzioni cambiati perché ricordavano film o serie (Playgama 4.2.3).
+- Nemici speciali: arrivi contati sul tempo di gioco, quindi anche a velocità x2. Tasti delle carte ignorati con lo scrigno aperto.
+- Premio giornaliero alla mezzanotte del giocatore, come le missioni; i salvataggi vecchi non perdono la serie.

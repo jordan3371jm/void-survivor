@@ -6,7 +6,7 @@
 import type { GameState, Vector2 } from './types';
 import { newId, spawnParticles, spawnDamageNumber } from './engine';
 import { playHit, playShoot } from './audio';
-import { powerLevel } from './progression';
+import { copies, powerLevel } from './progression';
 
 export interface ProbeBomb { x0: number; y0: number; x: number; y: number; tx: number; ty: number; t: number; dur: number; dmg: number; r: number; type: 'probe_x' | 'probe_y'; evolved: boolean; }
 export interface ProbeBlast { x: number; y: number; t: number; r: number; type: 'probe_x' | 'probe_y'; }
@@ -54,7 +54,7 @@ export function updateProbes(state: GameState, dt: number): void {
       playShoot(probe.type);
       probe.shootTimer = probe.shootInterval * (1 - Math.min(0.6, p.cooldownReduction)) * (evolved ? 0.6 : 1);
       // la zona bersaglio ruota davanti alla sonda, a distanza variabile dal giocatore
-      const count = 1 + Math.floor(Math.max(0, p.projectileCountBonus) / 2) + (evolved ? 1 : 0);
+      const count = copies(1 + p.projectileCountBonus) + (evolved ? 1 : 0);
       for (let k = 0; k < count; k++) {
         const za = probe.angle + st.dir * (0.55 + Math.random() * 0.5);
         const zr = 90 + Math.random() * (150 + powerLevel(ability) * 20) * (1 + p.areaBonus);

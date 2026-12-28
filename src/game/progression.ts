@@ -41,6 +41,12 @@ export const EVOLUTIONS: Partial<Record<AbilityType, AbilityType>> = {
 let pid = 0;
 
 /**
+ * Numero di colpi da sparare quando il conto non e' intero (1,4 colpi = uno sicuro e un secondo quattro volte su dieci).
+ * Cosi' il Replicatore Molecolare serve dal primo livello anche alle armi da un colpo solo.
+ */
+export function copies(n: number): number { const whole = Math.floor(n + 1e-9), part = n - whole; return part > 1e-6 && Math.random() < part ? whole + 1 : whole; }
+
+/**
  * Livello di potenza di un'arma: quello che decide numero di colpi, area e portata. Un'arma evoluta mostra di nuovo
  * i livelli da 1 a 5, ma la potenza continua dal 10 (prima ripartiva da 1 e perdeva lame, satelliti e area:
  * 8 armi su 22 diventavano piu' deboli proprio quando si evolvevano).

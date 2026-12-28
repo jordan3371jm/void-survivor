@@ -27,21 +27,28 @@ const DAILY_REWARDS_TEMPLATE = [
   { day: 7, coins: 2000, diamonds: 25 } // Giorno 7 = ricompensa speciale
 ];
 
+/** Data di oggi per il giocatore: il premio si rinnova alla sua mezzanotte, come le missioni (prima a quella di Greenwich). */
+const localDay = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function readState(): LoginRewardsState | null {
+  try { const s = JSON.parse(storageGetItem('loginRewards') || 'null'); return s && Array.isArray(s.rewards) && Number.isFinite(s.loginStreak) && !Number.isNaN(Date.parse(s.lastLoginDate)) ? s : null; } catch { return null; }
+}
+
 // Inizializza o aggiorna lo stato dei login rewards
 export function getLoginRewardsState(): LoginRewardsState {
-  const today = new Date().toISOString().split('T')[0];
-  const saved = storageGetItem('loginRewards');
+  const today = localDay();
+  const state = readState();
   
-  if (saved) {
-    const state: LoginRewardsState = JSON.parse(saved);
+  if (state) {
     
     // Controlla se è passato almeno 1 giorno
     const lastLogin = new Date(state.lastLoginDate);
     const now = new Date(today);
     const daysDiff = Math.floor((now.getTime() - lastLogin.getTime()) / (1000 * 60 * 60 * 24));
     
-    if (daysDiff === 0) {
-      // Già fatto il login oggi
+    if (daysDiff <= 0) {
+      // Già fatto il login oggi. Data salvata nel futuro: di un giorno e' un salvataggio vecchio (ora di Greenwich), di piu' era
+      // sbagliato l'orologio e si riparte da oggi. In nessun caso si perde la serie o si riscuote due volte
+      if (daysDiff < -1) { state.lastLoginDate = today; storageSetItem('loginRewards', JSON.stringify(state)); }
       return state;
     } else if (daysDiff === 1) {
       // Login consecutivo

@@ -9,6 +9,7 @@ import { plFromEn } from './game/pl';
 import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
 import { shipBonusText } from './game/ships';
 import { flushStorage, STORAGE_LATE_EVENT } from './game/storage';
+import { choiceKeysBlocked } from './game/keys';
 import { creditRun, OPEN_RUN_EVERY_MS, recordRun, recoverRun, runScore, type RunRecord } from './game/openRun';
 import { playgama } from './game/playgame';
 import { trackRunStart, trackFrame, trackRunEnd, trackClosedRun, trackTutorial, trackPerfFrame } from './game/telemetry';
@@ -914,10 +915,7 @@ export default function App() {
       if (!e.repeat && key === 'p') { togglePause(); return; }
       if (!e.repeat && key === 'o') { toggleAutoPlay(); return; }
       if (state.chestPending && !e.repeat && (key === 'enter' || key === ' ')) { closeChest(); return; }
-      // Appena compare il level up i tasti non scelgono nulla: S serve anche per muoversi (WASD) e un tocco
-      // dato per schivare nell'istante sbagliato saltava la scelta (o ne prendeva una con 1, 2, 3).
-      const levelUpFresh = performance.now() - levelUpAtRef.current < 450;
-      if (state.levelUpPending && levelUpFresh && ['r', 's', '1', '2', '3'].includes(key)) return;
+      if (choiceKeysBlocked(state, key, performance.now() - levelUpAtRef.current)) return; // level up appena comparso o coperto dallo scrigno
       if (state.levelUpPending && !e.repeat && key === 'r') { handleReroll(); return; }
       if (state.levelUpPending && !e.repeat && key === 's') { handleSkipLevelUp(); return; }
       if (state.levelUpPending && !e.repeat && ['1', '2', '3'].includes(key)) {

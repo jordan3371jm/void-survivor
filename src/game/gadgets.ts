@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 import type { Ability, AbilityType, Enemy, GameState, Player } from './types';
 import { getWorldZoom, newId, spawnDamageNumber, spawnParticles } from './engine';
-import { powerLevel } from './progression';
+import { copies, powerLevel } from './progression';
 import { playShoot } from './audio';
 import { addFx } from './fx';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
@@ -14,7 +14,7 @@ export const NEW_WEAPONS: AbilityType[] = ['volt_arc', 'star_mines', 'siege_turr
 
 interface Arc { pts: number[]; t: number; dur: number; color: string; seed: number; w: number }
 interface Mine { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; dmg: number; color: string; evolved: boolean; seed: number }
-interface Turret { x: number; y: number; t: number; life: number; dmg: number; every: number; shootT: number; angle: number; kick: number; shots: number; speed: number; pierce: number; color: string; evolved: boolean }
+interface Turret { x: number; y: number; t: number; life: number; dmg: number; every: number; shootT: number; angle: number; kick: number; shots: number; /** colpi in piu' del Replicatore (0..1) */ bonus: number; speed: number; pierce: number; color: string; evolved: boolean }
 interface Saw { x: number; y: number; vx: number; vy: number; r: number; max: number; dmg: number; t: number; life: number; spin: number; color: string; evolved: boolean; hits: Map<string, number> }
 export interface Gadgets {
   arcs: Arc[]; mines: Mine[]; turrets: Turret[]; saws: Saw[];
@@ -55,7 +55,7 @@ function closest(state: GameState, x: number, y: number, reach: number, skip?: S
 // --- Arco Voltaico: la scarica passa da un nemico al piu' vicino non ancora colpito ---
 function castArc(state: GameState, a: Ability, dmg: number, lvl: number): boolean {
   const p = state.player, g = gadgets(state), reach = (165 + Math.min(lvl, 10) * 5) * (1 + p.areaBonus);
-  const jumps = Math.min(16, Math.floor((3 + Math.floor(lvl / 2)) * (1 + p.projectileCountBonus))), used = new Set<string>();
+  const jumps = Math.min(16, copies((3 + Math.floor(lvl / 2)) * (1 + p.projectileCountBonus))), used = new Set<string>();
   for (let c = 0; c < (a.evolved ? 2 : 1); c++) {
     const other = closest(state, p.pos.x, p.pos.y, 430, used); let at = other || closest(state, p.pos.x, p.pos.y, 430);
     if (!at) return c > 0;
@@ -86,7 +86,7 @@ function castTurret(state: GameState, a: Ability, dmg: number, lvl: number): boo
   for (let i = 0; i < n; i++) {
     const off = n > 1 ? (i ? 46 : -46) : 0;
     g.turrets.push({ x: p.pos.x + Math.cos(side) * off, y: p.pos.y + Math.sin(side) * off, t: 0, life: 6.5 * (1 + p.durationBonus), dmg: a.evolved ? dmg * 0.62 : dmg, every: Math.max(0.16, 0.36 - lvl * 0.008), shootT: 0.25 + i * 0.1, angle: 0, kick: 0,
-      shots: Math.min(5, Math.floor((a.evolved ? 2 : 1) * (1 + p.projectileCountBonus))), speed: 640 * (1 + p.projectileSpeedBonus), pierce: 1 + Math.floor(lvl / 4), color: a.color, evolved: !!a.evolved });
+      shots: a.evolved ? 2 : 1, bonus: p.projectileCountBonus, speed: 640 * (1 + p.projectileSpeedBonus), pierce: 1 + Math.floor(lvl / 4), color: a.color, evolved: !!a.evolved });
   }
   if (g.turrets.length > MAX_TURRETS) g.turrets.splice(0, g.turrets.length - MAX_TURRETS);
   return true;
@@ -95,7 +95,7 @@ function castTurret(state: GameState, a: Ability, dmg: number, lvl: number): boo
 // --- Sega Rimbalzante: attraversa i nemici e rimbalza sui bordi dello schermo ---
 function castSaw(state: GameState, a: Ability, dmg: number, lvl: number): boolean {
   const p = state.player, g = gadgets(state), near = closest(state, p.pos.x, p.pos.y, 900);
-  const n = Math.min(3, Math.floor((1 + (lvl >= 6 ? 1 : 0)) * (1 + p.projectileCountBonus))), r = (20 + Math.min(lvl, 10) * 1.5) * (1 + p.areaBonus * 0.7), sp = 440 * (1 + p.projectileSpeedBonus);
+  const n = Math.min(4, copies((1 + (lvl >= 6 ? 1 : 0)) * (1 + p.projectileCountBonus))), r = (20 + Math.min(lvl, 10) * 1.5) * (1 + p.areaBonus * 0.7), sp = 440 * (1 + p.projectileSpeedBonus);
   const aim = near ? Math.atan2(near.pos.y - p.pos.y, near.pos.x - p.pos.x) : 0;
   for (let i = 0; i < n; i++) {
     const q = aim + (i - (n - 1) / 2) * 0.8;
@@ -120,7 +120,7 @@ function layMines(state: GameState, a: Ability, dt: number): void {
   g.mineLoad += dt / Math.max(0.12, a.cooldown * cdMul(p)) * (0.3 + 0.7 * Math.min(1.5, v / 200));
   if (g.mineLoad < 1) return;
   g.mineLoad = 0;
-  const n = Math.min(4, Math.floor((1 + (lvl >= 6 ? 1 : 0)) * (1 + p.projectileCountBonus))), back = v > 20 ? Math.atan2(-p.vel.y, -p.vel.x) : g.beamAngle + state.time * 2.4, cap = a.evolved ? MAX_MINES_EVO : MAX_MINES;
+  const n = Math.min(4, copies((1 + (lvl >= 6 ? 1 : 0)) * (1 + p.projectileCountBonus))), back = v > 20 ? Math.atan2(-p.vel.y, -p.vel.x) : g.beamAngle + state.time * 2.4, cap = a.evolved ? MAX_MINES_EVO : MAX_MINES;
   for (let i = 0; i < n; i++) {
     const q = back + (i - (n - 1) / 2) * 1.1;
     g.mines.push({ x: p.pos.x + Math.cos(q) * 18, y: p.pos.y + Math.sin(q) * 18, vx: Math.cos(q) * 70, vy: Math.sin(q) * 70, t: 0, life: 11 * (1 + p.durationBonus), r: (64 + size * 5) * (1 + p.areaBonus), dmg: damageOf(p, a), color: a.color, evolved: !!a.evolved, seed: (g.mines.length * 7 + (state.time * 10 | 0)) % 97 });
@@ -166,9 +166,9 @@ function updateTurrets(state: GameState, g: Gadgets, dt: number): void {
     const e = closest(state, w.x, w.y, TURRET_RANGE); if (!e) continue;
     const want = Math.atan2(e.pos.y - w.y, e.pos.x - w.x), diff = Math.atan2(Math.sin(want - w.angle), Math.cos(want - w.angle)); w.angle += diff * Math.min(1, 14 * dt);
     if (w.shootT > 0 || Math.abs(diff) > 0.5) continue;
-    w.shootT = w.every; w.kick = 1;
-    for (let k = 0; k < w.shots; k++) {
-      const q = want + (k - (w.shots - 1) / 2) * 0.13;
+    w.shootT = w.every; w.kick = 1; const shots = copies(w.shots * (1 + w.bonus));
+    for (let k = 0; k < shots; k++) {
+      const q = want + (k - (shots - 1) / 2) * 0.13;
       state.projectiles.push({ id: newId(), pos: { x: w.x + Math.cos(q) * 20, y: w.y + Math.sin(q) * 20 }, vel: { x: Math.cos(q) * w.speed, y: Math.sin(q) * w.speed }, radius: w.evolved ? 8 : 6, hp: 1, maxHp: 1, damage: w.dmg, fromPlayer: true, evolved: w.evolved, lifetime: 0.9, maxLifetime: 0.9, type: 'turret_shot', piercing: w.pierce, color: w.color });
     }
     addFx(state, 'muzzle', w.x + Math.cos(want) * 24, w.y + Math.sin(want) * 24, { angle: want, color: w.color, size: 10 }); playShoot('turret_shot');
@@ -176,8 +176,9 @@ function updateTurrets(state: GameState, g: Gadgets, dt: number): void {
 }
 
 function updateBeacon(state: GameState, a: Ability, g: Gadgets, dt: number): void {
-  const p = state.player, lvl = powerLevel(a), size = Math.min(lvl, 10), dmg = damageOf(p, a), again = Math.max(0.05, a.cooldown * cdMul(p));
-  g.beams = Math.min(a.evolved ? 4 : 3, Math.floor((a.evolved ? 2 : 1) * (1 + p.projectileCountBonus)));
+  const p = state.player, lvl = powerLevel(a), size = Math.min(lvl, 10), again = Math.max(0.05, a.cooldown * cdMul(p));
+  // raggi interi; quello che avanza dal Replicatore (es. 1,6 raggi) diventa danno
+  const want = (a.evolved ? 2 : 1) * (1 + p.projectileCountBonus); g.beams = Math.floor(want + 1e-9); const dmg = damageOf(p, a) * want / g.beams;
   g.beamLen = (230 + size * 14) * (1 + p.areaBonus * 0.8); g.beamHalf = (9 + size * 0.7) * (1 + p.areaBonus * 0.5);
   g.beamAngle = (g.beamAngle + (1.9 + lvl * 0.05) * (1 + p.projectileSpeedBonus * 0.6) * dt) % TAU;
   if (g.beamHits.size > 400) g.beamHits.clear();

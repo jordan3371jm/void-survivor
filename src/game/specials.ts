@@ -57,14 +57,14 @@ const THIEF_STAY = 12;
 export function specialArrivals(state: GameState, room: number): void {
   const mode = state.gameMode; if (mode !== 'normal' && mode !== 'endless' && mode !== 'sectors') return;
   const early = mode === 'sectors' ? 0.8 : 1; // una missione dura 8 minuti: si comincia un po' prima
-  const next = (state.foeTimers ||= {});
+  const now = state.waveTimer, next = (state.foeTimers ||= {}); // tempo di gioco: a velocita' x2 arrivano al doppio del ritmo, come le ondate
   for (const type of SPECIALS) {
     const f = FOES[type]!; if (mode === 'sectors' && (state.sector || 0) < f.sector) continue;
     const at = (next[type] ??= f.from * early + Math.random() * f.every * 0.3);
-    if (state.time < at) continue;
+    if (now < at) continue;
     // durante un boss non arriva nessuno: lo scontro resta al centro della scena
-    if (state.bossActive || room < 4) { next[type] = state.time + 4 + Math.random() * 4; continue; }
-    next[type] = state.time + f.every * (0.75 + Math.random() * 0.5);
+    if (state.bossActive || room < 4) { next[type] = now + 4 + Math.random() * 4; continue; }
+    next[type] = now + f.every * (0.75 + Math.random() * 0.5);
     let n = 0; for (const e of state.enemies) if (e.type === type) n++;
     if (n < f.cap + (f.cap > 1 && state.wave >= 16 ? 1 : 0)) state.enemies.push(spawnEnemy(state, type));
   }

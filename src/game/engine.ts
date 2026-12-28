@@ -9,11 +9,12 @@ import { playShoot, playPassiveSound, playHit } from './audio';
 import { getAbilityInfo } from './abilityInfo';
 import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura, bossPose, drawBossPoseFx, drawBossGhosts, startBossEntrance } from './bosses';
 import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
-import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards, powerLevel } from './progression';
+import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards, copies, powerLevel } from './progression';
 export { powerLevel } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { castGadget, drawGadgetsGround, drawGadgetsTop, isSelfRunning, updateGadgets } from './gadgets';
 import { drawSpecialsGround, drawSpecialsTop, foeText, meetSpecials, specialArrivals, specialDeath, updateSpecial } from './specials';
+import { recallStragglers } from './stragglers';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
@@ -503,7 +504,9 @@ export function applyPassiveAbilities(player: Player): void {
       case 'passive_stellar_candelabrum': player.areaBonus += 0.10 * level; break;
       case 'passive_kinetic_accelerator': player.projectileSpeedBonus += 0.10 * level; break;
       case 'passive_quantum_binder': player.durationBonus += 0.10 * level; break;
-      case 'passive_molecular_replicator': player.projectileCountBonus += 1 * level; break;
+      // +20% di colpi per livello: al massimo raddoppiano, come il danno del Nucleo di Fusione. Prima era +100% per livello
+      // (fino a 6 volte i colpi) e nessuno se n'era accorto perche' questo potere non usciva quasi mai
+      case 'passive_molecular_replicator': player.projectileCountBonus += 0.2 * level; break;
       case 'passive_ionic_thrusters': player.moveSpeedBonus += 0.10 * level; break;
       case 'passive_gravity_field': player.pickupRangeBonus += 0.10 * level; break;
       case 'passive_stellar_fortune': player.luckBonus += 0.10 * level; player.rarityBonus += 10 * level; break;
@@ -557,11 +560,11 @@ function shieldPulse(state: GameState): void {
   }
   spawnParticles(state, p.pos, sh.color, 10);
 }
-// Numero di satelliti: 3 di base + 1 per livello (max 5) + 1 per ogni punto di bonus quantita'.
+// Numero di satelliti: 3 di base + 1 per livello (max 5) + fino a 2 con il Replicatore Molecolare al massimo.
 // Prima il bonus MOLTIPLICAVA il numero (fino a 30 satelliti con il Replicatore Molecolare) e ogni
 // satellite faceva danno pieno sullo stesso nemico: l'abilita' diventava la piu' forte del gioco.
 function getSatelliteCount(player: Player, level: number): number {
-  return Math.min(level, 5) + 3 + Math.floor(Math.max(0, player.projectileCountBonus));
+  return Math.min(level, 5) + 3 + Math.floor(Math.max(0, player.projectileCountBonus) * 2 + 1e-9);
 }
 function getNearestEnemy(state: GameState, pos: Vector2, maxDist: number = 1000): Enemy | null { let nearest: Enemy | null = null; let minDist = maxDist; for (const enemy of state.enemies) { const d = dist(pos, enemy.pos); if (d < minDist) { minDist = d; nearest = enemy; } } return nearest; }
 
@@ -823,7 +826,7 @@ function processAbilities(state: GameState, dt: number): void {
         if (!nearest) break;
         // siluri distribuiti a raggiera, il primo verso il nemico piu' vicino (prima: 4 diagonali fisse, e i colpi in
         // piu' del Replicatore si sovrapponevano agli altri)
-        const count = Math.floor(4 * (1 + player.projectileCountBonus)), speed = 500 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
+        const count = copies(4 * (1 + player.projectileCountBonus)), speed = 500 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
         for (let i = 0; i < count; i++) {
           const a = aim + (i / count) * Math.PI * 2;
           state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed }, radius: 8 + size, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2, maxLifetime: 2, type: 'photon_shot', piercing: 1 + Math.floor(lvl / 3), color: ability.color, trail: [] });
@@ -833,7 +836,7 @@ function processAbilities(state: GameState, dt: number): void {
       case 'ion_gun': {
         if (!nearest) break;
         // poche sfere lente a ventaglio che esplodono: colpiscono e rallentano anche chi sta vicino (vedi ionBurst)
-        const count = Math.floor((2 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus)), speed = 380 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
+        const count = copies((2 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus)), speed = 380 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
         for (let i = 0; i < count; i++) {
           const a = aim + (i - (count - 1) / 2) * Math.min(0.24, 1.8 / count);
           state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed }, radius: 8 + size, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2.2, maxLifetime: 2.2, type: 'ion_shot', aoeRadius: (60 + size * 5) * (1 + player.areaBonus), color: ability.color, trail: [] });
@@ -844,7 +847,7 @@ function processAbilities(state: GameState, dt: number): void {
         if (!nearest) break;
         // Lancia del Vuoto: lance velocissime che trapassano tutto e alla fine aprono uno squarcio che risucchia
         const a = angle(player.pos, nearest.pos);
-        const lances = Math.floor((1 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus));
+        const lances = copies((1 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus));
         const sp = 950 * (1 + player.projectileSpeedBonus);
         for (let i = 0; i < lances; i++) {
           const off = (i - (lances - 1) / 2) * 0.16;
@@ -857,7 +860,7 @@ function processAbilities(state: GameState, dt: number): void {
         const a = angle(player.pos, nearest.pos);
         const projSpeed = 1000 * (1 + player.projectileSpeedBonus);
         const maxBounces = 5;
-        const count = 1 + player.projectileCountBonus;
+        const count = copies(1 + player.projectileCountBonus);
         for (let i = 0; i < count; i++) {
           const spread = (i - (count - 1) / 2) * 0.2;
           state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * projSpeed, y: Math.sin(a + spread) * projSpeed }, radius: 10, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 4, maxLifetime: 4, type: 'quantum_bounce_proj', maxBounces: maxBounces, bouncesLeft: maxBounces, color: ability.color, trail: [] });
@@ -867,7 +870,7 @@ function processAbilities(state: GameState, dt: number): void {
       case 'homing_laser': {
         if (!nearest) break;
         const a = angle(player.pos, nearest.pos);
-        const projectileCount = Math.floor(1 * (1 + player.projectileCountBonus));
+        const projectileCount = copies(1 + player.projectileCountBonus);
         const projectileSpeed = 500 * (1 + player.projectileSpeedBonus);
         ability.timer = ability.cooldown * (1 - player.cooldownReduction);
         for (let i = 0; i < projectileCount; i++) {
@@ -890,7 +893,7 @@ function processAbilities(state: GameState, dt: number): void {
       }
       case 'energy_shield': { player.shieldHits = lvl; shieldPulse(state); addFx(state, 'ring', player.pos.x, player.pos.y, { color: ability.color, size: (110 + 10 * lvl) * (1 + player.areaBonus) }); playShoot('energy_shield'); break; }
       case 'laser_swords': { const swordCount = Math.min(lvl, 5); while (state.laserSwords.length > swordCount) state.laserSwords.pop(); while (state.laserSwords.length < swordCount) state.laserSwords.push({ id: genId(), angle: 0, distance: 60, length: 30, damage: dmg, color: ability.color }); const swordBase = state.laserSwords.length > 0 ? state.laserSwords[0].angle : 0; for (let i = 0; i < state.laserSwords.length; i++) { state.laserSwords[i].angle = swordBase + (i / swordCount) * Math.PI * 2; state.laserSwords[i].damage = dmg; state.laserSwords[i].length = (30 + lvl * 5) * (1 + player.areaBonus); } playShoot('laser_swords'); break; }
-      case 'plasma_flamethrower': { /* getto di fiamme a cono: tante fiammate che si allargano e attraversano i nemici */ const baseAngle = nearest ? angle(player.pos, nearest.pos) : Math.random() * Math.PI * 2; const puffs = Math.floor((7 + lvl) * (1 + player.projectileCountBonus * 0.5)); const cone = 0.45 + lvl * 0.02; const reach = 1 + player.areaBonus; for (let fi = 0; fi < puffs; fi++) { const ra = baseAngle + (Math.random() - 0.5) * cone; const v = (330 + Math.random() * 140) * reach * (1 + player.projectileSpeedBonus * 0.5); const life = 0.5 + Math.random() * 0.15; state.projectiles.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ra) * 14, y: player.pos.y + Math.sin(ra) * 14 }, vel: { x: Math.cos(ra) * v, y: Math.sin(ra) * v }, radius: 7 + Math.random() * 3, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: life, maxLifetime: life, type: 'flame_puff', piercing: 999, color: ability.color }); } player.shootFlash = 1; playShoot('plasma_flamethrower'); break; }
+      case 'plasma_flamethrower': { /* getto di fiamme a cono: tante fiammate che si allargano e attraversano i nemici */ const baseAngle = nearest ? angle(player.pos, nearest.pos) : Math.random() * Math.PI * 2; const puffs = copies((7 + lvl) * (1 + player.projectileCountBonus)); const cone = 0.45 + lvl * 0.02; const reach = 1 + player.areaBonus; for (let fi = 0; fi < puffs; fi++) { const ra = baseAngle + (Math.random() - 0.5) * cone; const v = (330 + Math.random() * 140) * reach * (1 + player.projectileSpeedBonus * 0.5); const life = 0.5 + Math.random() * 0.15; state.projectiles.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ra) * 14, y: player.pos.y + Math.sin(ra) * 14 }, vel: { x: Math.cos(ra) * v, y: Math.sin(ra) * v }, radius: 7 + Math.random() * 3, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: life, maxLifetime: life, type: 'flame_puff', piercing: 999, color: ability.color }); } player.shootFlash = 1; playShoot('plasma_flamethrower'); break; }
       case 'gravity_field': { const fieldRadius = (150 + size * 20) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (const enemy of state.enemies) { const d = dist(player.pos, enemy.pos); if (d < fieldRadius) { const damage = dmg * 0.5; enemy.hp -= damage; spawnDamageNumber(state, enemy.pos, damage, ability.color, false, 'gravity_field'); if (!(enemy.freezeTimer && enemy.freezeTimer > 0)) { if (!(enemy.slowTimer && enemy.slowTimer > 0)) enemy.baseSpeed = enemy.speed; enemy.slowTimer = Math.max(0.05, ability.cooldown * cdMul) + 0.3; enemy.speed = (enemy.baseSpeed || enemy.speed) * 0.7; } spawnParticles(state, enemy.pos, ability.color, 1); } } playShoot('gravity_field'); break; }
       case 'corrosive_nebula': { 
         const poolCount = Math.min(lvl, 3); 
@@ -910,7 +913,7 @@ function processAbilities(state: GameState, dt: number): void {
         } 
         playShoot('corrosive_nebula'); break; 
       }
-      case 'ion_storm': { const strikeCount = Math.floor((2 + lvl) * (1 + player.projectileCountBonus)); const radius = 40 * (1 + player.areaBonus); const duration = 2 * (1 + player.durationBonus); for (let i = 0; i < strikeCount; i++) { const target = state.enemies[Math.floor(Math.random() * state.enemies.length)]; if (target) { state.projectiles.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y - 300 }, vel: { x: 0, y: 800 * (1 + player.projectileSpeedBonus) }, radius: 8, hp: 1, maxHp: 1, damage: 0, fromPlayer: true, lifetime: 0.5, maxLifetime: 0.5, type: 'lightning_bolt', aoeRadius: radius, color: ability.color, trail: [] }); state.stormHitboxes.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y }, radius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: duration, rotation: 0 }); } } playShoot('ion_storm'); break; }
+      case 'ion_storm': { const strikeCount = copies((2 + lvl) * (1 + player.projectileCountBonus)); const radius = 40 * (1 + player.areaBonus); const duration = 2 * (1 + player.durationBonus); for (let i = 0; i < strikeCount; i++) { const target = state.enemies[Math.floor(Math.random() * state.enemies.length)]; if (target) { state.projectiles.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y - 300 }, vel: { x: 0, y: 800 * (1 + player.projectileSpeedBonus) }, radius: 8, hp: 1, maxHp: 1, damage: 0, fromPlayer: true, lifetime: 0.5, maxLifetime: 0.5, type: 'lightning_bolt', aoeRadius: radius, color: ability.color, trail: [] }); state.stormHitboxes.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y }, radius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: duration, rotation: 0 }); } } playShoot('ion_storm'); break; }
       case 'stellar_blackhole': {
         // Singolarita': un piccolo buco nero nel punto piu' affollato vicino al bersaglio, risucchia e stritola i nemici
         if (!nearest) break;
@@ -928,7 +931,7 @@ function processAbilities(state: GameState, dt: number): void {
         // Raggio Prismatico: un raggio di luce bianca che al primo impatto si scompone in schegge arcobaleno
         if (!nearest) break;
         const a = angle(player.pos, nearest.pos);
-        const rays = Math.floor((1 + (lvl >= 6 ? 1 : 0)) * (1 + player.projectileCountBonus));
+        const rays = copies((1 + (lvl >= 6 ? 1 : 0)) * (1 + player.projectileCountBonus));
         const sp = 820 * (1 + player.projectileSpeedBonus);
         for (let i = 0; i < rays; i++) { const off = (i - (rays - 1) / 2) * 0.22; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + off) * sp, y: Math.sin(a + off) * sp }, radius: 8, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 1.1, maxLifetime: 1.1, type: 'prism_ray', aoeRadius: 4 + Math.floor(lvl / 2) + (ability.evolved ? 2 : 0), color: ability.color, trail: [] }); }
         player.shootFlash = 1; playShoot('prism_ray'); break;
@@ -949,7 +952,7 @@ function processAbilities(state: GameState, dt: number): void {
       case 'orbiting_satellites': { playShoot('orbiting_satellites'); break; }
       case 'asteroid_fragment': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const fragmentCount = 3 + Math.floor(lvl / 2); for (let i = 0; i < fragmentCount; i++) { const spread = (i - Math.floor(fragmentCount / 2)) * 0.3; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * 400, y: Math.sin(a + spread) * 400 }, radius: 8, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'asteroid_frag', piercing: 2 + Math.floor(lvl / 4), color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('asteroid_fragment'); break; }
       case 'meteor': { const meteorSpeed = 600 * (1 + player.projectileSpeedBonus); const meteorRadius = (15 + lvl * 2) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { x: nearest!.pos.x, y: nearest!.pos.y - meteorSpeed * 1.0 }, vel: { x: 0, y: meteorSpeed }, radius: meteorRadius, hp: 1, maxHp: 1, damage: dmg * 2, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'meteor_proj', piercing: 3, aoeRadius: 60 + size * 10, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('meteor'); break; }
-      case 'kinetic_darts': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const dartCount = Math.floor((5 + lvl) * (1 + player.projectileCountBonus)); const dartSpeed = 700 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (let i = 0; i < dartCount; i++) { const spread = (i - Math.floor(dartCount / 2)) * 0.15; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * dartSpeed, y: Math.sin(a + spread) * dartSpeed }, radius: 4, hp: 1, maxHp: 1, damage: dmg * 0.6, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'kinetic_dart', color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('kinetic_darts'); break; }
+      case 'kinetic_darts': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const dartCount = copies((5 + lvl) * (1 + player.projectileCountBonus)); const dartSpeed = 700 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (let i = 0; i < dartCount; i++) { const spread = (i - Math.floor(dartCount / 2)) * 0.15; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * dartSpeed, y: Math.sin(a + spread) * dartSpeed }, radius: 4, hp: 1, maxHp: 1, damage: dmg * 0.6, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'kinetic_dart', color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('kinetic_darts'); break; }
       case 'antimatter_bomb': {
         let strongestEnemy: Enemy | null = null;
         for (const enemy of state.enemies) { if (!strongestEnemy || enemy.hp > strongestEnemy.hp) { strongestEnemy = enemy; } }
@@ -1387,6 +1390,9 @@ function updateProjectiles(state: GameState, gameDt: number): void {
   }
 }
 
+/** Colpi del giocatore in volo, al massimo. */
+const MAX_SHOTS = 200;
+
 /** Secondi tra la morte dell'ultimo boss e la schermata di vittoria. */
 const ENDING_TIME = 2.7;
 
@@ -1444,6 +1450,7 @@ export function updateGame(state: GameState, dt: number): void {
   processAbilities(state, gameDt);
   updateProbes(state, gameDt);
   updateGadgets(state, gameDt);
+  if (state.endTimer === undefined) recallStragglers(state, gameDt);
   if (state.endTimer === undefined && state.gameMode !== 'boss_rush') { specialArrivals(state, enemyRoom(state)); meetSpecials(state); }
   updateEnemies(state, gameDt);
   updateBossHazards(state, gameDt);
@@ -1595,7 +1602,9 @@ export function updateGame(state: GameState, dt: number): void {
   }
   // Limite di mostri: i nemici vivi non vengono MAI tolti (prima sparivano a decine all'improvviso);
   // quando si e' al limite semplicemente non ne arrivano di nuovi (vedi enemyRoom)
-  if (state.projectiles.length > 200) state.projectiles.splice(0, state.projectiles.length - 200);
+  // troppi colpi: spariscono i piu' vecchi del giocatore, mai quelli dei nemici e dei boss (prima si toglievano a caso di tutti)
+  let extra = -MAX_SHOTS; for (const p of state.projectiles) if (p.fromPlayer) extra++;
+  if (extra > 0) keepWhere(state.projectiles, p => !p.fromPlayer || extra-- <= 0);
   if (state.particles.length > 150) state.particles.splice(0, state.particles.length - 150);
   // troppi cristalli a terra: i piu' vecchi si fondono con altri (prima venivano cancellati e l'esperienza andava persa)
   while (state.expOrbs.length > 80) { const o = state.expOrbs.shift()!; const t = state.expOrbs[Math.floor(Math.random() * state.expOrbs.length)]; t.value += o.value; t.radius = Math.min(4 + t.value, 12); if (o.magnetized) t.magnetized = true; }

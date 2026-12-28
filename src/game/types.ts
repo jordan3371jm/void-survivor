@@ -456,6 +456,8 @@ export interface GameState {
   /** nemici speciali: prossimo arrivo di ciascuno e tipi gia' incontrati dal giocatore */
   foeTimers?: Partial<Record<EnemyType, number>>;
   metFoes?: EnemyType[];
+  /** secondi al prossimo richiamo di un nemico rimasto lontano (vedi stragglers.ts) */
+  recallTimer?: number;
   /** ultimo nemico (o boss) che ha tolto vita alla nave */
   lastHitBy?: EnemyType;
   /** effetti visivi di breve durata (colpi, esplosioni, entrata e morte dei boss) */
