@@ -44,3 +44,4 @@ Prezzi, premi, pacchetti, pubblicità, musica, navi, nemici e tempi del Natale, 
 - Cinque nomi di evoluzioni cambiati perché ricordavano film o serie (Playgama 4.2.3).
 - Nemici speciali: arrivi contati sul tempo di gioco, quindi anche a velocità x2. Tasti delle carte ignorati con lo scrigno aperto.
 - Premio giornaliero alla mezzanotte del giocatore, come le missioni; i salvataggi vecchi non perdono la serie.
+- Boss e mini boss seminati: accelerano finché non rientrano nello schermo (secondo controllo). Prima restavano fuori schermo per circa metà dello scontro.

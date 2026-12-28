@@ -38,7 +38,18 @@ describe('chi scappa sempre dritto', () => {
     }
     expect(back.size).toBeGreaterThan(5); expect(most).toBeLessThanOrEqual(2); for (const e of list) expect(e.hp).toBe(77);
   }));
-  it('boss, mini boss e nemici di Natale non si spostano', () => {
+  it('non semina nemmeno i boss e i mini boss: se escono dallo schermo lo raggiungono, senza comparire di colpo', () => {
+    for (const [type, flag] of [['boss_death_star', 'isBoss'], ['boss_borg_cube', 'isBoss'], ['mini_warden', 'isMini']] as const) withSeed(6, () => {
+      const s = emptyState(); s.eventWave = 1; const b = place(s, type, 300, 0, { [flag]: true, hp: 1e9, maxHp: 1e9 }); s.touchDir = { x: 1, y: 0 }; let seen = 0, n = 0, jump = 0, was = { ...b.pos };
+      for (let i = 0; i < 60 / DT; i++) { s.waveTimer = 0; s.player.hp = s.player.maxHp = 1e9; b.hp = 1e9; b.fightTime = 0; s.enemies = [b]; updateGame(s, DT); const d = Math.hypot(b.pos.x - s.player.pos.x, b.pos.y - s.player.pos.y); if (d > 760) jump = Math.max(jump, Math.hypot(b.pos.x - was.x, b.pos.y - was.y)); was = { ...b.pos }; if (i % 6) continue; n++; if (Math.abs(b.pos.x - s.player.pos.x) < 640 && Math.abs(b.pos.y - s.player.pos.y) < 360) seen++; }
+      expect(seen / n, `${type}: visibile`).toBeGreaterThan(0.4); expect(jump, type).toBeLessThan(25);
+    });
+  });
+  it('un boss gia\' sullo schermo si muove come sempre', () => {
+    const path = (recall: boolean) => withSeed(8, () => { const s = emptyState(recall ? 'normal' : 'christmas'); s.eventWave = 1; const b = place(s, 'boss_death_star', 420, 0, { isBoss: true, hp: 1e9, maxHp: 1e9 }); for (let i = 0; i < 2 / DT; i++) { s.waveTimer = 0; s.player.hp = 1e9; s.enemies = [b]; updateGame(s, DT); } return Math.round(Math.hypot(b.pos.x - 420, b.pos.y)); });
+    expect(path(true)).toBeLessThan(140);
+  });
+  it('boss, mini boss e nemici di Natale non cambiano posto di colpo', () => {
     for (const [type, mode, extra] of [['boss_death_star', 'normal', { isBoss: true }], ['mini_hunter', 'normal', { isMini: true }], ['xmas_snowman', 'christmas', {}]] as const) {
       const s = emptyState(mode); s.eventWave = 1; s.player.hp = s.player.maxHp = 1e9; const e = place(s, type, -2600, 0, { ...extra, hp: 1e9, maxHp: 1e9, speed: 0 }); s.touchDir = { x: 1, y: 0 };
       for (let i = 0; i < 40; i++) { s.waveTimer = 0; updateGame(s, DT); } expect(e.pos.x, type).toBeLessThan(-1000);

@@ -92,6 +92,8 @@ export interface Enemy extends Entity {
   sp?: SpecialState;
   /** uscito dal nido con questo id */
   nest?: string;
+  /** boss o mini boss seminato: corre a riprendere la nave finche' non e' di nuovo sullo schermo (vedi stragglers.ts) */
+  chasing?: boolean;
   /** se n'e' andato da solo (Ladro): si toglie senza premio */
   gone?: boolean;
 }
