@@ -47,7 +47,9 @@ export const SECTORS: Sector[] = [
 export const SECTOR_COUNT = SECTORS.length;
 
 /** Vita dei boss e dei mini boss per posizione (non per tipo: cosi' la difficolta' dipende solo dal settore). */
-export const SECTOR_BOSS_HP = [1000, 2400, 5200];
+export const SECTOR_BOSS_HP = [850, 1900, 3300];
+/** Nei Settori i boss si indeboliscono prima che nelle altre modalita': la missione deve durare circa 8 minuti. */
+export const SECTOR_FATIGUE = { after: 45, rate: 0.011 };
 export const SECTOR_MINI_HP = [95, 500, 1100];
 /** Quanto un settore e' piu' duro del primo: vita dei nemici, danni e quantita'. */
 export const sectorPower = (i: number) => ({ hp: 1 + 0.13 * i, damage: 1 + 0.08 * i, rate: 1 + 0.02 * i });

@@ -22,7 +22,7 @@ import { bossSubtitle, drawBossIntro, drawIntroText, type IntroBox } from './bos
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
-import { sectorPool, sectorPower, sectorSwarmGroup, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
+import { sectorPool, sectorPower, sectorSwarmGroup, SECTORS, SECTOR_BOSS_HP, SECTOR_FATIGUE, SECTOR_MINI_HP } from './sectors';
 import { separateEnemies } from './crowd';
 import { drawTurned, resetSpriteSheets } from './spriteSheet';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
@@ -960,8 +960,7 @@ function processAbilities(state: GameState, dt: number): void {
 }
 
 /** Dopo quanti secondi di scontro il boss comincia a indebolirsi, e quanta vita perde al secondo (frazione). */
-const BOSS_FATIGUE_AFTER = 100;
-const BOSS_FATIGUE_RATE = 0.003;
+const BOSS_FATIGUE = { after: 100, rate: 0.003 };
 
 /** Ordine dei boss (Boss Rush, normale ed endless) */
 const BOSS_ORDER: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
@@ -1234,9 +1233,10 @@ function updateEnemies(state: GameState, gameDt: number): void {
         // cosi' nessuno scontro dura all'infinito (prima un boss poteva richiedere 10 minuti)
         if (enemy.isBoss) {
           enemy.fightTime = (enemy.fightTime || 0) + gameDt;
-          if (enemy.fightTime > BOSS_FATIGUE_AFTER) {
+          const tired = state.gameMode === 'sectors' ? SECTOR_FATIGUE : BOSS_FATIGUE;
+          if (enemy.fightTime > tired.after) {
             if (!enemy.fatigueAnnounced) { enemy.fatigueAnnounced = true; state.eventBanner = { text: 'boss_weak', t: 3 }; }
-            enemy.hp -= enemy.maxHp * BOSS_FATIGUE_RATE * gameDt;
+            enemy.hp -= enemy.maxHp * tired.rate * gameDt;
           }
         }
         updateBoss(state, enemy, gameDt, toPlayer);

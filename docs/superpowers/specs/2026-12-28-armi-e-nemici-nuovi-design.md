@@ -1,0 +1,37 @@
+# 1.22.0: cinque armi, cinque nemici, boss dei Settori più brevi
+
+Approvato il 28 dicembre 2026 (proposta e bozze delle immagini mostrate prima).
+
+## Perché
+- Tutti i nemici normali ti vengono addosso o sparano: nessuno si divide, cura, evoca, mira da lontano o scappa.
+- Tra le armi mancano la scarica a catena, le mine, la torretta fissa, il raggio continuo e un proiettile che rimbalza sui bordi.
+- Nelle simulazioni il boss finale di un Settore dura circa 3 minuti in una missione da 8.
+
+## Cosa cambia
+1. **Boss dei Settori**: finale intorno al minuto e mezzo. Stessi attacchi, meno vita, si indebolisce prima.
+2. **Armi** (subito disponibili nei level up, tutte le modalità): Arco Voltaico, Mine Stellari, Torretta d'Assedio, Faro Solare,
+   Sega Rimbalzante. Ognuna ha un'evoluzione che cambia il comportamento, non solo i numeri.
+3. **Nemici**: Cristallo Vivo (si spezza in tre), Riparatore (cura i vicini, non i boss), Cecchino (mira con una linea, poi spara),
+   Nido (sforna sciami), Ladro di Stelle (non attacca, scappa con le monete). Arrivano a tempo, pochi per volta, sopra alle ondate normali.
+4. **Dove**: nel Settore 1 solo il Ladro; gli altri dal Settore 2, in Normale e in Endless. Mai nel Natale e nella Boss Rush.
+5. **Primo incontro**: una scritta di pochi secondi dice cosa fa il nemico, una volta sola per giocatore.
+6. **Statistiche**: la fine partita dice chi ha dato il colpo finale.
+7. **Icona** delle Lame al Plasma ridisegnata (somigliava a due spade di un film).
+
+## Non cambia
+Prezzi, premi, pacchetti, pubblicità, musica, navi, nemici e tempi del Natale, gruppi delle ondate normali.
+
+## Approcci
+- Armi: (a) subito disponibili, (b) da sbloccare vincendo i Settori. Scelta (a): pochi vincono un Settore, quasi nessuno le vedrebbe.
+- Nemici: (a) dentro i gruppi delle ondate, (b) un arrivo a tempo separato con un tetto per tipo. Scelta (b): in un gruppo da nove
+  arriverebbe quasi un curatore al secondo.
+- Boss: (a) meno vita, (b) indebolimento anticipato, (c) entrambi. Scelta (c): chi gioca bene li sente quasi uguali, chi fatica non resta
+  bloccato per minuti.
+
+## Piano
+1. `sectors.ts` / `engine.ts`: vita e fatica dei boss dei Settori. Test in `sectors.test.ts`.
+2. `gadgets.ts`: stato, aggiornamento e disegno delle armi nuove; il motore passa le funzioni per colpire e suonare. Registrazione in
+   tipi, `abilityInfo`, `catalog`, `progression`, `evolutions`, testi. Test in `gadgets.test.ts`, più quelli già esistenti su tutte le armi.
+3. `specials.ts`: arrivo, comportamento e disegno dei nemici nuovi. Test in `specials.test.ts`.
+4. Primo incontro (`seenFoes` nel salvataggio, dentro il riassunto della partita), colpo finale (`killer`), icona.
+5. Equilibrio con le simulazioni, fluidità, prove nel browser in 6 lingue e su tutte le misure, versione, tre compilazioni.
