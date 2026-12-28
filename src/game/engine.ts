@@ -2634,7 +2634,11 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
     ctx.shadowColor = ctx.fillStyle as string; ctx.shadowBlur = 18;
     ctx.strokeText(title, width / 2, cy); ctx.fillText(title, width / 2, cy);
     ctx.shadowBlur = 0; ctx.font = `800 ${Math.round(Math.min(width, 900) * 0.028)}px "Exo 2", sans-serif`; ctx.fillStyle = '#ffffff';
-    ctx.strokeText(sub, width / 2, cy + Math.min(width, 900) * 0.045); ctx.fillText(sub, width / 2, cy + Math.min(width, 900) * 0.045);
+    let lines = [sub], step = 0;
+    if (foe) { // spiegazione di un nemico nuovo: mai sotto i 15 px, a capo sui telefoni in verticale
+      const px = Math.max(15, Math.round(Math.min(width, 900) * 0.028)); ctx.font = `800 ${px}px "Exo 2", sans-serif`; step = px * 1.25; lines = wrapText(ctx, sub, width * 0.86);
+    }
+    lines.forEach((line, i) => { const y = cy + Math.min(width, 900) * 0.045 + (foe ? 6 : 0) + i * step; ctx.strokeText(line, width / 2, y); ctx.fillText(line, width / 2, y); });
     ctx.restore();
   }
   if (state.currentBossType && state.bossNameTimer > 0) {
@@ -2733,6 +2737,16 @@ function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: str
 
 
 // Aiuti usati dal modulo dei boss
+/** Divide un testo in righe non piu' larghe di `max` (il cinese, senza spazi, si divide tra un carattere e l'altro). */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
+  const lines: string[] = []; let line = '';
+  for (const part of text.includes(' ') ? text.split(/(?<= )/) : [...text]) {
+    if (line && ctx.measureText((line + part).trimEnd()).width > max) { lines.push(line.trimEnd()); line = ''; }
+    line += part;
+  }
+  return line ? [...lines, line.trimEnd()] : lines;
+}
+
 /** Raggi, zone e colpi senza firma vengono dal boss in campo (o dal mini boss). */
 export function blameBoss(state: GameState): void { state.lastHitBy = (state.enemies.find(e => e.isBoss) || state.enemies.find(e => e.isMini))?.type ?? state.lastHitBy; }
 

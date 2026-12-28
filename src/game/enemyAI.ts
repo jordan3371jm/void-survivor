@@ -95,6 +95,8 @@ export function frontGuard(e: Enemy, vx: number, vy: number): number {
 export interface EnemyPose { sx: number; sy: number; rot: number; alpha: number; /** direzione in cui guarda, se diversa dal giocatore */ face?: number }
 
 export function enemyPose(e: Enemy, time: number): EnemyPose | null {
+  // il Ladro guarda dove scappa, il Cecchino dove mira
+  if (e.sp && (e.type === 'star_thief' || (e.type === 'void_sniper' && e.sp.phase === 1))) return { sx: 1, sy: 1, rot: 0, alpha: 1, face: e.sp.a };
   const m = e.mv; if (!m || !STEER[e.type]) return null;
   const o: EnemyPose = { sx: 1, sy: 1, rot: 0, alpha: 1 }, t = m.clock + m.seed * 10;
   switch (e.type) {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, statSync } from 'fs';
 import { createInitialState, renderGame, updateGame } from '../engine';
+import { enemyPose } from '../enemyAI';
 import { FOES, foeText, sightRange, SPECIALS } from '../specials';
 import { creditRun, recordRun } from '../openRun';
 import { trackRunEnd, trackRunStart } from '../telemetry';
@@ -85,6 +86,11 @@ describe('nemici speciali: comportamento', () => {
     const s = quiet(), hp = s.player.hp, e = place(s, 'star_thief', 5, 0, BIG); go(s, 1, () => { e.pos = { x: s.player.pos.x, y: s.player.pos.y }; }); expect(s.player.hp).toBe(hp);
     const coins = s.coinsEarned, kills = s.kills; go(s, 40); expect(s.enemies).toHaveLength(0); expect(s.coinsEarned).toBe(coins); expect(s.kills).toBe(kills);
     const t = place(s, 'star_thief', 200, 0); t.hp = 0; go(s, 0.05); expect(s.coinsEarned - coins).toBeGreaterThan(30); expect(s.coinsEarned - coins).toBeLessThan(120);
+  });
+
+  it('il Ladro guarda dove scappa, non la nave', () => {
+    const s = quiet(), e = place(s, 'star_thief', 260, 0, BIG); go(s, 20, () => { if (e.sp && e.sp.phase === 2 && e.vel.x) expect(Math.cos(enemyPose(e, s.time)!.face! - Math.atan2(e.vel.y, e.vel.x))).toBeGreaterThan(0.95); });
+    expect(e.sp!.phase).toBe(2);
   });
 
   it('congelati o in stasi si fermano del tutto', () => {

@@ -16,6 +16,12 @@ describe('testi', () => {
     expect(missing).toEqual([]);
   });
 
+  it('anche i testi con un numero dentro: il polacco va scritto accanto, perche\' la tabella non li trova', () => {
+    const missing: string[] = [];
+    for (const f of files('src')) { const src = readFileSync(f, 'utf8'); for (const m of src.matchAll(/\bL\([\w.]+,\s*`/g)) if (!/lang === 'pl'[\s\S]{0,120}$/.test(src.slice(0, m.index))) missing.push(src.slice(m.index!, m.index! + 70)); }
+    expect(missing).toEqual([]);
+  });
+
   // Playgama 4.2.3: nessun nome di film, serie o altri giochi. Anche i testi mai mostrati finiscono nel gioco pubblicato.
   it('nessun testo contiene nomi di film o serie', () => {
     const BAD = /death star|morte nera|estrella de la muerte|étoile de la mort|死星|tie fighter|钛战机|\bborg\b|xenomor|xénomor|异形|ksenomorf|star ?wars|star ?trek|enterprise|jedi|sith\b|mandalor|millennium|federation|federazione|federación|fédération|联邦|federacj/i;

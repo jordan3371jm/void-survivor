@@ -1784,7 +1784,7 @@ export default function App() {
                 </button>
               </div>
               {banishesLeft > 0 && (
-                <p className="vs-muted vs-small vs-levelup-hint"><Ban size={13} /> {L(lang, `Escludi un potere che non vuoi (${banishesLeft} rimasti)`, `Banish a power you don't want (${banishesLeft} left)`, `Excluye un poder que no quieras (quedan ${banishesLeft})`, `Bannis un pouvoir que tu ne veux pas (${banishesLeft} restants)`, `放逐不想要的能力（剩余${banishesLeft}次）`)}</p>
+                <p className="vs-muted vs-small vs-levelup-hint"><Ban size={13} /> {lang === 'pl' ? `Odrzuć moc, której nie chcesz (zostało ${banishesLeft})` : L(lang, `Escludi un potere che non vuoi (${banishesLeft} rimasti)`, `Banish a power you don't want (${banishesLeft} left)`, `Excluye un poder que no quieras (quedan ${banishesLeft})`, `Bannis un pouvoir que tu ne veux pas (${banishesLeft} restants)`, `放逐不想要的能力（剩余${banishesLeft}次）`)}</p>
               )}
             </div>
           </div>
