@@ -21,10 +21,10 @@ describe('contenitori e nuovi oggetti', () => {
     expect(seen).toBeGreaterThan(0);
     // un contenitore proprio sotto la nave si rompe subito
     s.crates = [{ id: 'cx', kind: 'capsule', pos: { ...s.player.pos }, hp: 30, maxHp: 30, t: 0, hit: 0 }];
-    const before = s.pickups?.length || 0;
-    run(s, 0.05);
+    s.pickups = []; // un solo passo: l'oggetto e' appena caduto e la nave non l'ha ancora raccolto
+    run(s, DT);
     expect(s.crates.find(c => c.id === 'cx')).toBeUndefined();
-    expect((s.pickups?.length || 0) + 1).toBeGreaterThan(before);
+    expect(s.pickups!.length).toBeGreaterThan(0);
   });
 
   it('la bomba elimina i nemici normali vicini e lascia i boss vivi', () => {
