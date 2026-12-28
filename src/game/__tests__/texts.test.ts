@@ -24,7 +24,7 @@ describe('testi', () => {
 
   // Playgama 4.2.3: nessun nome di film, serie o altri giochi. Anche i testi mai mostrati finiscono nel gioco pubblicato.
   it('nessun testo contiene nomi di film o serie', () => {
-    const BAD = /death star|morte nera|estrella de la muerte|étoile de la mort|死星|tie fighter|钛战机|\bborg\b|xenomor|xénomor|异形|ksenomorf|star ?wars|star ?trek|enterprise|jedi|sith\b|mandalor|millennium|federation|federazione|federación|fédération|联邦|federacj/i;
+    const BAD = /photon(?:en|s)?(?: or proton)? torped|proton(?:en)? torped|siluri (?:foton|proton)|torped[a-z]* (?:de )?(?:fot|prot|protonow|fotonow)|torpilles? à p(?:h|r)oton|光子鱼雷|质子鱼雷|gargant|卡冈图雅|phoenix squadron|shadow squadron|squadrone (?:fenice|ombra)|凤凰中队|暗影中队|death star|morte nera|estrella de la muerte|étoile de la mort|死星|tie fighter|钛战机|\bborg\b|xenomor|xénomor|异形|ksenomorf|star ?wars|star ?trek|enterprise|jedi|sith\b|mandalor|millennium|federation|federazione|federación|fédération|联邦|federacj/i;
     const code = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(f => f.isDirectory() ? (f.name === '__tests__' ? [] : code(`${dir}/${f.name}`)) : /\.tsx?$/.test(f.name) ? [`${dir}/${f.name}`] : []);
     const found: string[] = [];
     for (const f of code('src')) {
