@@ -403,6 +403,7 @@ const SHOOT_SOUNDS: Record<string, [string, number]> = {
   antimatter_bomb: ['bomb', 0.34], orbiting_satellites: ['satellite', 0.2], asteroid_fragment: ['rock', 0.5], prism_ray: ['prism', 0.3],
   prism_split: ['prism_split', 0.14], arc_slash: ['arc', 0.28],
   volt_arc: ['volt', 0.26], star_mines: ['mine_drop', 0.12], mine_blast: ['mine_blast', 0.24], siege_turret: ['turret_up', 0.3], turret_shot: ['turret_shot', 0.09],
+  sniper_aim: ['homing', 0.16], sniper_shot: ['lance', 0.3], nest_open: ['slime', 0.4],
   edge_saw: ['saw', 0.24], saw_bounce: ['saw_bounce', 0.12],
   boss_charge: ['boss_charge', 0.4], boss_beam: ['boss_beam', 0.5], boss_roar: ['boss_roar', 0.45], boss_slam: ['boss_slam', 0.42],
   boss_bolt: ['boss_bolt', 0.24], acid: ['acid', 0.55],

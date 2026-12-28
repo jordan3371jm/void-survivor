@@ -40,8 +40,8 @@ export function updateFx(state: GameState, dt: number): void {
   list.length = w;
 }
 
-const ROCK = /asteroid|gingerbread|candy|nutcracker/;
-const METAL = /drone|raider|destroyer|probe|kamikaze|guardian|sentinel|bauble|elf|reindeer|gift|death_star|borg/;
+const ROCK = /crystal|asteroid|gingerbread|candy|nutcracker/;
+const METAL = /sniper|thief|drone|raider|destroyer|probe|kamikaze|guardian|sentinel|bauble|elf|reindeer|gift|death_star|borg/;
 const ENERGY = /wraith|jelly|galaxy|emperor|frost/;
 /** Di che materia e' fatto un nemico: decide come va in pezzi. */
 export function matterOf(type: EnemyType): Matter {

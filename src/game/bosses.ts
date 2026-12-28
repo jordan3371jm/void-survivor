@@ -4,7 +4,7 @@
 // Ogni boss successivo nella stessa partita e' piu' aggressivo (tier).
 // ---------------------------------------------------------------------------
 import type { Enemy, EnemyType, GameState, Vector2 } from './types';
-import { newId, spawnEnemy, spawnParticles, shieldPulse, getWorldZoom } from './engine';
+import { blameBoss, newId, spawnEnemy, spawnParticles, shieldPulse, getWorldZoom } from './engine';
 import { addFx, burstColor } from './fx';
 import { isChristmasType } from './christmas';
 import { drawRingDetail, drawStyledBeam, drawStyledCircle, drawStyledCone, drawStyledWell } from './bossFx';
@@ -131,11 +131,11 @@ function hurtPlayer(state: GameState, amount: number, continuous: boolean, dt = 
   const p = state.player;
   if (continuous) {
     if (p.invincibleTimer > 0 && p.invincibleTimer > 1.0) return; // invulnerabilita' lunga (revive)
-    p.hp -= Math.max(amount * 0.25, amount - p.armor * 0.5) * dt;
+    p.hp -= Math.max(amount * 0.25, amount - p.armor * 0.5) * dt; blameBoss(state);
   } else {
     if (p.invincibleTimer > 0) return;
     if (p.shieldHits > 0) { p.shieldHits--; p.invincibleTimer = 0.5; shieldPulse(state); return; }
-    p.hp -= Math.max(1, amount - p.armor);
+    p.hp -= Math.max(1, amount - p.armor); blameBoss(state);
     p.invincibleTimer = 0.6;
     state.screenShake = Math.max(state.screenShake, 0.35);
     spawnParticles(state, p.pos, '#ff3355', 8);

@@ -628,6 +628,7 @@ export default function App() {
       }
       engine.applyShipBonus(newState); // dopo negozio e 300 di vita: vale in tutte le modalita'
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
+      newState.metFoes = [...(s.seenFoes || [])] as typeof newState.metFoes;
 
       lastModeRef.current = mode; lastSectorRef.current = sector;
       runIdRef.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

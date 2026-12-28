@@ -46,6 +46,7 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, TAU); ctx.fill();
       break;
     case 'turret_shot': drawTurretShot(ctx, x, y, rot, r, c); break;
+    case 'sniper_shot': drawTurretShot(ctx, x, y, rot, r * 1.7, c); break;
     case 'ion_shot': { // globo elettrico avvolto da piccole scariche
       ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, x, y, r * 2.3, shade(c, 0.2));
       ctx.lineCap = 'round'; const f = Math.floor(time * 18) + seed;

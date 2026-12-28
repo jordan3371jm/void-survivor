@@ -1,4 +1,5 @@
 import type { Gadgets } from './gadgets';
+import type { SpecialState } from './specials';
 export interface Vector2 {
   x: number;
   y: number;
@@ -69,7 +70,7 @@ export interface Enemy extends Entity {
   speed: number;
   expValue: number;
   color: string;
-  pattern: 'chase' | 'zigzag' | 'kamikaze' | 'shoot' | 'parasite' | 'swarm' | 'boss';
+  pattern: 'chase' | 'zigzag' | 'kamikaze' | 'shoot' | 'parasite' | 'swarm' | 'boss' | 'special';
   shootTimer?: number;
   shootInterval?: number;
   zigzagTimer?: number;
@@ -87,6 +88,12 @@ export interface Enemy extends Entity {
   push?: Vector2;
   /** movimento proprio del tipo (vedi enemyAI.ts) */
   mv?: EnemyMove;
+  /** nemici speciali: fase, mira, cure (vedi specials.ts) */
+  sp?: SpecialState;
+  /** uscito dal nido con questo id */
+  nest?: string;
+  /** se n'e' andato da solo (Ladro): si toglie senza premio */
+  gone?: boolean;
 }
 
 /** Stato del movimento di un nemico: `t` tempo nella fase, `phase` 0 = normale, `a` direzione bloccata o rotta, `seed` 0..1. */
@@ -99,6 +106,8 @@ export interface Projectile extends Entity {
   lifetime: number;
   maxLifetime: number;
   type: ProjectileType;
+  /** nemico che l'ha sparato (per sapere chi ha dato il colpo finale) */
+  by?: EnemyType;
   piercing?: number;
   /** nemici già colpiti da questo proiettile perforante (evita di colpire lo stesso nemico a ogni frame) */
   hitIds?: string[];
@@ -254,6 +263,8 @@ export interface DamageNumber {
   maxLifetime: number;
   color: string;
   isCrit: boolean;
+  /** testo al posto del numero (monete del Ladro) */
+  label?: string;
 }
 
 export type AbilityType = 
@@ -321,6 +332,7 @@ export type EnemyType =
   | 'cosmic_moth' | 'void_stinger' | 'star_scorpion' | 'cosmic_crab'
   | 'void_spider' | 'star_fish' | 'cosmic_squid' | 'star_destroyer'
   | 'imperial_probe' | 'kamikaze' | 'parasite' | 'guardian' | 'swarm'
+  | 'living_crystal' | 'crystal_shard' | 'repair_drone' | 'void_sniper' | 'hive_nest' | 'star_thief'
   | 'boss_death_star' | 'boss_xenomorph' | 'boss_cthulhu' | 'boss_borg_cube'
   | 'boss_space_kraken' | 'boss_galaxy_devourer' | 'boss_void_emperor' | 'boss_cosmic_horror'
   | 'mini_sentinel' | 'mini_hunter' | 'mini_warden' | 'mini_reaper'
@@ -356,7 +368,7 @@ export type ProjectileType =
   | 'nebula_pool' | 'quantum_proj' | 'quantum_bounce_proj' | 'lightning_bolt' | 'blackhole_wave'
   | 'probe_laser_red' | 'probe_laser_blue' | 'bullet'
   | 'boss_laser_big' | 'boss_laser_small' | 'acid_blob' | 'tractor_beam' | 'boss_bolt'
-  | 'flame_puff' | 'prism_ray' | 'prism_shard' | 'arc_slash' | 'turret_shot';
+  | 'flame_puff' | 'prism_ray' | 'prism_shard' | 'arc_slash' | 'turret_shot' | 'sniper_shot';
 
 export interface LevelUpChoice {
   type: 'ability' | 'upgrade' | 'stat';
@@ -440,7 +452,12 @@ export interface GameState {
   /** sciami annunciati che entrano in scena al tempo `at` */
   pendingSwarms?: PendingSwarm[];
   /** scritta dell'evento in corso (sciame, mini boss) */
-  eventBanner?: { text: string; t: number } | null;
+  eventBanner?: { text: string; t: number; /** durata, se diversa da 3 s */ dur?: number } | null;
+  /** nemici speciali: prossimo arrivo di ciascuno e tipi gia' incontrati dal giocatore */
+  foeTimers?: Partial<Record<EnemyType, number>>;
+  metFoes?: EnemyType[];
+  /** ultimo nemico (o boss) che ha tolto vita alla nave */
+  lastHitBy?: EnemyType;
   /** effetti visivi di breve durata (colpi, esplosioni, entrata e morte dei boss) */
   fx?: Fx[];
   /** ultimo boss sconfitto: secondi che mancano alla schermata di vittoria (si vede l'esplosione) */

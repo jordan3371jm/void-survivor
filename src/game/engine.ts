@@ -13,6 +13,7 @@ import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewa
 export { powerLevel } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
 import { castGadget, drawGadgetsGround, drawGadgetsTop, isSelfRunning, updateGadgets } from './gadgets';
+import { drawSpecialsGround, drawSpecialsTop, foeText, meetSpecials, specialArrivals, specialDeath, updateSpecial } from './specials';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
@@ -67,6 +68,12 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   parasite: { file: 'parasite', scale: 1.35, mode: 'spin' },
   swarm: { file: 'swarm', scale: 1.7, mode: 'up' },
   guardian: { file: 'guardian.svg', scale: 1.5, mode: 'fixed' },
+  living_crystal: { file: 'living_crystal', scale: 1.55, mode: 'spin' },
+  crystal_shard: { file: 'living_crystal', scale: 1.5, mode: 'spin' },
+  repair_drone: { file: 'repair_drone', scale: 1.5, mode: 'spin' },
+  void_sniper: { file: 'void_sniper', scale: 1.75, mode: 'up' },
+  hive_nest: { file: 'hive_nest', scale: 1.35, mode: 'spin' },
+  star_thief: { file: 'star_thief', scale: 1.7, mode: 'up' },
   mini_sentinel: { file: 'drone_sentinel', scale: 1.7, mode: 'fixed' },
   mini_hunter: { file: 'star_scorpion', scale: 1.8, mode: 'down' },
   mini_warden: { file: 'cosmic_squid', scale: 1.9, mode: 'up' },
@@ -231,7 +238,7 @@ function drawSprite(ctx: CanvasRenderingContext2D, img: Drawable, x: number, y: 
 const RIM: Partial<Record<EnemyType, string>> = {
   void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#c08bff', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
   void_worm: '#ff7ad0', star_destroyer: '#ffb45c', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
-  mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff',
+  mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff', void_sniper: '#ff6b7a', hive_nest: '#ffb45c', star_thief: '#ffd34d',
 };
 /** margine intorno all'immagine, in parti della sua larghezza */
 const RIM_PAD = 0.06;
@@ -601,6 +608,13 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
     parasite: { radius: 10, hp: 10 * timeMultiplier, speed: 80, expValue: 5, color: '#ff00ff', pattern: 'parasite' },
     guardian: { radius: 40, hp: 50 * timeMultiplier, speed: 30, expValue: 15, color: '#ffcc00', pattern: 'shoot', shootTimer: 0, shootInterval: 1.5 },
     swarm: { radius: 8, hp: 3 * timeMultiplier, speed: 150, expValue: 1, color: '#88ff88', pattern: 'swarm' },
+    // nemici speciali (vedi specials.ts)
+    living_crystal: { radius: 24, hp: 13 * timeMultiplier, speed: 46, expValue: 6, color: '#3fe0d8', pattern: 'chase' },
+    crystal_shard: { radius: 12, hp: 4 * timeMultiplier, speed: 105, expValue: 1, color: '#7ff5ee', pattern: 'chase' },
+    repair_drone: { radius: 19, hp: 13 * timeMultiplier, speed: 70, expValue: 8, color: '#4dff9a', pattern: 'special' },
+    void_sniper: { radius: 20, hp: 13 * timeMultiplier, speed: 75, expValue: 8, color: '#ff5a6e', pattern: 'special' },
+    hive_nest: { radius: 38, hp: 48 * timeMultiplier, speed: 26, expValue: 18, color: '#ff9a3d', pattern: 'special' },
+    star_thief: { radius: 20, hp: 16 * timeMultiplier, speed: 185, expValue: 10, color: '#c08bff', pattern: 'special' },
     // mini boss (la vita reale e' calcolata sotto)
     mini_sentinel: { radius: 34, hp: 150, speed: 55, expValue: 40, color: '#7ad7ff', pattern: 'boss' },
     mini_hunter: { radius: 36, hp: 500, speed: 70, expValue: 60, color: '#ffb347', pattern: 'boss' },
@@ -746,7 +760,7 @@ function processAbilities(state: GameState, dt: number): void {
     // Nube d'inchiostro del Kraken: prima danneggiava i nemici (e il boss stesso) invece del giocatore
     if (nebula.hostile) {
       if (player.invincibleTimer <= 0 && dist(nebula.pos, player.pos) < nebula.radius + player.radius) {
-        player.hp -= Math.max(0, nebula.damage - player.armor * 0.1) * dt;
+        player.hp -= Math.max(0, nebula.damage - player.armor * 0.1) * dt; blameBoss(state);
         if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; }
       }
       if (nebula.lifetime >= nebula.maxLifetime) state.nebulaPools.splice(i, 1);
@@ -1203,7 +1217,7 @@ function updatePlayerMovement(state: GameState, gameDt: number): void {
 
 /** Movimento e attacchi dei nemici, danno da contatto al giocatore. */
 function updateEnemies(state: GameState, gameDt: number): void {
-  const { player } = state;
+  const { player } = state, room = enemyRoom(state);
   for (const enemy of state.enemies) {
     if (enemy.freezeTimer && enemy.freezeTimer > 0) { enemy.freezeTimer -= gameDt; if (enemy.freezeTimer <= 0) { enemy.freezeTimer = 0; enemy.speed = enemy.baseSpeed || enemy.speed; } }
     if (enemy.slowTimer && enemy.slowTimer > 0) { enemy.slowTimer -= gameDt; if (enemy.slowTimer <= 0) { enemy.slowTimer = 0; if (!(enemy.freezeTimer && enemy.freezeTimer > 0) && enemy.baseSpeed) enemy.speed = enemy.baseSpeed; } }
@@ -1224,11 +1238,12 @@ function updateEnemies(state: GameState, gameDt: number): void {
           if (enemy.shootTimer >= (enemy.shootInterval || 2)) { 
             enemy.shootTimer = 0; 
             const a = angle(enemy.pos, player.pos); 
-            state.projectiles.push({ id: genId(), pos: { ...enemy.pos }, vel: { x: Math.cos(a) * 250, y: Math.sin(a) * 250 }, radius: 5, hp: 1, maxHp: 1, damage: enemy.damage, fromPlayer: false, lifetime: 3, maxLifetime: 3, type: 'enemy_bullet', color: enemy.type === 'xmas_elf_fighter' ? '#5dff8a' : '#ff4444', trail: [] }); 
+            state.projectiles.push({ id: genId(), pos: { ...enemy.pos }, vel: { x: Math.cos(a) * 250, y: Math.sin(a) * 250 }, radius: 5, hp: 1, maxHp: 1, damage: enemy.damage, fromPlayer: false, by: enemy.type, lifetime: 3, maxLifetime: 3, type: 'enemy_bullet', color: enemy.type === 'xmas_elf_fighter' ? '#5dff8a' : '#ff4444', trail: [] }); 
           }
         }
         break; 
       }
+      case 'special': updateSpecial(state, enemy, gameDt, toPlayer, room); break;
       case 'swarm': enemy.vel.x = toPlayer.x * enemy.speed + (Math.random() - 0.5) * 50; enemy.vel.y = toPlayer.y * enemy.speed + (Math.random() - 0.5) * 50; break;
       case 'boss': {
         enemy.phaseTimer = (enemy.phaseTimer || 0) + gameDt;
@@ -1263,10 +1278,10 @@ function updateEnemies(state: GameState, gameDt: number): void {
     }
     enemy.pos.x += enemy.vel.x * gameDt; enemy.pos.y += enemy.vel.y * gameDt; enemy.vel.x *= 0.95; enemy.vel.y *= 0.95;
     // un nemico gia' distrutto in questo frame (da satelliti, spade, scudo...) non fa piu' danno da contatto
-    if (player.invincibleTimer <= 0 && enemy.hp > 0 && !(enemy as { __intangible?: boolean }).__intangible) {
+    if (player.invincibleTimer <= 0 && enemy.hp > 0 && !(enemy as { __intangible?: boolean }).__intangible && enemy.type !== 'star_thief') {
       const d = dist(player.pos, enemy.pos);
       if (d < player.radius + enemy.radius) {
-        if (player.shieldHits > 0) { player.shieldHits--; player.invincibleTimer = 0.5; shieldPulse(state); } else { const enemyDmg = Math.max(1, enemy.damage - player.armor); player.hp -= enemyDmg; player.invincibleTimer = 0.5; state.screenShake = 0.2; }
+        if (player.shieldHits > 0) { player.shieldHits--; player.invincibleTimer = 0.5; shieldPulse(state); } else { const enemyDmg = Math.max(1, enemy.damage - player.armor); player.hp -= enemyDmg; state.lastHitBy = enemy.type; player.invincibleTimer = 0.5; state.screenShake = 0.2; }
         spawnParticles(state, player.pos, '#ff0000', 3); playShoot('hit');
         const laserSwordsAbility = player.abilities.find(a => a.type === 'laser_swords');
         if (laserSwordsAbility && enemy.hp > 0) {
@@ -1368,7 +1383,7 @@ function updateProjectiles(state: GameState, gameDt: number): void {
       if (nextTarget) { const newAngle = angle(proj.pos, nextTarget.pos); const speed = Math.hypot(proj.vel.x, proj.vel.y); proj.vel.x = Math.cos(newAngle) * speed; proj.vel.y = Math.sin(newAngle) * speed; spawnParticles(state, proj.pos, proj.color, 8); playShoot('quantum_bounce'); } else { proj.lifetime = 0; }
     } else if (proj.piercing && proj.piercing > 0) { proj.piercing--; (proj.hitIds || (proj.hitIds = [])).push(enemy.id); if (proj.type === 'asteroid_frag') bounceFragment(state, proj, enemy); } else { proj.lifetime = 0; }
     break; } } }
-    if (!proj.fromPlayer && player.invincibleTimer <= 0) { const d = dist(proj.pos, player.pos); if (d < proj.radius + player.radius) { if (player.shieldHits > 0) { player.shieldHits--; proj.lifetime = 0; shieldPulse(state); } else { const projDmg = Math.max(1, proj.damage - player.armor); player.hp -= projDmg; player.invincibleTimer = 0.3; proj.lifetime = 0; spawnParticles(state, player.pos, '#ff0000', 2); if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; spawnParticles(state, player.pos, '#ffffff', 12); } } } }
+    if (!proj.fromPlayer && player.invincibleTimer <= 0) { const d = dist(proj.pos, player.pos); if (d < proj.radius + player.radius) { if (player.shieldHits > 0) { player.shieldHits--; proj.lifetime = 0; shieldPulse(state); } else { const projDmg = Math.max(1, proj.damage - player.armor); player.hp -= projDmg; if (proj.by) state.lastHitBy = proj.by; else blameBoss(state); player.invincibleTimer = 0.3; proj.lifetime = 0; spawnParticles(state, player.pos, '#ff0000', 2); if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; spawnParticles(state, player.pos, '#ffffff', 12); } } } }
   }
 }
 
@@ -1429,6 +1444,7 @@ export function updateGame(state: GameState, dt: number): void {
   processAbilities(state, gameDt);
   updateProbes(state, gameDt);
   updateGadgets(state, gameDt);
+  if (state.endTimer === undefined && state.gameMode !== 'boss_rush') { specialArrivals(state, enemyRoom(state)); meetSpecials(state); }
   updateEnemies(state, gameDt);
   updateBossHazards(state, gameDt);
   enemyGrid.build(state.enemies);
@@ -1469,8 +1485,11 @@ export function updateGame(state: GameState, dt: number): void {
     applyPassiveAbilities(player);
     state.levelUpPending = true; state.levelUpChoices = generateLevelUpChoices(state);
   }
+  const born: Enemy[] = []; // schegge del Cristallo Vivo
   state.enemies = state.enemies.filter(e => {
+    if (e.gone) return false;
     if (e.hp <= 0) {
+      born.push(...specialDeath(state, e));
       spawnParticles(state, e.pos, e.color, 4); deathFx(state, e); spawnExpOrb(state, e.pos, e.expValue); state.kills++; state.currentKills = (state.currentKills || 0) + 1; playShoot('explosion');
       let coinsReward = e.isBoss ? 75 : e.type === 'guardian' ? 15 : e.type.includes('asteroid') ? 2 : 2;
       { const rawCoins = coinsReward * (1 + Math.max(0, state.wave - 1) * 0.05) * (1 + player.luckBonus + player.coinBonus); const whole = Math.floor(rawCoins); coinsReward = whole + (Math.random() < rawCoins - whole ? 1 : 0); }
@@ -1526,6 +1545,7 @@ export function updateGame(state: GameState, dt: number): void {
     }
     return true;
   });
+  if (born.length) state.enemies.push(...born);
   // pulizia sul posto: niente array nuovi a ogni frame (meno lavoro per il garbage collector, meno scatti)
   keepWhere(state.projectiles, p => p.lifetime > 0);
   keepWhere(state.particles, p => p.life > 0);
@@ -1857,6 +1877,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   drawDrones(ctx, state);
   drawGravityWaves(ctx, state.gravityWaves, state.time);
   drawGadgetsGround(ctx, state, inView);
+  drawSpecialsGround(ctx, state, inView);
   drawFx(ctx, state, 'ground', inView, () => {});
   drawBossHazards(ctx, state, 'ground');
   // Ombre morbide sotto i nemici: li "appoggiano" sulla scena invece di sembrare incollati sullo sfondo
@@ -2079,7 +2100,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       const fontSize = (dmgNum.isCrit ? 20 : 13) * pop;
       ctx.globalAlpha = Math.min(1, life * 2.2);
       ctx.font = `800 ${fontSize.toFixed(1)}px "Exo 2", system-ui, sans-serif`;
-      const txt = Math.floor(dmgNum.value).toString();
+      const txt = dmgNum.label || Math.floor(dmgNum.value).toString();
       ctx.lineWidth = dmgNum.isCrit ? 4 : 3; ctx.strokeStyle = 'rgba(6, 6, 20, 0.85)';
       ctx.strokeText(txt, dmgNum.pos.x, dmgNum.pos.y);
       ctx.fillStyle = dmgNum.isCrit ? '#ffd84a' : lightenColor(dmgNum.color);
@@ -2097,6 +2118,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.time);
   }
   drawProbes(ctx, state);
+  drawSpecialsTop(ctx, state);
   drawGadgetsTop(ctx, state);
   drawEvolvedOverlays(ctx, state);
   const gravityFieldAbility = player.abilities.find(a => a.type === 'gravity_field');
@@ -2594,20 +2616,21 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       mini_sentinel: L5('SENTINELLA', 'SENTINEL', 'CENTINELA', 'SENTINELLE', '哨兵'), mini_hunter: L5('CACCIATORE', 'HUNTER', 'CAZADOR', 'CHASSEUR', '猎手'),
       mini_warden: L5('GUARDIANO', 'WARDEN', 'GUARDIÁN', 'GARDIEN', '守望者'), mini_reaper: L5('MIETITORE', 'REAPER', 'SEGADOR', 'FAUCHEUR', '收割者'),
     };
+    const foe = ev.text.startsWith('foe:') ? foeText(ev.text.slice(4), lang) : null;
     const isSwarm = ev.text === 'swarm';
     const isWeak = ev.text === 'boss_weak';
     const isRing = ev.text === 'ring';
-    const title = isRing ? L5('ACCERCHIATO!', 'SURROUNDED!', '¡RODEADO!', 'ENCERCLÉ !', '被包围了！') : isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
+    const title = foe ? foe.name : isRing ? L5('ACCERCHIATO!', 'SURROUNDED!', '¡RODEADO!', 'ENCERCLÉ !', '被包围了！') : isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
       : isWeak ? L5('IL BOSS SI INDEBOLISCE!', 'THE BOSS IS WEAKENING!', '¡EL JEFE SE DEBILITA!', 'LE BOSS FAIBLIT !', '头目正在衰弱！')
       : L5('MINI BOSS', 'MINI BOSS', 'MINI JEFE', 'MINI BOSS', '小头目');
-    const sub = isRing ? L5('Apriti un varco prima che si chiudano', 'Break through before they close in', 'Abre un hueco antes de que se cierren', 'Perce le cercle avant qu’il se referme', '在包围圈合拢前杀出一条路') : christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
+    const sub = foe ? foe.tip : isRing ? L5('Apriti un varco prima che si chiudano', 'Break through before they close in', 'Abre un hueco antes de que se cierren', 'Perce le cercle avant qu’il se referme', '在包围圈合拢前杀出一条路') : christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
       : isWeak ? L5('Perde vita a ogni secondo', 'It loses health every second', 'Pierde vida cada segundo', 'Il perd de la vie chaque seconde', '每秒都在失去生命')
       : (MINI[ev.text] || ''));
-    const a2 = Math.min(1, ev.t * 1.5, (3 - ev.t) * 4);
+    const a2 = Math.min(1, ev.t * 1.5, ((ev.dur || 3) - ev.t) * 4);
     ctx.save(); ctx.globalAlpha = Math.max(0, a2); ctx.textAlign = 'center';
     const cy = height * 0.28;
     ctx.font = `900 ${Math.round(Math.min(width, 900) * 0.055)}px Orbitron, sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = isRing ? '#ff8a5c' : isSwarm ? '#7dff9a' : '#ffcf5a';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = foe ? '#9fd8ff' : isRing ? '#ff8a5c' : isSwarm ? '#7dff9a' : '#ffcf5a';
     ctx.shadowColor = ctx.fillStyle as string; ctx.shadowBlur = 18;
     ctx.strokeText(title, width / 2, cy); ctx.fillText(title, width / 2, cy);
     ctx.shadowBlur = 0; ctx.font = `800 ${Math.round(Math.min(width, 900) * 0.028)}px "Exo 2", sans-serif`; ctx.fillStyle = '#ffffff';
@@ -2710,6 +2733,9 @@ function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: str
 
 
 // Aiuti usati dal modulo dei boss
+/** Raggi, zone e colpi senza firma vengono dal boss in campo (o dal mini boss). */
+export function blameBoss(state: GameState): void { state.lastHitBy = (state.enemies.find(e => e.isBoss) || state.enemies.find(e => e.isMini))?.type ?? state.lastHitBy; }
+
 export { genId as newId, spawnParticles, shieldPulse, spawnDamageNumber };
 
 

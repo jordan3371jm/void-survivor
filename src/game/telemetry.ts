@@ -50,7 +50,7 @@ export function trackFrame(state: GameState): void {
 export function trackRunEnd(state: GameState | null, reason: 'death' | 'quit' | 'victory'): void {
   if (!run || run.ended || !state) return;
   run.ended = true;
-  const data = { step_id: 'run', ...where(run), first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0 };
+  const data = { step_id: 'run', ...where(run), first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0, ...(reason === 'death' && state.lastHitBy ? { killer: state.lastHitBy } : {}) };
   send(reason === 'victory' ? 'progression_completed' : 'progression_failed', data);
 }
 
