@@ -1,3 +1,4 @@
+import type { Gadgets } from './gadgets';
 export interface Vector2 {
   x: number;
   y: number;
@@ -262,6 +263,7 @@ export type AbilityType =
   | 'neutronium_boomerang' | 'orbiting_satellites' | 'plasma_flamethrower'
   | 'gravity_field' | 'corrosive_nebula' | 'quantum_bounce' | 'ion_storm'
   | 'stellar_blackhole' | 'probe_x' | 'probe_y' | 'prism_ray' | 'arc_slash'
+  | 'volt_arc' | 'star_mines' | 'siege_turret' | 'solar_beacon' | 'edge_saw'
   | 'passive_fusion_core' | 'passive_plating' | 'passive_neutronium_heart'
   | 'passive_regen_core' | 'passive_void_tome' | 'passive_stellar_candelabrum'
   | 'passive_kinetic_accelerator' | 'passive_quantum_binder' | 'passive_molecular_replicator'
@@ -354,7 +356,7 @@ export type ProjectileType =
   | 'nebula_pool' | 'quantum_proj' | 'quantum_bounce_proj' | 'lightning_bolt' | 'blackhole_wave'
   | 'probe_laser_red' | 'probe_laser_blue' | 'bullet'
   | 'boss_laser_big' | 'boss_laser_small' | 'acid_blob' | 'tractor_beam' | 'boss_bolt'
-  | 'flame_puff' | 'prism_ray' | 'prism_shard' | 'arc_slash';
+  | 'flame_puff' | 'prism_ray' | 'prism_shard' | 'arc_slash' | 'turret_shot';
 
 export interface LevelUpChoice {
   type: 'ability' | 'upgrade' | 'stat';
@@ -451,6 +453,8 @@ export interface GameState {
   hurt?: number;
   /** scenario di sfondo: passaggio da `from` a `to` (k 0 -> 1) */
   scenery?: { from: number; to: number; k: number };
+  /** mine, torrette, seghe, scariche e raggi delle armi della 1.22 (vedi gadgets.ts) */
+  gadgets?: Gadgets;
   /** secondi di rallentatore rimasti (morte di un boss) */
   slowMo?: number;
 }

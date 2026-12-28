@@ -2,6 +2,7 @@
 // effetti sopra a questi (evoFx.ts). Qui si disegna soltanto: danni e aree restano nel motore.
 import type { Drone, GameState, GravityWave, NebulaPool, Projectile, StormHitbox, Vector2 } from './types';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
+import { drawTurretShot } from './gadgets';
 
 const TAU = Math.PI * 2;
 type Ctx = CanvasRenderingContext2D;
@@ -44,6 +45,7 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
       poly(ctx, [r * 1.9, 0, r * 0.26, r * 0.26, 0, r * 1.9, -r * 0.26, r * 0.26, -r * 1.9, 0, -r * 0.26, -r * 0.26, 0, -r * 1.9, r * 0.26, -r * 0.26]); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, TAU); ctx.fill();
       break;
+    case 'turret_shot': drawTurretShot(ctx, x, y, rot, r, c); break;
     case 'ion_shot': { // globo elettrico avvolto da piccole scariche
       ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, x, y, r * 2.3, shade(c, 0.2));
       ctx.lineCap = 'round'; const f = Math.floor(time * 18) + seed;

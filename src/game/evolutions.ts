@@ -30,6 +30,11 @@ export const EVOLUTION_INFO: Partial<Record<AbilityType, Evo>> = {
   probe_x: { names: ['Squadrone Fenice', 'Phoenix Squadron', 'Escuadrón Fénix', 'Escadron Phénix', '凤凰中队', 'Eskadra feniks'], color: '#ffe9a8' },
   prism_ray: { names: ['Cascata Spettrale', 'Spectrum Cascade', 'Cascada Espectral', 'Cascade Spectrale', '光谱瀑流', 'Kaskada widma'], color: '#ffd86b' },
   arc_slash: { names: ['Tempesta di Lame', 'Blade Tempest', 'Tempestad de Filos', 'Tempête de Lames', '刃之风暴', 'Burza ostrzy'], color: '#ffe066' },
+  volt_arc: { names: ['Tempesta a Catena', 'Chain Storm', 'Tormenta en Cadena', 'Tempête en Chaîne', '连锁风暴', 'Burza łańcuchowa'], color: '#b7a2ff' },
+  star_mines: { names: ['Campo Nova', 'Nova Field', 'Campo Nova', 'Champ Nova', '新星雷区', 'Pole nowych'], color: '#ff8fd0' },
+  siege_turret: { names: ['Doppia Fortezza', 'Twin Fortress', 'Doble Fortaleza', 'Double Forteresse', '双子要塞', 'Podwójna forteca'], color: '#7dffd0' },
+  solar_beacon: { names: ['Alba Gemella', 'Twin Dawn', 'Alba Gemela', 'Aube Jumelle', '双生黎明', 'Bliźniaczy świt'], color: '#ffe27a' },
+  edge_saw: { names: ['Tritastelle', 'Star Shredder', 'Trituraestrellas', 'Broyeur d\'Étoiles', '碎星锯', 'Rozdzieracz gwiazd'], color: '#ffd766' },
   probe_y: { names: ['Squadrone Ombra', 'Shadow Squadron', 'Escuadrón Sombra', 'Escadron Ombre', '暗影中队', 'Eskadra cienia'], color: '#a26bff' },
 };
 

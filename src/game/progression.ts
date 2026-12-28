@@ -31,6 +31,11 @@ export const EVOLUTIONS: Partial<Record<AbilityType, AbilityType>> = {
   probe_y: 'passive_galactic_coin',
   prism_ray: 'passive_molecular_replicator',
   arc_slash: 'passive_stellar_candelabrum',
+  volt_arc: 'passive_ionic_thrusters',
+  star_mines: 'passive_cosmic_dust',
+  siege_turret: 'passive_plating',
+  solar_beacon: 'passive_pulsar_heart',
+  edge_saw: 'passive_kinetic_accelerator',
 };
 
 let pid = 0;

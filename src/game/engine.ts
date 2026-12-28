@@ -12,6 +12,7 @@ import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
 import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards, powerLevel } from './progression';
 export { powerLevel } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
+import { castGadget, drawGadgetsGround, drawGadgetsTop, isSelfRunning, updateGadgets } from './gadgets';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
@@ -139,7 +140,7 @@ export function getAbilitySprite(type: string): HTMLImageElement | null {
   return loadImage(`abilities/${type}.webp`);
 }
 
-const ABILITY_SPRITE_TYPES = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'prism_ray', 'arc_slash', 'probe_x', 'probe_y', 'passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin'];
+const ABILITY_SPRITE_TYPES = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'prism_ray', 'arc_slash', 'probe_x', 'probe_y', 'passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin', 'volt_arc', 'star_mines', 'siege_turret', 'solar_beacon', 'edge_saw'];
 
 const BOSS_ICON_TYPES: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror', 'boss_frost_titan', 'boss_krampus', 'boss_santa'];
 
@@ -712,7 +713,8 @@ function getAbilityTypeFromProjectile(projType: string): string | undefined {
     'flame_puff': 'plasma_flamethrower',
     'prism_ray': 'prism_ray',
     'prism_shard': 'prism_ray',
-    'arc_slash': 'arc_slash'
+    'arc_slash': 'arc_slash',
+    'turret_shot': 'siege_turret'
   };
   return mapping[projType];
 }
@@ -786,7 +788,7 @@ function processAbilities(state: GameState, dt: number): void {
   }
   const cdMul = 1 - Math.min(player.cooldownReduction, 0.8);
   for (const ability of player.abilities) {
-    if (ability.type.startsWith('passive_')) continue;
+    if (ability.type.startsWith('passive_') || isSelfRunning(ability.type)) continue;
     ability.timer -= dt; if (ability.timer > 0) continue;
     const nearest = getNearestEnemy(state, player.pos, 800);
     // Senza bersaglio l'abilita' riprova al frame successivo (prima sprecava l'intera ricarica).
@@ -945,6 +947,7 @@ function processAbilities(state: GameState, dt: number): void {
         playShoot('antimatter_bomb'); break;
       }
       case 'neutronium_boomerang': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const boomerangSpeed = 500 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * boomerangSpeed, y: Math.sin(a) * boomerangSpeed }, radius: 10 * (1 + player.areaBonus), hp: 1, maxHp: 1, damage: dmg * 1.5, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'boomerang_proj', piercing: 100, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('neutronium_boomerang'); break; }
+      case 'volt_arc': case 'siege_turret': case 'edge_saw': { if (!castGadget(state, ability, dmg, lvl)) ability.timer = 0; break; }
       case 'probe_x': case 'probe_y': { ensureProbe(state, ability.type, dmg, lvl); ability.timer = 0.5; break; }
     }
     // lampo alla bocca dell'arma: uno per direzione, al massimo 4
@@ -1425,6 +1428,7 @@ export function updateGame(state: GameState, dt: number): void {
   updatePlayerMovement(state, gameDt);
   processAbilities(state, gameDt);
   updateProbes(state, gameDt);
+  updateGadgets(state, gameDt);
   updateEnemies(state, gameDt);
   updateBossHazards(state, gameDt);
   enemyGrid.build(state.enemies);
@@ -1597,7 +1601,7 @@ export function expForLevel(level: number): number {
 }
 
 function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
-  const activeTypes: AbilityType[] = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'probe_x', 'probe_y', 'prism_ray', 'arc_slash'];
+  const activeTypes: AbilityType[] = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'probe_x', 'probe_y', 'prism_ray', 'arc_slash', 'volt_arc', 'star_mines', 'siege_turret', 'solar_beacon', 'edge_saw'];
   const passiveTypes: AbilityType[] = ['passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin'];
   const ownedAbilities = state.player.abilities;
   const activeAbilities = ownedAbilities.filter(a => !a.type.startsWith('passive_'));
@@ -1622,9 +1626,10 @@ function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
   let fresh: AbilityType[] = [];
   if (canOfferActive || canOfferPassive) {
     const available = [...(canOfferActive ? activeTypes : []), ...(canOfferPassive ? passiveTypes : [])].filter(t => !ownedTypes.includes(t) && !banned.has(t));
-    // la rarita' decide l'ordine (le rare escono meno spesso), ma non elimina piu' le scelte
+    // la rarita' e' un peso: un potere da 50 esce la meta' delle volte di uno da 100. Prima si moltiplicava il peso per un
+    // numero a caso, e con piu' di 40 poteri in gara quelli da 70 in giu' non arrivavano praticamente mai tra i primi tre
     const luck = state.player.rarityBonus + state.player.luckBonus * 10;
-    fresh = available.map(type => { const info = getAbilityInfo(type); const rarity = (type === 'passive_quantum_reactor' && ownedTypes.includes('passive_pulsar_heart')) ? 100 : info.rarity; return { type, k: Math.random() * (rarity + luck) }; }).sort((x, y) => y.k - x.k).map(x => x.type);
+    fresh = available.map(type => { const info = getAbilityInfo(type); const rarity = (type === 'passive_quantum_reactor' && ownedTypes.includes('passive_pulsar_heart')) ? 100 : info.rarity; return { type, k: Math.log(1 - Math.random()) / (rarity + luck) }; }).sort((x, y) => y.k - x.k).map(x => x.type);
   }
   const upgradable = shuffle(ownedAbilities.filter(a => a.level < a.maxLevel && !banned.has(a.type)));
   const newPick = (t: AbilityType): LevelUpChoice => { const info = getAbilityInfo(t); return { type: 'ability', abilityType: t, name: info.name, description: info.description, icon: '🆕', color: info.color }; };
@@ -1851,6 +1856,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   drawCrates(ctx, state);
   drawDrones(ctx, state);
   drawGravityWaves(ctx, state.gravityWaves, state.time);
+  drawGadgetsGround(ctx, state, inView);
   drawFx(ctx, state, 'ground', inView, () => {});
   drawBossHazards(ctx, state, 'ground');
   // Ombre morbide sotto i nemici: li "appoggiano" sulla scena invece di sembrare incollati sullo sfondo
@@ -2091,6 +2097,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.time);
   }
   drawProbes(ctx, state);
+  drawGadgetsTop(ctx, state);
   drawEvolvedOverlays(ctx, state);
   const gravityFieldAbility = player.abilities.find(a => a.type === 'gravity_field');
   if (gravityFieldAbility) drawGravityField(ctx, player.pos, (150 + Math.min(powerLevel(gravityFieldAbility), 10) * 20) * (1 + player.areaBonus), gravityFieldAbility.color, state.time, !!state.lowFx);
