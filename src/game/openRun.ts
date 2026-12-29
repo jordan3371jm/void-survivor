@@ -8,7 +8,7 @@ import { checkAndCompleteAchievements } from './achievementChecker';
 import { CHRISTMAS_FIRST_WIN_REWARD } from './christmas';
 import { winSector } from './sectors';
 import { addHighScore, createUserProfile, DEFAULT_AVATAR, type GameStore } from './store';
-import type { GameState } from './types';
+import type { EnemyType, GameState } from './types';
 
 /** Ogni quanto si aggiorna il riassunto mentre si gioca (oltre a quando la pagina si nasconde o si chiude). */
 export const OPEN_RUN_EVERY_MS = 15000;
@@ -19,6 +19,8 @@ export interface RunRecord {
   coins: number; diamonds: number; points: number;
   bosses: number; chests: number; evolutions: number;
   damage: Record<string, number>;
+  /** nemici speciali gia' incontrati (assente nei riassunti salvati prima della 1.22) */
+  foes?: EnemyType[];
 }
 
 /** Punteggio della classifica (diverso da quello mostrato in partita). */
@@ -30,13 +32,14 @@ export function recordRun(state: GameState, id: string): RunRecord {
     time: state.time, wave: state.wave, level: state.player.level, kills: state.kills, score: state.score,
     coins: state.coinsEarned, diamonds: state.diamondsEarned, points: state.player.points,
     bosses: state.bossesDefeated || 0, chests: state.chestsOpened || 0, evolutions: state.evolutionsDone || 0,
-    damage: { ...(state.abilityDamageStats || {}) } as Record<string, number>,
+    damage: { ...(state.abilityDamageStats || {}) } as Record<string, number>, foes: [...(state.metFoes || [])],
   };
 }
 
 /** Aggiunge al salvataggio tutto quello che la partita ha fruttato e toglie il riassunto. */
 export function creditRun(store: GameStore, r: RunRecord): GameStore {
   let ns: GameStore = { ...store, openRun: undefined, coins: store.coins + r.coins, diamonds: store.diamonds + r.diamonds, points: store.points + r.points };
+  if (Array.isArray(r.foes) && r.foes.length) ns = { ...ns, seenFoes: [...new Set([...(ns.seenFoes || []), ...r.foes])] };
   // Evento di Natale: la prima vittoria contro Babbo Natale vale un premio extra (una volta sola)
   if (r.mode === 'christmas' && r.victory && !ns.christmasWinRewarded) {
     ns = { ...ns, coins: ns.coins + CHRISTMAS_FIRST_WIN_REWARD.coins, diamonds: ns.diamonds + CHRISTMAS_FIRST_WIN_REWARD.diamonds, christmasWinRewarded: true };

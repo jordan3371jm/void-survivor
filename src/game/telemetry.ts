@@ -6,7 +6,7 @@ import type { GameState } from './types';
 import type { RunRecord } from './openRun';
 import { storageGetItem, storageSetItem } from './storage';
 
-export const GAME_VERSION = '1.21.0';
+export const GAME_VERSION = '1.22.0';
 const TIME_MILESTONES = [180, 300, 600]; // 3, 5 e 10 minuti di partita
 
 function send(name: string, data?: Record<string, string | number | boolean>): void {
@@ -50,7 +50,7 @@ export function trackFrame(state: GameState): void {
 export function trackRunEnd(state: GameState | null, reason: 'death' | 'quit' | 'victory'): void {
   if (!run || run.ended || !state) return;
   run.ended = true;
-  const data = { step_id: 'run', ...where(run), first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0 };
+  const data = { step_id: 'run', ...where(run), first_run: run.first, reason, seconds: Math.round(state.time), wave: state.wave, level: state.player.level, bosses: state.bossesDefeated || 0, ...(reason === 'death' && state.lastHitBy ? { killer: state.lastHitBy } : {}) };
   send(reason === 'victory' ? 'progression_completed' : 'progression_failed', data);
 }
 

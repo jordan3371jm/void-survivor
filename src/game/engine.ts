@@ -9,9 +9,12 @@ import { playShoot, playPassiveSound, playHit } from './audio';
 import { getAbilityInfo } from './abilityInfo';
 import { updateBoss, updateBossHazards, clearBossHazards, drawBossHazards, drawBossAura, bossPose, drawBossPoseFx, drawBossGhosts, startBossEntrance } from './bosses';
 import { updateXmasProjectile, drawXmasProjectile } from './xmasFx';
-import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards, powerLevel } from './progression';
+import { updatePickups, drawPickups, spawnPickup, rollEnemyDrop, doubleChestRewards, copies, powerLevel } from './progression';
 export { powerLevel } from './progression';
 import { ensureProbe, updateProbes, drawProbes } from './probes';
+import { castGadget, drawGadgetsGround, drawGadgetsTop, isSelfRunning, updateGadgets } from './gadgets';
+import { drawSpecialsGround, drawSpecialsTop, foeText, meetSpecials, specialArrivals, specialDeath, updateSpecial } from './specials';
+import { recallStragglers } from './stragglers';
 import { SpatialGrid } from './spatial';
 import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './stage';
 import { updateCrates, drawCrates } from './crates';
@@ -22,7 +25,7 @@ import { bossSubtitle, drawBossIntro, drawIntroText, type IntroBox } from './bos
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
 import { SHIP_BONUS } from './ships';
-import { sectorPool, sectorPower, sectorSwarmGroup, SECTORS, SECTOR_BOSS_HP, SECTOR_MINI_HP } from './sectors';
+import { sectorPool, sectorPower, sectorSwarmGroup, SECTORS, SECTOR_BOSS_HP, SECTOR_FATIGUE, SECTOR_MINI_HP } from './sectors';
 import { separateEnemies } from './crowd';
 import { drawTurned, resetSpriteSheets } from './spriteSheet';
 import { drawPlanet, resetSceneryCache, SCENERIES, updateScenery } from './scenery';
@@ -66,6 +69,12 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
   parasite: { file: 'parasite', scale: 1.35, mode: 'spin' },
   swarm: { file: 'swarm', scale: 1.7, mode: 'up' },
   guardian: { file: 'guardian.svg', scale: 1.5, mode: 'fixed' },
+  living_crystal: { file: 'living_crystal', scale: 1.55, mode: 'spin' },
+  crystal_shard: { file: 'living_crystal', scale: 1.5, mode: 'spin' },
+  repair_drone: { file: 'repair_drone', scale: 1.5, mode: 'spin' },
+  void_sniper: { file: 'void_sniper', scale: 1.75, mode: 'up' },
+  hive_nest: { file: 'hive_nest', scale: 1.35, mode: 'spin' },
+  star_thief: { file: 'star_thief', scale: 1.7, mode: 'up' },
   mini_sentinel: { file: 'drone_sentinel', scale: 1.7, mode: 'fixed' },
   mini_hunter: { file: 'star_scorpion', scale: 1.8, mode: 'down' },
   mini_warden: { file: 'cosmic_squid', scale: 1.9, mode: 'up' },
@@ -139,7 +148,7 @@ export function getAbilitySprite(type: string): HTMLImageElement | null {
   return loadImage(`abilities/${type}.webp`);
 }
 
-const ABILITY_SPRITE_TYPES = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'prism_ray', 'arc_slash', 'probe_x', 'probe_y', 'passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin'];
+const ABILITY_SPRITE_TYPES = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'prism_ray', 'arc_slash', 'probe_x', 'probe_y', 'passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin', 'volt_arc', 'star_mines', 'siege_turret', 'solar_beacon', 'edge_saw'];
 
 const BOSS_ICON_TYPES: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror', 'boss_frost_titan', 'boss_krampus', 'boss_santa'];
 
@@ -230,7 +239,7 @@ function drawSprite(ctx: CanvasRenderingContext2D, img: Drawable, x: number, y: 
 const RIM: Partial<Record<EnemyType, string>> = {
   void_spider: '#b06bff', drone_sentinel: '#7ab8ff', imperial_probe: '#c08bff', void_crawler: '#9a7bff', parasite: '#a6ff5c', star_beetle: '#6bffb0',
   void_worm: '#ff7ad0', star_destroyer: '#ffb45c', void_stinger: '#ff6b9a', kamikaze: '#ff9a4d', star_raider: '#ff8a6b', cosmic_leech: '#ff7ac0',
-  mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff',
+  mini_reaper: '#ff5577', mini_sentinel: '#7ad7ff', void_sniper: '#ff6b7a', hive_nest: '#ffb45c', star_thief: '#ffd34d',
 };
 /** margine intorno all'immagine, in parti della sua larghezza */
 const RIM_PAD = 0.06;
@@ -495,7 +504,9 @@ export function applyPassiveAbilities(player: Player): void {
       case 'passive_stellar_candelabrum': player.areaBonus += 0.10 * level; break;
       case 'passive_kinetic_accelerator': player.projectileSpeedBonus += 0.10 * level; break;
       case 'passive_quantum_binder': player.durationBonus += 0.10 * level; break;
-      case 'passive_molecular_replicator': player.projectileCountBonus += 1 * level; break;
+      // +20% di colpi per livello: al massimo raddoppiano, come il danno del Nucleo di Fusione. Prima era +100% per livello
+      // (fino a 6 volte i colpi) e nessuno se n'era accorto perche' questo potere non usciva quasi mai
+      case 'passive_molecular_replicator': player.projectileCountBonus += 0.2 * level; break;
       case 'passive_ionic_thrusters': player.moveSpeedBonus += 0.10 * level; break;
       case 'passive_gravity_field': player.pickupRangeBonus += 0.10 * level; break;
       case 'passive_stellar_fortune': player.luckBonus += 0.10 * level; player.rarityBonus += 10 * level; break;
@@ -549,11 +560,11 @@ function shieldPulse(state: GameState): void {
   }
   spawnParticles(state, p.pos, sh.color, 10);
 }
-// Numero di satelliti: 3 di base + 1 per livello (max 5) + 1 per ogni punto di bonus quantita'.
+// Numero di satelliti: 3 di base + 1 per livello (max 5) + fino a 2 con il Replicatore Molecolare al massimo.
 // Prima il bonus MOLTIPLICAVA il numero (fino a 30 satelliti con il Replicatore Molecolare) e ogni
 // satellite faceva danno pieno sullo stesso nemico: l'abilita' diventava la piu' forte del gioco.
 function getSatelliteCount(player: Player, level: number): number {
-  return Math.min(level, 5) + 3 + Math.floor(Math.max(0, player.projectileCountBonus));
+  return Math.min(level, 5) + 3 + Math.floor(Math.max(0, player.projectileCountBonus) * 2 + 1e-9);
 }
 function getNearestEnemy(state: GameState, pos: Vector2, maxDist: number = 1000): Enemy | null { let nearest: Enemy | null = null; let minDist = maxDist; for (const enemy of state.enemies) { const d = dist(pos, enemy.pos); if (d < minDist) { minDist = d; nearest = enemy; } } return nearest; }
 
@@ -600,6 +611,13 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
     parasite: { radius: 10, hp: 10 * timeMultiplier, speed: 80, expValue: 5, color: '#ff00ff', pattern: 'parasite' },
     guardian: { radius: 40, hp: 50 * timeMultiplier, speed: 30, expValue: 15, color: '#ffcc00', pattern: 'shoot', shootTimer: 0, shootInterval: 1.5 },
     swarm: { radius: 8, hp: 3 * timeMultiplier, speed: 150, expValue: 1, color: '#88ff88', pattern: 'swarm' },
+    // nemici speciali (vedi specials.ts)
+    living_crystal: { radius: 24, hp: 13 * timeMultiplier, speed: 46, expValue: 6, color: '#3fe0d8', pattern: 'chase' },
+    crystal_shard: { radius: 12, hp: 4 * timeMultiplier, speed: 105, expValue: 1, color: '#7ff5ee', pattern: 'chase' },
+    repair_drone: { radius: 19, hp: 13 * timeMultiplier, speed: 70, expValue: 8, color: '#4dff9a', pattern: 'special' },
+    void_sniper: { radius: 20, hp: 13 * timeMultiplier, speed: 75, expValue: 8, color: '#ff5a6e', pattern: 'special' },
+    hive_nest: { radius: 38, hp: 48 * timeMultiplier, speed: 26, expValue: 18, color: '#ff9a3d', pattern: 'special' },
+    star_thief: { radius: 20, hp: 16 * timeMultiplier, speed: 185, expValue: 10, color: '#c08bff', pattern: 'special' },
     // mini boss (la vita reale e' calcolata sotto)
     mini_sentinel: { radius: 34, hp: 150, speed: 55, expValue: 40, color: '#7ad7ff', pattern: 'boss' },
     mini_hunter: { radius: 36, hp: 500, speed: 70, expValue: 60, color: '#ffb347', pattern: 'boss' },
@@ -712,7 +730,8 @@ function getAbilityTypeFromProjectile(projType: string): string | undefined {
     'flame_puff': 'plasma_flamethrower',
     'prism_ray': 'prism_ray',
     'prism_shard': 'prism_ray',
-    'arc_slash': 'arc_slash'
+    'arc_slash': 'arc_slash',
+    'turret_shot': 'siege_turret'
   };
   return mapping[projType];
 }
@@ -744,7 +763,7 @@ function processAbilities(state: GameState, dt: number): void {
     // Nube d'inchiostro del Kraken: prima danneggiava i nemici (e il boss stesso) invece del giocatore
     if (nebula.hostile) {
       if (player.invincibleTimer <= 0 && dist(nebula.pos, player.pos) < nebula.radius + player.radius) {
-        player.hp -= Math.max(0, nebula.damage - player.armor * 0.1) * dt;
+        player.hp -= Math.max(0, nebula.damage - player.armor * 0.1) * dt; blameBoss(state);
         if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; }
       }
       if (nebula.lifetime >= nebula.maxLifetime) state.nebulaPools.splice(i, 1);
@@ -786,7 +805,7 @@ function processAbilities(state: GameState, dt: number): void {
   }
   const cdMul = 1 - Math.min(player.cooldownReduction, 0.8);
   for (const ability of player.abilities) {
-    if (ability.type.startsWith('passive_')) continue;
+    if (ability.type.startsWith('passive_') || isSelfRunning(ability.type)) continue;
     ability.timer -= dt; if (ability.timer > 0) continue;
     const nearest = getNearestEnemy(state, player.pos, 800);
     // Senza bersaglio l'abilita' riprova al frame successivo (prima sprecava l'intera ricarica).
@@ -807,7 +826,7 @@ function processAbilities(state: GameState, dt: number): void {
         if (!nearest) break;
         // siluri distribuiti a raggiera, il primo verso il nemico piu' vicino (prima: 4 diagonali fisse, e i colpi in
         // piu' del Replicatore si sovrapponevano agli altri)
-        const count = Math.floor(4 * (1 + player.projectileCountBonus)), speed = 500 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
+        const count = copies(4 * (1 + player.projectileCountBonus)), speed = 500 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
         for (let i = 0; i < count; i++) {
           const a = aim + (i / count) * Math.PI * 2;
           state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed }, radius: 8 + size, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2, maxLifetime: 2, type: 'photon_shot', piercing: 1 + Math.floor(lvl / 3), color: ability.color, trail: [] });
@@ -817,7 +836,7 @@ function processAbilities(state: GameState, dt: number): void {
       case 'ion_gun': {
         if (!nearest) break;
         // poche sfere lente a ventaglio che esplodono: colpiscono e rallentano anche chi sta vicino (vedi ionBurst)
-        const count = Math.floor((2 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus)), speed = 380 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
+        const count = copies((2 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus)), speed = 380 * (1 + player.projectileSpeedBonus), aim = angle(player.pos, nearest.pos);
         for (let i = 0; i < count; i++) {
           const a = aim + (i - (count - 1) / 2) * Math.min(0.24, 1.8 / count);
           state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed }, radius: 8 + size, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 2.2, maxLifetime: 2.2, type: 'ion_shot', aoeRadius: (60 + size * 5) * (1 + player.areaBonus), color: ability.color, trail: [] });
@@ -828,7 +847,7 @@ function processAbilities(state: GameState, dt: number): void {
         if (!nearest) break;
         // Lancia del Vuoto: lance velocissime che trapassano tutto e alla fine aprono uno squarcio che risucchia
         const a = angle(player.pos, nearest.pos);
-        const lances = Math.floor((1 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus));
+        const lances = copies((1 + Math.floor(lvl / 4)) * (1 + player.projectileCountBonus));
         const sp = 950 * (1 + player.projectileSpeedBonus);
         for (let i = 0; i < lances; i++) {
           const off = (i - (lances - 1) / 2) * 0.16;
@@ -841,7 +860,7 @@ function processAbilities(state: GameState, dt: number): void {
         const a = angle(player.pos, nearest.pos);
         const projSpeed = 1000 * (1 + player.projectileSpeedBonus);
         const maxBounces = 5;
-        const count = 1 + player.projectileCountBonus;
+        const count = copies(1 + player.projectileCountBonus);
         for (let i = 0; i < count; i++) {
           const spread = (i - (count - 1) / 2) * 0.2;
           state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * projSpeed, y: Math.sin(a + spread) * projSpeed }, radius: 10, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 4, maxLifetime: 4, type: 'quantum_bounce_proj', maxBounces: maxBounces, bouncesLeft: maxBounces, color: ability.color, trail: [] });
@@ -851,7 +870,7 @@ function processAbilities(state: GameState, dt: number): void {
       case 'homing_laser': {
         if (!nearest) break;
         const a = angle(player.pos, nearest.pos);
-        const projectileCount = Math.floor(1 * (1 + player.projectileCountBonus));
+        const projectileCount = copies(1 + player.projectileCountBonus);
         const projectileSpeed = 500 * (1 + player.projectileSpeedBonus);
         ability.timer = ability.cooldown * (1 - player.cooldownReduction);
         for (let i = 0; i < projectileCount; i++) {
@@ -874,7 +893,7 @@ function processAbilities(state: GameState, dt: number): void {
       }
       case 'energy_shield': { player.shieldHits = lvl; shieldPulse(state); addFx(state, 'ring', player.pos.x, player.pos.y, { color: ability.color, size: (110 + 10 * lvl) * (1 + player.areaBonus) }); playShoot('energy_shield'); break; }
       case 'laser_swords': { const swordCount = Math.min(lvl, 5); while (state.laserSwords.length > swordCount) state.laserSwords.pop(); while (state.laserSwords.length < swordCount) state.laserSwords.push({ id: genId(), angle: 0, distance: 60, length: 30, damage: dmg, color: ability.color }); const swordBase = state.laserSwords.length > 0 ? state.laserSwords[0].angle : 0; for (let i = 0; i < state.laserSwords.length; i++) { state.laserSwords[i].angle = swordBase + (i / swordCount) * Math.PI * 2; state.laserSwords[i].damage = dmg; state.laserSwords[i].length = (30 + lvl * 5) * (1 + player.areaBonus); } playShoot('laser_swords'); break; }
-      case 'plasma_flamethrower': { /* getto di fiamme a cono: tante fiammate che si allargano e attraversano i nemici */ const baseAngle = nearest ? angle(player.pos, nearest.pos) : Math.random() * Math.PI * 2; const puffs = Math.floor((7 + lvl) * (1 + player.projectileCountBonus * 0.5)); const cone = 0.45 + lvl * 0.02; const reach = 1 + player.areaBonus; for (let fi = 0; fi < puffs; fi++) { const ra = baseAngle + (Math.random() - 0.5) * cone; const v = (330 + Math.random() * 140) * reach * (1 + player.projectileSpeedBonus * 0.5); const life = 0.5 + Math.random() * 0.15; state.projectiles.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ra) * 14, y: player.pos.y + Math.sin(ra) * 14 }, vel: { x: Math.cos(ra) * v, y: Math.sin(ra) * v }, radius: 7 + Math.random() * 3, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: life, maxLifetime: life, type: 'flame_puff', piercing: 999, color: ability.color }); } player.shootFlash = 1; playShoot('plasma_flamethrower'); break; }
+      case 'plasma_flamethrower': { /* getto di fiamme a cono: tante fiammate che si allargano e attraversano i nemici */ const baseAngle = nearest ? angle(player.pos, nearest.pos) : Math.random() * Math.PI * 2; const puffs = copies((7 + lvl) * (1 + player.projectileCountBonus)); const cone = 0.45 + lvl * 0.02; const reach = 1 + player.areaBonus; for (let fi = 0; fi < puffs; fi++) { const ra = baseAngle + (Math.random() - 0.5) * cone; const v = (330 + Math.random() * 140) * reach * (1 + player.projectileSpeedBonus * 0.5); const life = 0.5 + Math.random() * 0.15; state.projectiles.push({ id: genId(), pos: { x: player.pos.x + Math.cos(ra) * 14, y: player.pos.y + Math.sin(ra) * 14 }, vel: { x: Math.cos(ra) * v, y: Math.sin(ra) * v }, radius: 7 + Math.random() * 3, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: life, maxLifetime: life, type: 'flame_puff', piercing: 999, color: ability.color }); } player.shootFlash = 1; playShoot('plasma_flamethrower'); break; }
       case 'gravity_field': { const fieldRadius = (150 + size * 20) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (const enemy of state.enemies) { const d = dist(player.pos, enemy.pos); if (d < fieldRadius) { const damage = dmg * 0.5; enemy.hp -= damage; spawnDamageNumber(state, enemy.pos, damage, ability.color, false, 'gravity_field'); if (!(enemy.freezeTimer && enemy.freezeTimer > 0)) { if (!(enemy.slowTimer && enemy.slowTimer > 0)) enemy.baseSpeed = enemy.speed; enemy.slowTimer = Math.max(0.05, ability.cooldown * cdMul) + 0.3; enemy.speed = (enemy.baseSpeed || enemy.speed) * 0.7; } spawnParticles(state, enemy.pos, ability.color, 1); } } playShoot('gravity_field'); break; }
       case 'corrosive_nebula': { 
         const poolCount = Math.min(lvl, 3); 
@@ -894,7 +913,7 @@ function processAbilities(state: GameState, dt: number): void {
         } 
         playShoot('corrosive_nebula'); break; 
       }
-      case 'ion_storm': { const strikeCount = Math.floor((2 + lvl) * (1 + player.projectileCountBonus)); const radius = 40 * (1 + player.areaBonus); const duration = 2 * (1 + player.durationBonus); for (let i = 0; i < strikeCount; i++) { const target = state.enemies[Math.floor(Math.random() * state.enemies.length)]; if (target) { state.projectiles.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y - 300 }, vel: { x: 0, y: 800 * (1 + player.projectileSpeedBonus) }, radius: 8, hp: 1, maxHp: 1, damage: 0, fromPlayer: true, lifetime: 0.5, maxLifetime: 0.5, type: 'lightning_bolt', aoeRadius: radius, color: ability.color, trail: [] }); state.stormHitboxes.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y }, radius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: duration, rotation: 0 }); } } playShoot('ion_storm'); break; }
+      case 'ion_storm': { const strikeCount = copies((2 + lvl) * (1 + player.projectileCountBonus)); const radius = 40 * (1 + player.areaBonus); const duration = 2 * (1 + player.durationBonus); for (let i = 0; i < strikeCount; i++) { const target = state.enemies[Math.floor(Math.random() * state.enemies.length)]; if (target) { state.projectiles.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y - 300 }, vel: { x: 0, y: 800 * (1 + player.projectileSpeedBonus) }, radius: 8, hp: 1, maxHp: 1, damage: 0, fromPlayer: true, lifetime: 0.5, maxLifetime: 0.5, type: 'lightning_bolt', aoeRadius: radius, color: ability.color, trail: [] }); state.stormHitboxes.push({ id: genId(), pos: { x: target.pos.x, y: target.pos.y }, radius, damage: dmg * 0.4, color: ability.color, lifetime: 0, maxLifetime: duration, rotation: 0 }); } } playShoot('ion_storm'); break; }
       case 'stellar_blackhole': {
         // Singolarita': un piccolo buco nero nel punto piu' affollato vicino al bersaglio, risucchia e stritola i nemici
         if (!nearest) break;
@@ -912,7 +931,7 @@ function processAbilities(state: GameState, dt: number): void {
         // Raggio Prismatico: un raggio di luce bianca che al primo impatto si scompone in schegge arcobaleno
         if (!nearest) break;
         const a = angle(player.pos, nearest.pos);
-        const rays = Math.floor((1 + (lvl >= 6 ? 1 : 0)) * (1 + player.projectileCountBonus));
+        const rays = copies((1 + (lvl >= 6 ? 1 : 0)) * (1 + player.projectileCountBonus));
         const sp = 820 * (1 + player.projectileSpeedBonus);
         for (let i = 0; i < rays; i++) { const off = (i - (rays - 1) / 2) * 0.22; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + off) * sp, y: Math.sin(a + off) * sp }, radius: 8, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 1.1, maxLifetime: 1.1, type: 'prism_ray', aoeRadius: 4 + Math.floor(lvl / 2) + (ability.evolved ? 2 : 0), color: ability.color, trail: [] }); }
         player.shootFlash = 1; playShoot('prism_ray'); break;
@@ -933,7 +952,7 @@ function processAbilities(state: GameState, dt: number): void {
       case 'orbiting_satellites': { playShoot('orbiting_satellites'); break; }
       case 'asteroid_fragment': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const fragmentCount = 3 + Math.floor(lvl / 2); for (let i = 0; i < fragmentCount; i++) { const spread = (i - Math.floor(fragmentCount / 2)) * 0.3; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * 400, y: Math.sin(a + spread) * 400 }, radius: 8, hp: 1, maxHp: 1, damage: dmg, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'asteroid_frag', piercing: 2 + Math.floor(lvl / 4), color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('asteroid_fragment'); break; }
       case 'meteor': { const meteorSpeed = 600 * (1 + player.projectileSpeedBonus); const meteorRadius = (15 + lvl * 2) * (1 + player.areaBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { x: nearest!.pos.x, y: nearest!.pos.y - meteorSpeed * 1.0 }, vel: { x: 0, y: meteorSpeed }, radius: meteorRadius, hp: 1, maxHp: 1, damage: dmg * 2, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'meteor_proj', piercing: 3, aoeRadius: 60 + size * 10, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('meteor'); break; }
-      case 'kinetic_darts': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const dartCount = Math.floor((5 + lvl) * (1 + player.projectileCountBonus)); const dartSpeed = 700 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (let i = 0; i < dartCount; i++) { const spread = (i - Math.floor(dartCount / 2)) * 0.15; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * dartSpeed, y: Math.sin(a + spread) * dartSpeed }, radius: 4, hp: 1, maxHp: 1, damage: dmg * 0.6, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'kinetic_dart', color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('kinetic_darts'); break; }
+      case 'kinetic_darts': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const dartCount = copies((5 + lvl) * (1 + player.projectileCountBonus)); const dartSpeed = 700 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); for (let i = 0; i < dartCount; i++) { const spread = (i - Math.floor(dartCount / 2)) * 0.15; state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a + spread) * dartSpeed, y: Math.sin(a + spread) * dartSpeed }, radius: 4, hp: 1, maxHp: 1, damage: dmg * 0.6, fromPlayer: true, lifetime: 1.5, maxLifetime: 1.5, type: 'kinetic_dart', color: ability.color, trail: [] }); } player.shootFlash = 1; playShoot('kinetic_darts'); break; }
       case 'antimatter_bomb': {
         let strongestEnemy: Enemy | null = null;
         for (const enemy of state.enemies) { if (!strongestEnemy || enemy.hp > strongestEnemy.hp) { strongestEnemy = enemy; } }
@@ -945,6 +964,7 @@ function processAbilities(state: GameState, dt: number): void {
         playShoot('antimatter_bomb'); break;
       }
       case 'neutronium_boomerang': { if (!nearest) break; const a = angle(player.pos, nearest.pos); const boomerangSpeed = 500 * (1 + player.projectileSpeedBonus); ability.timer = ability.cooldown * (1 - player.cooldownReduction); state.projectiles.push({ id: genId(), pos: { ...player.pos }, vel: { x: Math.cos(a) * boomerangSpeed, y: Math.sin(a) * boomerangSpeed }, radius: 10 * (1 + player.areaBonus), hp: 1, maxHp: 1, damage: dmg * 1.5, fromPlayer: true, lifetime: 3, maxLifetime: 3, type: 'boomerang_proj', piercing: 100, color: ability.color, trail: [] }); player.shootFlash = 1; playShoot('neutronium_boomerang'); break; }
+      case 'volt_arc': case 'siege_turret': case 'edge_saw': { if (!castGadget(state, ability, dmg, lvl)) ability.timer = 0; break; }
       case 'probe_x': case 'probe_y': { ensureProbe(state, ability.type, dmg, lvl); ability.timer = 0.5; break; }
     }
     // lampo alla bocca dell'arma: uno per direzione, al massimo 4
@@ -960,8 +980,7 @@ function processAbilities(state: GameState, dt: number): void {
 }
 
 /** Dopo quanti secondi di scontro il boss comincia a indebolirsi, e quanta vita perde al secondo (frazione). */
-const BOSS_FATIGUE_AFTER = 100;
-const BOSS_FATIGUE_RATE = 0.003;
+const BOSS_FATIGUE = { after: 100, rate: 0.003 };
 
 /** Ordine dei boss (Boss Rush, normale ed endless) */
 const BOSS_ORDER: EnemyType[] = ['boss_death_star', 'boss_xenomorph', 'boss_cthulhu', 'boss_borg_cube', 'boss_space_kraken', 'boss_galaxy_devourer', 'boss_void_emperor', 'boss_cosmic_horror'];
@@ -1201,7 +1220,7 @@ function updatePlayerMovement(state: GameState, gameDt: number): void {
 
 /** Movimento e attacchi dei nemici, danno da contatto al giocatore. */
 function updateEnemies(state: GameState, gameDt: number): void {
-  const { player } = state;
+  const { player } = state, room = enemyRoom(state);
   for (const enemy of state.enemies) {
     if (enemy.freezeTimer && enemy.freezeTimer > 0) { enemy.freezeTimer -= gameDt; if (enemy.freezeTimer <= 0) { enemy.freezeTimer = 0; enemy.speed = enemy.baseSpeed || enemy.speed; } }
     if (enemy.slowTimer && enemy.slowTimer > 0) { enemy.slowTimer -= gameDt; if (enemy.slowTimer <= 0) { enemy.slowTimer = 0; if (!(enemy.freezeTimer && enemy.freezeTimer > 0) && enemy.baseSpeed) enemy.speed = enemy.baseSpeed; } }
@@ -1222,11 +1241,12 @@ function updateEnemies(state: GameState, gameDt: number): void {
           if (enemy.shootTimer >= (enemy.shootInterval || 2)) { 
             enemy.shootTimer = 0; 
             const a = angle(enemy.pos, player.pos); 
-            state.projectiles.push({ id: genId(), pos: { ...enemy.pos }, vel: { x: Math.cos(a) * 250, y: Math.sin(a) * 250 }, radius: 5, hp: 1, maxHp: 1, damage: enemy.damage, fromPlayer: false, lifetime: 3, maxLifetime: 3, type: 'enemy_bullet', color: enemy.type === 'xmas_elf_fighter' ? '#5dff8a' : '#ff4444', trail: [] }); 
+            state.projectiles.push({ id: genId(), pos: { ...enemy.pos }, vel: { x: Math.cos(a) * 250, y: Math.sin(a) * 250 }, radius: 5, hp: 1, maxHp: 1, damage: enemy.damage, fromPlayer: false, by: enemy.type, lifetime: 3, maxLifetime: 3, type: 'enemy_bullet', color: enemy.type === 'xmas_elf_fighter' ? '#5dff8a' : '#ff4444', trail: [] }); 
           }
         }
         break; 
       }
+      case 'special': updateSpecial(state, enemy, gameDt, toPlayer, room); break;
       case 'swarm': enemy.vel.x = toPlayer.x * enemy.speed + (Math.random() - 0.5) * 50; enemy.vel.y = toPlayer.y * enemy.speed + (Math.random() - 0.5) * 50; break;
       case 'boss': {
         enemy.phaseTimer = (enemy.phaseTimer || 0) + gameDt;
@@ -1234,9 +1254,10 @@ function updateEnemies(state: GameState, gameDt: number): void {
         // cosi' nessuno scontro dura all'infinito (prima un boss poteva richiedere 10 minuti)
         if (enemy.isBoss) {
           enemy.fightTime = (enemy.fightTime || 0) + gameDt;
-          if (enemy.fightTime > BOSS_FATIGUE_AFTER) {
+          const tired = state.gameMode === 'sectors' ? SECTOR_FATIGUE : BOSS_FATIGUE;
+          if (enemy.fightTime > tired.after) {
             if (!enemy.fatigueAnnounced) { enemy.fatigueAnnounced = true; state.eventBanner = { text: 'boss_weak', t: 3 }; }
-            enemy.hp -= enemy.maxHp * BOSS_FATIGUE_RATE * gameDt;
+            enemy.hp -= enemy.maxHp * tired.rate * gameDt;
           }
         }
         updateBoss(state, enemy, gameDt, toPlayer);
@@ -1260,10 +1281,10 @@ function updateEnemies(state: GameState, gameDt: number): void {
     }
     enemy.pos.x += enemy.vel.x * gameDt; enemy.pos.y += enemy.vel.y * gameDt; enemy.vel.x *= 0.95; enemy.vel.y *= 0.95;
     // un nemico gia' distrutto in questo frame (da satelliti, spade, scudo...) non fa piu' danno da contatto
-    if (player.invincibleTimer <= 0 && enemy.hp > 0 && !(enemy as { __intangible?: boolean }).__intangible) {
+    if (player.invincibleTimer <= 0 && enemy.hp > 0 && !(enemy as { __intangible?: boolean }).__intangible && enemy.type !== 'star_thief') {
       const d = dist(player.pos, enemy.pos);
       if (d < player.radius + enemy.radius) {
-        if (player.shieldHits > 0) { player.shieldHits--; player.invincibleTimer = 0.5; shieldPulse(state); } else { const enemyDmg = Math.max(1, enemy.damage - player.armor); player.hp -= enemyDmg; player.invincibleTimer = 0.5; state.screenShake = 0.2; }
+        if (player.shieldHits > 0) { player.shieldHits--; player.invincibleTimer = 0.5; shieldPulse(state); } else { const enemyDmg = Math.max(1, enemy.damage - player.armor); player.hp -= enemyDmg; state.lastHitBy = enemy.type; player.invincibleTimer = 0.5; state.screenShake = 0.2; }
         spawnParticles(state, player.pos, '#ff0000', 3); playShoot('hit');
         const laserSwordsAbility = player.abilities.find(a => a.type === 'laser_swords');
         if (laserSwordsAbility && enemy.hp > 0) {
@@ -1365,9 +1386,12 @@ function updateProjectiles(state: GameState, gameDt: number): void {
       if (nextTarget) { const newAngle = angle(proj.pos, nextTarget.pos); const speed = Math.hypot(proj.vel.x, proj.vel.y); proj.vel.x = Math.cos(newAngle) * speed; proj.vel.y = Math.sin(newAngle) * speed; spawnParticles(state, proj.pos, proj.color, 8); playShoot('quantum_bounce'); } else { proj.lifetime = 0; }
     } else if (proj.piercing && proj.piercing > 0) { proj.piercing--; (proj.hitIds || (proj.hitIds = [])).push(enemy.id); if (proj.type === 'asteroid_frag') bounceFragment(state, proj, enemy); } else { proj.lifetime = 0; }
     break; } } }
-    if (!proj.fromPlayer && player.invincibleTimer <= 0) { const d = dist(proj.pos, player.pos); if (d < proj.radius + player.radius) { if (player.shieldHits > 0) { player.shieldHits--; proj.lifetime = 0; shieldPulse(state); } else { const projDmg = Math.max(1, proj.damage - player.armor); player.hp -= projDmg; player.invincibleTimer = 0.3; proj.lifetime = 0; spawnParticles(state, player.pos, '#ff0000', 2); if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; spawnParticles(state, player.pos, '#ffffff', 12); } } } }
+    if (!proj.fromPlayer && player.invincibleTimer <= 0) { const d = dist(proj.pos, player.pos); if (d < proj.radius + player.radius) { if (player.shieldHits > 0) { player.shieldHits--; proj.lifetime = 0; shieldPulse(state); } else { const projDmg = Math.max(1, proj.damage - player.armor); player.hp -= projDmg; if (proj.by) state.lastHitBy = proj.by; else blameBoss(state); player.invincibleTimer = 0.3; proj.lifetime = 0; spawnParticles(state, player.pos, '#ff0000', 2); if (player.hp <= 0 && player.hasRevive) { player.hp = player.maxHp * 0.5; player.hasRevive = false; player.dustReviveUsed = true; player.invincibleTimer = 2; spawnParticles(state, player.pos, '#ffffff', 12); } } } }
   }
 }
+
+/** Colpi del giocatore in volo, al massimo. */
+const MAX_SHOTS = 200;
 
 /** Secondi tra la morte dell'ultimo boss e la schermata di vittoria. */
 const ENDING_TIME = 2.7;
@@ -1425,6 +1449,9 @@ export function updateGame(state: GameState, dt: number): void {
   updatePlayerMovement(state, gameDt);
   processAbilities(state, gameDt);
   updateProbes(state, gameDt);
+  updateGadgets(state, gameDt);
+  if (state.endTimer === undefined) recallStragglers(state, gameDt);
+  if (state.endTimer === undefined && state.gameMode !== 'boss_rush') { specialArrivals(state, enemyRoom(state)); meetSpecials(state); }
   updateEnemies(state, gameDt);
   updateBossHazards(state, gameDt);
   enemyGrid.build(state.enemies);
@@ -1465,8 +1492,11 @@ export function updateGame(state: GameState, dt: number): void {
     applyPassiveAbilities(player);
     state.levelUpPending = true; state.levelUpChoices = generateLevelUpChoices(state);
   }
+  const born: Enemy[] = []; // schegge del Cristallo Vivo
   state.enemies = state.enemies.filter(e => {
+    if (e.gone) return false;
     if (e.hp <= 0) {
+      born.push(...specialDeath(state, e));
       spawnParticles(state, e.pos, e.color, 4); deathFx(state, e); spawnExpOrb(state, e.pos, e.expValue); state.kills++; state.currentKills = (state.currentKills || 0) + 1; playShoot('explosion');
       let coinsReward = e.isBoss ? 75 : e.type === 'guardian' ? 15 : e.type.includes('asteroid') ? 2 : 2;
       { const rawCoins = coinsReward * (1 + Math.max(0, state.wave - 1) * 0.05) * (1 + player.luckBonus + player.coinBonus); const whole = Math.floor(rawCoins); coinsReward = whole + (Math.random() < rawCoins - whole ? 1 : 0); }
@@ -1522,6 +1552,7 @@ export function updateGame(state: GameState, dt: number): void {
     }
     return true;
   });
+  if (born.length) state.enemies.push(...born);
   // pulizia sul posto: niente array nuovi a ogni frame (meno lavoro per il garbage collector, meno scatti)
   keepWhere(state.projectiles, p => p.lifetime > 0);
   keepWhere(state.particles, p => p.life > 0);
@@ -1571,7 +1602,9 @@ export function updateGame(state: GameState, dt: number): void {
   }
   // Limite di mostri: i nemici vivi non vengono MAI tolti (prima sparivano a decine all'improvviso);
   // quando si e' al limite semplicemente non ne arrivano di nuovi (vedi enemyRoom)
-  if (state.projectiles.length > 200) state.projectiles.splice(0, state.projectiles.length - 200);
+  // troppi colpi: spariscono i piu' vecchi del giocatore, mai quelli dei nemici e dei boss (prima si toglievano a caso di tutti)
+  let extra = -MAX_SHOTS; for (const p of state.projectiles) if (p.fromPlayer) extra++;
+  if (extra > 0) keepWhere(state.projectiles, p => !p.fromPlayer || extra-- <= 0);
   if (state.particles.length > 150) state.particles.splice(0, state.particles.length - 150);
   // troppi cristalli a terra: i piu' vecchi si fondono con altri (prima venivano cancellati e l'esperienza andava persa)
   while (state.expOrbs.length > 80) { const o = state.expOrbs.shift()!; const t = state.expOrbs[Math.floor(Math.random() * state.expOrbs.length)]; t.value += o.value; t.radius = Math.min(4 + t.value, 12); if (o.magnetized) t.magnetized = true; }
@@ -1597,7 +1630,7 @@ export function expForLevel(level: number): number {
 }
 
 function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
-  const activeTypes: AbilityType[] = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'probe_x', 'probe_y', 'prism_ray', 'arc_slash'];
+  const activeTypes: AbilityType[] = ['photon_gun', 'ion_gun', 'drone_swarm', 'gravity_waves', 'void_lance', 'cryo_lance', 'energy_shield', 'asteroid_fragment', 'antimatter_bomb', 'laser_swords', 'homing_laser', 'kinetic_darts', 'meteor', 'neutronium_boomerang', 'orbiting_satellites', 'plasma_flamethrower', 'gravity_field', 'corrosive_nebula', 'quantum_bounce', 'ion_storm', 'stellar_blackhole', 'probe_x', 'probe_y', 'prism_ray', 'arc_slash', 'volt_arc', 'star_mines', 'siege_turret', 'solar_beacon', 'edge_saw'];
   const passiveTypes: AbilityType[] = ['passive_fusion_core', 'passive_plating', 'passive_neutronium_heart', 'passive_regen_core', 'passive_void_tome', 'passive_stellar_candelabrum', 'passive_kinetic_accelerator', 'passive_quantum_binder', 'passive_molecular_replicator', 'passive_ionic_thrusters', 'passive_gravity_field', 'passive_stellar_fortune', 'passive_galactic_crown', 'passive_cosmic_dust', 'passive_quantum_reactor', 'passive_pulsar_heart', 'passive_galactic_coin'];
   const ownedAbilities = state.player.abilities;
   const activeAbilities = ownedAbilities.filter(a => !a.type.startsWith('passive_'));
@@ -1622,9 +1655,10 @@ function generateLevelUpChoices(state: GameState): LevelUpChoice[] {
   let fresh: AbilityType[] = [];
   if (canOfferActive || canOfferPassive) {
     const available = [...(canOfferActive ? activeTypes : []), ...(canOfferPassive ? passiveTypes : [])].filter(t => !ownedTypes.includes(t) && !banned.has(t));
-    // la rarita' decide l'ordine (le rare escono meno spesso), ma non elimina piu' le scelte
+    // la rarita' e' un peso: un potere da 50 esce la meta' delle volte di uno da 100. Prima si moltiplicava il peso per un
+    // numero a caso, e con piu' di 40 poteri in gara quelli da 70 in giu' non arrivavano praticamente mai tra i primi tre
     const luck = state.player.rarityBonus + state.player.luckBonus * 10;
-    fresh = available.map(type => { const info = getAbilityInfo(type); const rarity = (type === 'passive_quantum_reactor' && ownedTypes.includes('passive_pulsar_heart')) ? 100 : info.rarity; return { type, k: Math.random() * (rarity + luck) }; }).sort((x, y) => y.k - x.k).map(x => x.type);
+    fresh = available.map(type => { const info = getAbilityInfo(type); const rarity = (type === 'passive_quantum_reactor' && ownedTypes.includes('passive_pulsar_heart')) ? 100 : info.rarity; return { type, k: Math.log(1 - Math.random()) / (rarity + luck) }; }).sort((x, y) => y.k - x.k).map(x => x.type);
   }
   const upgradable = shuffle(ownedAbilities.filter(a => a.level < a.maxLevel && !banned.has(a.type)));
   const newPick = (t: AbilityType): LevelUpChoice => { const info = getAbilityInfo(t); return { type: 'ability', abilityType: t, name: info.name, description: info.description, icon: '🆕', color: info.color }; };
@@ -1851,6 +1885,8 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   drawCrates(ctx, state);
   drawDrones(ctx, state);
   drawGravityWaves(ctx, state.gravityWaves, state.time);
+  drawGadgetsGround(ctx, state, inView);
+  drawSpecialsGround(ctx, state, inView);
   drawFx(ctx, state, 'ground', inView, () => {});
   drawBossHazards(ctx, state, 'ground');
   // Ombre morbide sotto i nemici: li "appoggiano" sulla scena invece di sembrare incollati sullo sfondo
@@ -2073,7 +2109,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
       const fontSize = (dmgNum.isCrit ? 20 : 13) * pop;
       ctx.globalAlpha = Math.min(1, life * 2.2);
       ctx.font = `800 ${fontSize.toFixed(1)}px "Exo 2", system-ui, sans-serif`;
-      const txt = Math.floor(dmgNum.value).toString();
+      const txt = dmgNum.label || Math.floor(dmgNum.value).toString();
       ctx.lineWidth = dmgNum.isCrit ? 4 : 3; ctx.strokeStyle = 'rgba(6, 6, 20, 0.85)';
       ctx.strokeText(txt, dmgNum.pos.x, dmgNum.pos.y);
       ctx.fillStyle = dmgNum.isCrit ? '#ffd84a' : lightenColor(dmgNum.color);
@@ -2091,6 +2127,8 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.time);
   }
   drawProbes(ctx, state);
+  drawSpecialsTop(ctx, state);
+  drawGadgetsTop(ctx, state);
   drawEvolvedOverlays(ctx, state);
   const gravityFieldAbility = player.abilities.find(a => a.type === 'gravity_field');
   if (gravityFieldAbility) drawGravityField(ctx, player.pos, (150 + Math.min(powerLevel(gravityFieldAbility), 10) * 20) * (1 + player.areaBonus), gravityFieldAbility.color, state.time, !!state.lowFx);
@@ -2587,24 +2625,29 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       mini_sentinel: L5('SENTINELLA', 'SENTINEL', 'CENTINELA', 'SENTINELLE', '哨兵'), mini_hunter: L5('CACCIATORE', 'HUNTER', 'CAZADOR', 'CHASSEUR', '猎手'),
       mini_warden: L5('GUARDIANO', 'WARDEN', 'GUARDIÁN', 'GARDIEN', '守望者'), mini_reaper: L5('MIETITORE', 'REAPER', 'SEGADOR', 'FAUCHEUR', '收割者'),
     };
+    const foe = ev.text.startsWith('foe:') ? foeText(ev.text.slice(4), lang) : null;
     const isSwarm = ev.text === 'swarm';
     const isWeak = ev.text === 'boss_weak';
     const isRing = ev.text === 'ring';
-    const title = isRing ? L5('ACCERCHIATO!', 'SURROUNDED!', '¡RODEADO!', 'ENCERCLÉ !', '被包围了！') : isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
+    const title = foe ? foe.name : isRing ? L5('ACCERCHIATO!', 'SURROUNDED!', '¡RODEADO!', 'ENCERCLÉ !', '被包围了！') : isSwarm ? L5('SCIAME IN ARRIVO!', 'SWARM INCOMING!', '¡LLEGA UN ENJAMBRE!', 'ESSAIM EN APPROCHE !', '虫群来袭！')
       : isWeak ? L5('IL BOSS SI INDEBOLISCE!', 'THE BOSS IS WEAKENING!', '¡EL JEFE SE DEBILITA!', 'LE BOSS FAIBLIT !', '头目正在衰弱！')
       : L5('MINI BOSS', 'MINI BOSS', 'MINI JEFE', 'MINI BOSS', '小头目');
-    const sub = isRing ? L5('Apriti un varco prima che si chiudano', 'Break through before they close in', 'Abre un hueco antes de que se cierren', 'Perce le cercle avant qu’il se referme', '在包围圈合拢前杀出一条路') : christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
+    const sub = foe ? foe.tip : isRing ? L5('Apriti un varco prima che si chiudano', 'Break through before they close in', 'Abre un hueco antes de que se cierren', 'Perce le cercle avant qu’il se referme', '在包围圈合拢前杀出一条路') : christmasName(ev.text, lang) || (isSwarm ? L5('Tantissimi nemici deboli', 'Tons of weak enemies', 'Muchísimos enemigos débiles', "Plein d'ennemis faibles", '大量弱小敌人')
       : isWeak ? L5('Perde vita a ogni secondo', 'It loses health every second', 'Pierde vida cada segundo', 'Il perd de la vie chaque seconde', '每秒都在失去生命')
       : (MINI[ev.text] || ''));
-    const a2 = Math.min(1, ev.t * 1.5, (3 - ev.t) * 4);
+    const a2 = Math.min(1, ev.t * 1.5, ((ev.dur || 3) - ev.t) * 4);
     ctx.save(); ctx.globalAlpha = Math.max(0, a2); ctx.textAlign = 'center';
     const cy = height * 0.28;
     ctx.font = `900 ${Math.round(Math.min(width, 900) * 0.055)}px Orbitron, sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = isRing ? '#ff8a5c' : isSwarm ? '#7dff9a' : '#ffcf5a';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = foe ? '#9fd8ff' : isRing ? '#ff8a5c' : isSwarm ? '#7dff9a' : '#ffcf5a';
     ctx.shadowColor = ctx.fillStyle as string; ctx.shadowBlur = 18;
     ctx.strokeText(title, width / 2, cy); ctx.fillText(title, width / 2, cy);
     ctx.shadowBlur = 0; ctx.font = `800 ${Math.round(Math.min(width, 900) * 0.028)}px "Exo 2", sans-serif`; ctx.fillStyle = '#ffffff';
-    ctx.strokeText(sub, width / 2, cy + Math.min(width, 900) * 0.045); ctx.fillText(sub, width / 2, cy + Math.min(width, 900) * 0.045);
+    let lines = [sub], step = 0;
+    if (foe) { // spiegazione di un nemico nuovo: mai sotto i 15 px, a capo sui telefoni in verticale
+      const px = Math.max(15, Math.round(Math.min(width, 900) * 0.028)); ctx.font = `800 ${px}px "Exo 2", sans-serif`; step = px * 1.25; lines = wrapText(ctx, sub, width * 0.86);
+    }
+    lines.forEach((line, i) => { const y = cy + Math.min(width, 900) * 0.045 + (foe ? 6 : 0) + i * step; ctx.strokeText(line, width / 2, y); ctx.fillText(line, width / 2, y); });
     ctx.restore();
   }
   if (state.currentBossType && state.bossNameTimer > 0) {
@@ -2703,6 +2746,19 @@ function drawAbilityIcon(ctx: CanvasRenderingContext2D, type: string, color: str
 
 
 // Aiuti usati dal modulo dei boss
+/** Divide un testo in righe non piu' larghe di `max` (il cinese, senza spazi, si divide tra un carattere e l'altro). */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
+  const lines: string[] = []; let line = '';
+  for (const part of text.includes(' ') ? text.split(/(?<= )/) : [...text]) {
+    if (line && ctx.measureText((line + part).trimEnd()).width > max) { lines.push(line.trimEnd()); line = ''; }
+    line += part;
+  }
+  return line ? [...lines, line.trimEnd()] : lines;
+}
+
+/** Raggi, zone e colpi senza firma vengono dal boss in campo (o dal mini boss). */
+export function blameBoss(state: GameState): void { state.lastHitBy = (state.enemies.find(e => e.isBoss) || state.enemies.find(e => e.isMini))?.type ?? state.lastHitBy; }
+
 export { genId as newId, spawnParticles, shieldPulse, spawnDamageNumber };
 
 

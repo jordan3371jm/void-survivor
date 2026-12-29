@@ -65,5 +65,16 @@ describe('Settori', () => {
   it('i primi quattro settori cominciano con un boss abbordabile', () => {
     for (let i = 0; i < 4; i++) expect(['boss_borg_cube', 'boss_death_star'], `settore ${i + 1}`).toContain(SECTORS[i].bosses[0]);
   });
+  // Il boss finale durava circa 3 minuti: la missione ne dura 8. Dopo 45 secondi di scontro si indebolisce da solo.
+  it('nei Settori un boss non colpito si indebolisce dopo 45 secondi e finisce entro 3 minuti', () => {
+    const fight = (mode: 'sectors' | 'normal', secs: number) => withSeed(5, () => {
+      const s = E.createInitialState('starter', mode, 0); s.player.hp = s.player.maxHp = 1e9; s.player.abilities = []; s.waveTimer = 125; s.wave = 5; s.nextBossWave = 5;
+      let boss: GameState['enemies'][0] | undefined, t = 0;
+      for (let i = 0; i < 400 / DT; i++) { s.player.hp = 1e9; s.levelUpPending = false; s.chestPending = null; E.updateGame(s, DT); boss ||= s.enemies.find(e => e.isBoss); if (boss) { t += DT; s.enemies = [boss]; if (t >= secs) break; } }
+      return Math.max(0, boss!.hp / boss!.maxHp);
+    });
+    expect(fight('sectors', 43)).toBe(1); expect(fight('sectors', 80)).toBeLessThan(0.7); expect(fight('sectors', 180)).toBeLessThanOrEqual(0.01);
+    expect(fight('normal', 95)).toBe(1); // la Normale resta com'era
+  });
   it('ha un nome in tutte le lingue', () => { for (const l of ['it', 'en', 'es', 'fr', 'zh', 'pl']) expect(new Set(SECTORS.map((_, i) => sectorName(i, l))).size).toBe(8); });
 });

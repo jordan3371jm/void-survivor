@@ -25,6 +25,15 @@ describe('nemici gia\' ruotati', () => {
     const [, , w, , x] = c.calls[0]; expect(Math.abs(x + w / 2 - 300.4)).toBeLessThanOrEqual(1);
   });
   it('se il telefono butta via il foglio, lo ridisegna', () => { const c = ctx2d(), paint = vi.fn(); drawTurned(c, 'star_fish', 50, 0, paint); made[0].x.lost = true; drawTurned(c, 'star_fish', 50, 0, paint); expect(paint).toHaveBeenCalledTimes(2); expect(made.length).toBe(2); });
-  it('non tiene in memoria piu\' di 14 fogli', () => { const c = ctx2d(), paint = vi.fn(); for (let i = 0; i < 15; i++) drawTurned(c, 'star_fish', 40 + i, 0, paint); drawTurned(c, 'star_fish', 40, 0, paint); expect(paint).toHaveBeenCalledTimes(16); drawTurned(c, 'star_fish', 54, 0, paint); expect(paint).toHaveBeenCalledTimes(16); });
+  /** Alcuni fotogrammi con `types` tipi di nemici e `each` nemici per tipo. Ritorna quanti disegni sono stati rifatti nell'ultimo. */
+  const frames = (types: number, each: number, size: number, n = 6) => {
+    const c = ctx2d(), paint = vi.fn(); let last = 0, plain = 0;
+    for (let f = 0; f < n; f++) { paint.mockClear(); plain = 0; for (let i = 0; i < types * each; i++) if (!drawTurned(c, 'star_fish', size + (i % types), 0, paint)) plain++; last = paint.mock.calls.length; }
+    return { last, plain };
+  };
+  it('con 18 tipi di nemici insieme non rifa\' niente (prima, oltre 14, ridisegnava tutto a ogni fotogramma)', () => { expect(frames(18, 10, 40)).toEqual({ last: 0, plain: 0 }); });
+  it('se i tipi non ci stanno tutti, quelli in piu\' si disegnano nel modo normale invece di scacciarsi a vicenda', () => { const r = frames(30, 8, 40); expect(r.last).toBe(0); expect(r.plain).toBeGreaterThan(0); expect(r.plain).toBeLessThan(30 * 8 / 2); });
+  it('la memoria ha un tetto anche con immagini grandi', () => { frames(30, 8, 300); const kept = made.filter(k => k.width * k.height > 4).reduce((a, k) => a + k.width * k.height, 0); expect(kept).toBeLessThan(26e6); });
+  it('un tipo che non si vede piu\' lascia il posto ai nuovi', () => { frames(18, 10, 40); const c = ctx2d(); let ok = 0; for (let f = 0; f < 40; f++) for (let i = 0; i < 180; i++) if (drawTurned(c, 'void_worm', 70 + (i % 12), 0, () => {})) ok++; expect(ok / (40 * 180)).toBeGreaterThan(0.75); });
   it('se il disegno e\' gia\' ruotato rinuncia, e chi chiama fa nel modo normale', () => { expect(drawTurned(ctx2d({ a: 0.9, b: 0.4, c: -0.4, d: 0.9, e: 0, f: 0 }), 'star_fish', 50, 0, () => {})).toBe(false); });
 });

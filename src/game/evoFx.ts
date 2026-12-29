@@ -32,7 +32,7 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
   const rot = Math.atan2(proj.vel.y, proj.vel.x);
   const r = proj.radius;
   switch (proj.type) {
-    case 'homing_laser_beam': { // Siluri Protonici: siluro allungato con scia azzurra
+    case 'homing_laser_beam': { // Fulmini Cercatori: dardo allungato con scia azzurra
       trail(ctx, proj, '#5ecbff', 8);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = 'rgba(80,190,255,0.45)'; ctx.beginPath(); ctx.ellipse(-4, 0, r * 3, r * 1.6, 0, 0, TAU); ctx.fill();
@@ -40,7 +40,7 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(r * 1.2, 0, r * 0.6, 0, TAU); ctx.fill();
       ctx.restore(); return true;
     }
-    case 'photon_shot': { // Siluri Fotonici: sfera dorata con bagliore a stella
+    case 'photon_shot': { // Raffica di Luce: sfera dorata con bagliore a stella
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.globalCompositeOperation = 'lighter';
       glowDot(ctx, r * 1.8, '#ffd23d', 'rgba(255,140,0,0)');
       ctx.rotate(time * 4); ctx.strokeStyle = 'rgba(255,240,180,0.9)'; ctx.lineWidth = 2;
@@ -201,7 +201,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     }
     ctx.restore();
   }
-  // Pozze evolute: Sangue Acido (ribolle), Ordigno Big Bang (anelli di vita), Gargantua (disco dorato)
+  // Pozze evolute: Sangue Acido (ribolle), Ordigno Big Bang (anelli di vita), Mangialuce (disco dorato)
   for (const pool of state.nebulaPools) {
     if (!(pool as any).evo) continue;
     const a = Math.max(0, 1 - pool.lifetime / pool.maxLifetime); const { x, y } = pool.pos; const R = pool.radius;

@@ -76,6 +76,8 @@ export interface GlobalHighScore extends HighScore {
 export interface GameStore {
   /** riassunto della partita in corso: se la pagina si chiude viene accreditato alla riapertura (vedi openRun.ts) */
   openRun?: RunRecord;
+  /** nemici speciali gia' incontrati: la loro spiegazione non esce piu' */
+  seenFoes?: string[];
   /** acquisti permanenti gia' consegnati (pacchetto iniziale, x2 permanente): non vanno ridati */
   iapGranted?: string[];
   /** velocita' x2 comprata per sempre */

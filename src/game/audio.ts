@@ -402,6 +402,9 @@ const SHOOT_SOUNDS: Record<string, [string, number]> = {
   ion_storm: ['storm', 0.3], stellar_blackhole: ['blackhole', 0.36], probe_x: ['probe_x', 0.28], probe_y: ['probe_y', 0.28],
   antimatter_bomb: ['bomb', 0.34], orbiting_satellites: ['satellite', 0.2], asteroid_fragment: ['rock', 0.5], prism_ray: ['prism', 0.3],
   prism_split: ['prism_split', 0.14], arc_slash: ['arc', 0.28],
+  volt_arc: ['volt', 0.36], star_mines: ['mine_drop', 0.13], mine_blast: ['mine_blast', 0.4], siege_turret: ['turret_up', 0.3], turret_shot: ['turret_shot', 0.1],
+  sniper_aim: ['homing', 0.16], sniper_shot: ['lance', 0.3], nest_open: ['slime', 0.4],
+  edge_saw: ['saw', 0.24], saw_bounce: ['saw_bounce', 0.16],
   boss_charge: ['boss_charge', 0.4], boss_beam: ['boss_beam', 0.5], boss_roar: ['boss_roar', 0.45], boss_slam: ['boss_slam', 0.42],
   boss_bolt: ['boss_bolt', 0.24], acid: ['acid', 0.55],
 };
@@ -509,6 +512,7 @@ const HIT_SOUNDS: Record<string, HitDef> = {
   gravity_field: ['impact_b', 0.07, 0.9], corrosive_nebula: ['impact_c', 0.07, 0.8],
   quantum_bounce: ['impact_d', 0.08, 1.8], ion_storm: ['impact_d', 0.09, 1.2],
   stellar_blackhole: ['impact_b', 0.18, 0.5], probe_x: ['impact_a', 0.14, 1.0], probe_y: ['impact_a', 0.14, 0.9],
+  volt_arc: ['impact_d', 0.08, 1.9], star_mines: ['impact_a', 0.12, 0.7], siege_turret: ['impact_c', 0.07, 1.7], solar_beacon: ['impact_a', 0.07, 1.4], edge_saw: ['impact_c', 0.12, 1.1],
 };
 const lastHitAt: Record<string, number> = {};
 

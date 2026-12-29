@@ -9,6 +9,7 @@ import { plFromEn } from './game/pl';
 import { bulkBuy, bulkPrice, loadStore, saveStore, GameStore, upgradeAbilityAttack, getAbilityAttackBonus, getStatLevel, getStatMaxLevel, DiamondUpgradeType, CoinUpgradeType, createUserProfile, saveUserProfile, type UpgradeStat } from './game/store';
 import { shipBonusText } from './game/ships';
 import { flushStorage, STORAGE_LATE_EVENT } from './game/storage';
+import { choiceKeysBlocked } from './game/keys';
 import { creditRun, OPEN_RUN_EVERY_MS, recordRun, recoverRun, runScore, type RunRecord } from './game/openRun';
 import { playgama } from './game/playgame';
 import { trackRunStart, trackFrame, trackRunEnd, trackClosedRun, trackTutorial, trackPerfFrame } from './game/telemetry';
@@ -628,6 +629,7 @@ export default function App() {
       }
       engine.applyShipBonus(newState); // dopo negozio e 300 di vita: vale in tutte le modalita'
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
+      newState.metFoes = [...(s.seenFoes || [])] as typeof newState.metFoes;
 
       lastModeRef.current = mode; lastSectorRef.current = sector;
       runIdRef.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -913,10 +915,7 @@ export default function App() {
       if (!e.repeat && key === 'p') { togglePause(); return; }
       if (!e.repeat && key === 'o') { toggleAutoPlay(); return; }
       if (state.chestPending && !e.repeat && (key === 'enter' || key === ' ')) { closeChest(); return; }
-      // Appena compare il level up i tasti non scelgono nulla: S serve anche per muoversi (WASD) e un tocco
-      // dato per schivare nell'istante sbagliato saltava la scelta (o ne prendeva una con 1, 2, 3).
-      const levelUpFresh = performance.now() - levelUpAtRef.current < 450;
-      if (state.levelUpPending && levelUpFresh && ['r', 's', '1', '2', '3'].includes(key)) return;
+      if (choiceKeysBlocked(state, key, performance.now() - levelUpAtRef.current)) return; // level up appena comparso o coperto dallo scrigno
       if (state.levelUpPending && !e.repeat && key === 'r') { handleReroll(); return; }
       if (state.levelUpPending && !e.repeat && key === 's') { handleSkipLevelUp(); return; }
       if (state.levelUpPending && !e.repeat && ['1', '2', '3'].includes(key)) {
@@ -1783,7 +1782,7 @@ export default function App() {
                 </button>
               </div>
               {banishesLeft > 0 && (
-                <p className="vs-muted vs-small vs-levelup-hint"><Ban size={13} /> {L(lang, `Escludi un potere che non vuoi (${banishesLeft} rimasti)`, `Banish a power you don't want (${banishesLeft} left)`, `Excluye un poder que no quieras (quedan ${banishesLeft})`, `Bannis un pouvoir que tu ne veux pas (${banishesLeft} restants)`, `放逐不想要的能力（剩余${banishesLeft}次）`)}</p>
+                <p className="vs-muted vs-small vs-levelup-hint"><Ban size={13} /> {lang === 'pl' ? `Odrzuć moc, której nie chcesz (zostało ${banishesLeft})` : L(lang, `Escludi un potere che non vuoi (${banishesLeft} rimasti)`, `Banish a power you don't want (${banishesLeft} left)`, `Excluye un poder que no quieras (quedan ${banishesLeft})`, `Bannis un pouvoir que tu ne veux pas (${banishesLeft} restants)`, `放逐不想要的能力（剩余${banishesLeft}次）`)}</p>
               )}
             </div>
           </div>

@@ -31,9 +31,20 @@ export const EVOLUTIONS: Partial<Record<AbilityType, AbilityType>> = {
   probe_y: 'passive_galactic_coin',
   prism_ray: 'passive_molecular_replicator',
   arc_slash: 'passive_stellar_candelabrum',
+  volt_arc: 'passive_ionic_thrusters',
+  star_mines: 'passive_cosmic_dust',
+  siege_turret: 'passive_plating',
+  solar_beacon: 'passive_pulsar_heart',
+  edge_saw: 'passive_kinetic_accelerator',
 };
 
 let pid = 0;
+
+/**
+ * Numero di colpi da sparare quando il conto non e' intero (1,4 colpi = uno sicuro e un secondo quattro volte su dieci).
+ * Cosi' il Replicatore Molecolare serve dal primo livello anche alle armi da un colpo solo.
+ */
+export function copies(n: number): number { const whole = Math.floor(n + 1e-9), part = n - whole; return part > 1e-6 && Math.random() < part ? whole + 1 : whole; }
 
 /**
  * Livello di potenza di un'arma: quello che decide numero di colpi, area e portata. Un'arma evoluta mostra di nuovo

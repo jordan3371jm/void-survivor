@@ -39,7 +39,7 @@ const WRAITH_CYCLE = 3.4, WRAITH_SOLID = 2.5;
 
 const STEER: Partial<Record<EnemyType, Steer>> = {
   asteroid_small: glide(1.1, 1.12), asteroid_medium: glide(0.8, 1.12), asteroid_large: glide(0.6, 1.12),
-  star_raider: glide(1.9, 1.3),
+  star_raider: glide(1.9, 1.3), living_crystal: glide(0.9, 1.1), crystal_shard: glide(2.6, 1.05),
   drone_sentinel: weave(0.6, 2.4, 1.1), void_worm: weave(0.85, 2.6, 1.24), star_beetle: weave(0.35, 5, 1.04), parasite: weave(0.5, 4, 1.08),
   cosmic_squid: pulse(1.15), star_jelly: pulse(1.5),
   star_scorpion: flank(0.8, 1.25), star_fish: flank(0.6, 1.18),
@@ -95,6 +95,8 @@ export function frontGuard(e: Enemy, vx: number, vy: number): number {
 export interface EnemyPose { sx: number; sy: number; rot: number; alpha: number; /** direzione in cui guarda, se diversa dal giocatore */ face?: number }
 
 export function enemyPose(e: Enemy, time: number): EnemyPose | null {
+  // il Ladro guarda dove scappa, il Cecchino dove mira
+  if (e.sp && (e.type === 'star_thief' || (e.type === 'void_sniper' && e.sp.phase === 1))) return { sx: 1, sy: 1, rot: 0, alpha: 1, face: e.sp.a };
   const m = e.mv; if (!m || !STEER[e.type]) return null;
   const o: EnemyPose = { sx: 1, sy: 1, rot: 0, alpha: 1 }, t = m.clock + m.seed * 10;
   switch (e.type) {

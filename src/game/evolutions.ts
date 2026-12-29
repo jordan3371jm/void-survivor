@@ -6,8 +6,8 @@ type Names = [it: string, en: string, es: string, fr: string, zh: string, pl: st
 interface Evo { names: Names; color: string; }
 
 export const EVOLUTION_INFO: Partial<Record<AbilityType, Evo>> = {
-  homing_laser: { names: ['Siluri Protonici', 'Proton Torpedoes', 'Torpedos de Protones', 'Torpilles à Protons', '质子鱼雷', 'Torpedy protonowe'], color: '#5ecbff' },
-  photon_gun: { names: ['Siluri Fotonici', 'Photon Torpedoes', 'Torpedos de Fotones', 'Torpilles à Photons', '光子鱼雷', 'Torpedy fotonowe'], color: '#ffd23d' },
+  homing_laser: { names: ['Fulmini Cercatori', 'Seeker Bolts', 'Rayos Buscadores', 'Éclairs Chercheurs', '追踪光矢', 'Tropiące błyskawice'], color: '#5ecbff' },
+  photon_gun: { names: ['Raffica di Luce', 'Light Barrage', 'Ráfaga de Luz', 'Salve de Lumière', '光之弹幕', 'Świetlna salwa'], color: '#ffd23d' },
   ion_gun: { names: ["Cannone d'Assedio Ionico", 'Ion Siege Cannon', 'Cañón de Asedio Iónico', 'Canon de Siège Ionique', '离子攻城炮', 'Jonowe działo oblężnicze'], color: '#5ee7ff' },
   drone_swarm: { names: ["Sciame dell'Alveare", 'Hive Swarm', 'Enjambre de la Colmena', 'Essaim de la Ruche', '虫巢蜂群', 'Rój ula'], color: '#4dff88' },
   gravity_waves: { names: ['Onda di Singolarità', 'Singularity Wave', 'Onda de Singularidad', 'Onde de Singularité', '奇点波', 'Fala osobliwości'], color: '#b07bff' },
@@ -26,11 +26,16 @@ export const EVOLUTION_INFO: Partial<Record<AbilityType, Evo>> = {
   corrosive_nebula: { names: ['Sangue Acido', 'Acid Blood', 'Sangre Ácida', 'Sang Acide', '酸性之血', 'Kwasowa krew'], color: '#a6ff00' },
   quantum_bounce: { names: ['Motore del Caos', 'Chaos Drive', 'Motor del Caos', 'Moteur du Chaos', '混沌引擎', 'Napęd chaosu'], color: '#ff8af0' },
   ion_storm: { names: ['Fulmine del Vuoto', 'Void Lightning', 'Relámpago del Vacío', 'Éclair du Néant', '虚空闪电', 'Błyskawica pustki'], color: '#c48bff' },
-  stellar_blackhole: { names: ['Gargantua', 'Gargantua', 'Gargantúa', 'Gargantua', '卡冈图雅', 'Gargantua'], color: '#ffcf70' },
-  probe_x: { names: ['Squadrone Fenice', 'Phoenix Squadron', 'Escuadrón Fénix', 'Escadron Phénix', '凤凰中队', 'Eskadra feniks'], color: '#ffe9a8' },
+  stellar_blackhole: { names: ['Mangialuce', 'Light Eater', 'Devoraluz', 'Mangeur de Lumière', '噬光者', 'Pożeracz światła'], color: '#ffcf70' },
+  probe_x: { names: ['Stormo Dorato', 'Golden Flock', 'Bandada Dorada', 'Nuée Dorée', '金色鸟群', 'Złote stado'], color: '#ffe9a8' },
   prism_ray: { names: ['Cascata Spettrale', 'Spectrum Cascade', 'Cascada Espectral', 'Cascade Spectrale', '光谱瀑流', 'Kaskada widma'], color: '#ffd86b' },
   arc_slash: { names: ['Tempesta di Lame', 'Blade Tempest', 'Tempestad de Filos', 'Tempête de Lames', '刃之风暴', 'Burza ostrzy'], color: '#ffe066' },
-  probe_y: { names: ['Squadrone Ombra', 'Shadow Squadron', 'Escuadrón Sombra', 'Escadron Ombre', '暗影中队', 'Eskadra cienia'], color: '#a26bff' },
+  volt_arc: { names: ['Tempesta a Catena', 'Chain Storm', 'Tormenta en Cadena', 'Tempête en Chaîne', '连锁风暴', 'Burza łańcuchowa'], color: '#b7a2ff' },
+  star_mines: { names: ['Campo Nova', 'Nova Field', 'Campo Nova', 'Champ Nova', '新星雷区', 'Pole nowych'], color: '#ff8fd0' },
+  siege_turret: { names: ['Doppia Fortezza', 'Twin Fortress', 'Doble Fortaleza', 'Double Forteresse', '双子要塞', 'Podwójna forteca'], color: '#7dffd0' },
+  solar_beacon: { names: ['Alba Gemella', 'Twin Dawn', 'Alba Gemela', 'Aube Jumelle', '双生黎明', 'Bliźniaczy świt'], color: '#ffe27a' },
+  edge_saw: { names: ['Tritastelle', 'Star Shredder', 'Trituraestrellas', 'Broyeur d\'Étoiles', '碎星锯', 'Rozdzieracz gwiazd'], color: '#ffd766' },
+  probe_y: { names: ['Stormo Oscuro', 'Dark Flock', 'Bandada Oscura', 'Nuée Sombre', '暗影鸟群', 'Mroczne stado'], color: '#a26bff' },
 };
 
 const IDX: Record<string, number> = { it: 0, en: 1, es: 2, fr: 3, zh: 4, pl: 5 };
