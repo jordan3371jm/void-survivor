@@ -205,6 +205,12 @@ export function loadStore(): GameStore {
       if (parsed.settings?.speedMultiplier === 2 && !(parsed.settings.speedBoostTimer > 0) && !parsed.speedX2Owned && !(isItch && (parsed.userProfile?.totalBossesDefeated || 0) >= 8)) parsed.settings = { ...parsed.settings, speedMultiplier: (parsed.userProfile?.totalBossesDefeated || 0) >= 4 ? 1.5 : 1 };
       // la salute ora arriva al livello 500 (prima 200)
       if (parsed.upgrades?.maxHp && (parsed.upgrades.maxHp.maxLevel || 0) < 500) parsed.upgrades = { ...parsed.upgrades, maxHp: { ...parsed.upgrades.maxHp, maxLevel: 500 } };
+      // salvataggi vecchi, incompleti o rovinati: ogni pezzo mancante torna a un valore valido (senza la lista dei punteggi la fine della partita andava in errore)
+      for (const k of ['coins', 'diamonds', 'points'] as const) if (k in parsed && !Number.isFinite(parsed[k])) parsed[k] = 0;
+      if (!parsed.abilityAttackLevels || typeof parsed.abilityAttackLevels !== 'object') parsed.abilityAttackLevels = {};
+      if (!Array.isArray(parsed.globalLeaderboard)) parsed.globalLeaderboard = [];
+      if (parsed.userProfile && !Array.isArray(parsed.userProfile.highScores)) parsed.userProfile = { ...parsed.userProfile, highScores: [] };
+      if (!((parsed.currentShip ?? 'starter') in DEFAULT_STORE.ships)) parsed.currentShip = 'starter';
       return { ...DEFAULT_STORE, ...parsed, stats: { ...DEFAULT_STORE.stats, ...(parsed.stats || {}) }, settings: { ...DEFAULT_STORE.settings, ...(parsed.settings || {}) }, ships: { ...DEFAULT_STORE.ships, ...(parsed.ships || {}) }, upgrades: { ...DEFAULT_STORE.upgrades, ...(parsed.upgrades || {}) } };
     }
   } catch (e) { console.error('Failed to load store:', e); }
