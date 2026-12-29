@@ -2,6 +2,7 @@
 // Le armi normali restano disegnate come prima; qui si disegna solo cio' che cambia quando sono evolute.
 import type { GameState, Projectile, AbilityType } from './types';
 import { powerLevel } from './progression';
+import { drawGlow, noise, rgba } from './glow';
 
 const TAU = Math.PI * 2;
 
@@ -47,14 +48,14 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-r * 2.6, 0); ctx.lineTo(r * 2.6, 0); ctx.stroke(); }
       ctx.restore(); return true;
     }
-    case 'ion_shot': { // Cannone Ionico V-150: sfera ionica con scariche elettriche
+    case 'ion_shot': { // sfera ionica con scariche elettriche
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.globalCompositeOperation = 'lighter';
       glowDot(ctx, r * 1.7, '#5ee7ff', 'rgba(40,80,255,0)');
       ctx.strokeStyle = '#d6f7ff'; ctx.lineWidth = 1.6;
       for (let i = 0; i < 3; i++) { const a = time * 9 + i * 2.1; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); ctx.lineTo(Math.cos(a + 0.4) * r * 1.3, Math.sin(a + 0.4) * r * 1.3); ctx.lineTo(Math.cos(a - 0.2) * r * 2, Math.sin(a - 0.2) * r * 2); ctx.stroke(); }
       ctx.restore(); return true;
     }
-    case 'kinetic_dart': { // Blaster DL-44: dardi ambrati allungati (non rossi: si confondevano con i colpi dei nemici)
+    case 'kinetic_dart': { // dardi ambrati allungati (non rossi: si confondevano con i colpi dei nemici)
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(255,165,30,0.6)'; ctx.lineWidth = r * 2.6; ctx.beginPath(); ctx.moveTo(-r * 6, 0); ctx.lineTo(r * 2, 0); ctx.stroke();
       ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = r * 0.9; ctx.beginPath(); ctx.moveTo(-r * 5, 0); ctx.lineTo(r * 1.6, 0); ctx.stroke();
@@ -68,7 +69,7 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore(); return true;
     }
-    case 'boomerang_proj': { // Glaive di Krull: stella a cinque lame dorata che gira
+    case 'boomerang_proj': { // stella a cinque lame dorata che gira
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(time * 14); ctx.globalCompositeOperation = 'lighter';
       glowDot(ctx, r * 1.4, 'rgba(255,224,102,0.6)', 'rgba(255,180,0,0)');
       ctx.fillStyle = '#ffe066'; ctx.beginPath();
@@ -76,7 +77,7 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.closePath(); ctx.fill(); ctx.fillStyle = '#5a3d00'; ctx.beginPath(); ctx.arc(0, 0, r * 0.25, 0, TAU); ctx.fill();
       ctx.restore(); return true;
     }
-    case 'quantum_bounce_proj': { // Motore a Improbabilita' Infinita: forma che cambia colore e figura di continuo
+    case 'quantum_bounce_proj': { // forma che cambia colore e figura di continuo
       const hue = (time * 400 + proj.pos.x) % 360; const sides = 3 + Math.floor((time * 6 + proj.pos.y * 0.01) % 4);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(time * 8); ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `hsla(${hue},100%,65%,0.9)`; ctx.beginPath();
@@ -85,43 +86,62 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.strokeStyle = `hsla(${(hue + 180) % 360},100%,70%,0.9)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, TAU); ctx.stroke();
       ctx.restore(); return true;
     }
-    case 'meteor_proj': { // Colpo Starkiller: raggio rosso dal cielo con nucleo bianco
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createLinearGradient(proj.pos.x, proj.pos.y - 420, proj.pos.x, proj.pos.y);
-      g.addColorStop(0, 'rgba(255,40,0,0)'); g.addColorStop(1, 'rgba(255,90,30,0.85)');
-      ctx.fillStyle = g; ctx.fillRect(proj.pos.x - r * 0.7, proj.pos.y - 420, r * 1.4, 420);
-      ctx.translate(proj.pos.x, proj.pos.y); glowDot(ctx, r * 1.6, '#ff7a1a', 'rgba(255,0,0,0)');
+    case 'meteor_proj': { // Colpo Spezzastelle: colonna di fuoco affusolata; a terra il segno di dove cadra'
+      const left = Math.max(0, proj.lifetime - 0.5), ty = proj.pos.y + proj.vel.y * left, k = 1 - Math.min(1, left), x = proj.pos.x, y = proj.pos.y;
+      const r = Math.min(proj.radius, 42); // con tanti poteri cresceva fino a coprire mezzo schermo
+      const R = (proj.aoeRadius || 60) * (1.5 - 0.5 * k);
+      ctx.save(); ctx.strokeStyle = '#ff5a2a'; ctx.lineWidth = 3; ctx.globalAlpha = 0.3 + 0.5 * k;
+      ctx.beginPath(); ctx.ellipse(x, ty, R, R * 0.7, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, ty, R * 0.6, R * 0.42, 0, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) {
+        const w = r * (1.1 - i * 0.3), L = r * (15 - i * 3.5), wob = Math.sin(time * 26 + i * 2) * r * 0.3;
+        const g = ctx.createLinearGradient(x, y - L, x, y); g.addColorStop(0, 'rgba(255,30,60,0)'); g.addColorStop(0.6, i === 0 ? 'rgba(255,40,40,0.28)' : 'rgba(255,110,40,0.35)'); g.addColorStop(1, i === 2 ? 'rgba(255,245,215,0.95)' : 'rgba(255,90,30,0.7)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.7 + wob, y - L * 0.5, x + wob * 0.6, y - L); ctx.quadraticCurveTo(x + w * 0.7 + wob, y - L * 0.5, x + w, y); ctx.arc(x, y, w, 0, Math.PI); ctx.closePath(); ctx.fill();
+      }
+      ctx.translate(x, y); glowDot(ctx, r * 1.7, '#ff7a1a', 'rgba(255,0,0,0)');
       ctx.restore(); return true;
     }
-    case 'cryo_beam': { // Raggio di Carbonite: blocco di carbonite che brilla di ghiaccio
-      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(time * 2);
-      ctx.globalCompositeOperation = 'lighter'; glowDot(ctx, r * 1.4, 'rgba(120,200,255,0.45)', 'rgba(60,120,255,0)');
-      ctx.globalCompositeOperation = 'source-over'; const q = r * 0.55;
-      ctx.fillStyle = '#6b5a45'; ctx.fillRect(-q, -q, q * 2, q * 2);
-      ctx.fillStyle = 'rgba(168,240,255,0.55)'; ctx.fillRect(-q, -q, q * 2, q * 0.5);
-      ctx.strokeStyle = '#bfefff'; ctx.lineWidth = 1.5; ctx.strokeRect(-q, -q, q * 2, q * 2);
+    case 'cryo_beam': { // Raggio di Stasi Criogenica: grande fiocco di ghiaccio a due corone che lascia brina
+      trail(ctx, proj, '#8fe6ff', r * 0.9, 0.3);
+      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7; drawGlow(ctx, 0, 0, r * 2, '#58c8ff', false);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = 'round';
+      for (let ring = 0; ring < 2; ring++) {
+        ctx.save(); ctx.rotate((ring ? -1 : 1) * time * 2.4 + ring * 0.52); const L = r * (ring ? 0.85 : 1.4), w = r * (ring ? 0.2 : 0.24);
+        for (let i = 0; i < 6; i++) {
+          ctx.rotate(TAU / 6); ctx.fillStyle = ring ? '#ffffff' : i % 2 ? '#dff8ff' : '#7fd6ff'; ctx.strokeStyle = '#2f8fd0'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, L * 0.5); ctx.lineTo(0, L); ctx.lineTo(-w, L * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+          if (!ring) { ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-w * 1.5, L * 0.78); ctx.lineTo(0, L * 0.52); ctx.lineTo(w * 1.5, L * 0.78); ctx.stroke(); }
+        }
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.26, 0, TAU); ctx.fill();
       ctx.restore(); return true;
     }
-    case 'lightning_bolt': { // Fulmine della Forza: saetta viola frastagliata
+    case 'lightning_bolt': { // saetta viola frastagliata
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 3; ctx.beginPath();
       let x = proj.pos.x, y = proj.pos.y - 260; ctx.moveTo(x, y);
       for (let i = 0; i < 7; i++) { y += 260 / 7; x = proj.pos.x + (Math.random() - 0.5) * 30; ctx.lineTo(x, y); }
       ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
       ctx.restore(); return true;
     }
-    case 'void_lance': { // Batteria Phaser: due raggi gemelli rosa-arancio
+    case 'void_lance': { // due raggi gemelli rosa-arancio
       trail(ctx, proj, '#ff4fd8', 10, 0.55);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       for (const off of [-6, 6]) { ctx.strokeStyle = 'rgba(255,120,60,0.6)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-40, off); ctx.lineTo(30, off * 0.3); ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-34, off); ctx.lineTo(30, off * 0.3); ctx.stroke(); }
       glowDot(ctx, 12, '#ff4fd8', 'rgba(255,79,216,0)');
       ctx.restore(); return true;
     }
-    case 'flame_puff': { // Sun Crusher: fiamme azzurre e bianche, piu' calde del sole
-      const k = 1 - proj.lifetime / proj.maxLifetime;
-      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, 1 - k * k) * 0.85;
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#9fe8ff'); g.addColorStop(0.7, k < 0.6 ? '#ff9a2e' : '#5a2fff'); g.addColorStop(1, 'rgba(40,0,120,0)');
+    case 'flame_puff': { // Forgia Solare: fiamma di plasma, azzurra alla bocca e viola in punta. Trasparente: si vede chi brucia
+      const k = 1 - proj.lifetime / proj.maxLifetime, tint = k < 0.3 ? '#7fe0ff' : k < 0.65 ? '#4f8dff' : '#9a4dff';
+      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, 1 - k * k) * 0.38;
+      const g = ctx.createRadialGradient(r * 0.25, 0, 0, 0, 0, r);
+      g.addColorStop(0, k < 0.3 ? 'rgba(240,252,255,0.95)' : rgba(tint, 0.85)); g.addColorStop(0.4, rgba(tint, 0.55)); g.addColorStop(1, rgba('#3a1fd0', 0));
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+      // lingua di fuoco dentro la nuvola: da' il verso della fiamma
+      const n = noise(proj.id.length * 7 + proj.id.charCodeAt(proj.id.length - 1), Math.floor(time * 18)), h = r * (0.3 + 0.15 * n);
+      ctx.globalAlpha *= 0.55; ctx.fillStyle = rgba(k < 0.5 ? '#a9e8ff' : '#b07bff', 0.5); ctx.beginPath(); ctx.moveTo(-r * 0.75, 0); ctx.bezierCurveTo(-r * 0.4, -h * 1.5, r * 0.1, -h, r * (0.7 + 0.2 * n), 0); ctx.bezierCurveTo(r * 0.1, h, -r * 0.4, h * 1.5, -r * 0.75, 0); ctx.fill();
       ctx.restore(); return true;
     }
     default: return false;
@@ -133,15 +153,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   const p = state.player; const time = state.time;
   if (!p.abilities.some(a => a.evolved)) return;
   ctx.save();
-  // Sciame dell'Alveare: i droni diventano cubi verdi con la griglia
-  if (evolved(state, 'drone_swarm')) for (const d of state.drones) {
-    const s = d.radius * 1.5; ctx.save(); ctx.translate(d.pos.x, d.pos.y); ctx.rotate(time * 1.5);
-    ctx.fillStyle = 'rgba(20,60,30,0.95)'; ctx.fillRect(-s, -s, s * 2, s * 2);
-    ctx.strokeStyle = '#4dff88'; ctx.lineWidth = 1.5; ctx.strokeRect(-s, -s, s * 2, s * 2);
-    ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.moveTo(0, -s); ctx.lineTo(0, s); ctx.stroke();
-    ctx.restore();
-  }
-  // Onda Interdictor: doppio anello con raggi che bloccano lo spazio
+  // doppio anello con raggi che bloccano lo spazio
   if (evolved(state, 'gravity_waves')) for (const w of state.gravityWaves) {
     const a = 1 - w.lifetime / w.maxLifetime; ctx.globalAlpha = a * 0.8; ctx.strokeStyle = '#b07bff'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(w.pos.x, w.pos.y, w.radius, 0, TAU); ctx.stroke();
@@ -159,7 +171,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.restore();
   }
-  // Anello Halo: un anello luminoso continuo unisce i satelliti
+  // un anello luminoso continuo unisce i satelliti
   const sat = p.abilities.find(a => a.type === 'orbiting_satellites' && a.evolved);
   if (sat) {
     const d = Math.min((70 + powerLevel(sat) * 10) * (1 + p.areaBonus), 200);
@@ -190,12 +202,12 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
     ctx.restore();
   }
-  // Fulmine della Forza: saette dalla nave verso le zone colpite
+  // saette dalla nave verso le zone colpite
   if (evolved(state, 'ion_storm')) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const h of state.stormHitboxes) {
       if (h.lifetime > 0.35) continue;
-      ctx.globalAlpha = 1 - h.lifetime / 0.35; ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y);
+      ctx.globalAlpha = (1 - h.lifetime / 0.35) * Math.min(1, 3 / Math.sqrt(state.stormHitboxes.length)); ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y);
       for (let i = 1; i <= 6; i++) { const k = i / 6; ctx.lineTo(p.pos.x + (h.pos.x - p.pos.x) * k + (i < 6 ? (Math.random() - 0.5) * 26 : 0), p.pos.y + (h.pos.y - p.pos.y) * k + (i < 6 ? (Math.random() - 0.5) * 26 : 0)); }
       ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
     }
@@ -213,9 +225,9 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
       ctx.beginPath(); ctx.ellipse(x, y, R * 0.75, R * 0.16, 0, 0, TAU); ctx.stroke();
       ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, R * 0.3, 0, TAU); ctx.stroke();
     } else if (!pool.kind) {
-      ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#c6ff3a';
-      for (let i = 0; i < 5; i++) { const an = i * 1.7 + pool.id.length; const rr = R * 0.6 * ((time * 0.8 + i * 0.21) % 1); ctx.beginPath(); ctx.arc(x + Math.cos(an) * R * 0.5, y + Math.sin(an) * R * 0.5 - rr * 0.3, 2 + rr * 0.08, 0, TAU); ctx.fill(); }
-      ctx.strokeStyle = '#a6ff00'; ctx.lineWidth = 2; ctx.globalAlpha = a * 0.6; ctx.beginPath(); ctx.arc(x, y, R * 0.95, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = a * 0.5; ctx.fillStyle = '#c6ff3a';
+      for (let i = 0; i < 2; i++) { const an = i * 1.7 + pool.id.length; const rr = R * 0.6 * ((time * 0.8 + i * 0.21) % 1); ctx.beginPath(); ctx.arc(x + Math.cos(an) * R * 0.5, y + Math.sin(an) * R * 0.5 - rr * 0.3, 2 + rr * 0.08, 0, TAU); ctx.fill(); }
+      ctx.strokeStyle = '#a6ff00'; ctx.lineWidth = 1.5; ctx.globalAlpha = a * 0.28; ctx.beginPath(); ctx.arc(x, y, R * 0.95, 0, TAU); ctx.stroke();
     }
     ctx.restore();
   }

@@ -136,10 +136,10 @@ export function drawProbes(ctx: CanvasRenderingContext2D, state: GameState): voi
   for (const bl of blasts(state)) {
     const k = bl.t / 0.35; const st = STYLE[bl.type];
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 1 - k;
-    ctx.fillStyle = `rgba(${st.glow}, 0.35)`; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.5 + k * 0.6), 0, TAU); ctx.fill();
+    ctx.globalAlpha = (1 - k) * 0.6;
+    ctx.fillStyle = `rgba(${st.glow}, 0.22)`; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.5 + k * 0.6), 0, TAU); ctx.fill();
     ctx.strokeStyle = st.core; ctx.lineWidth = 3 * (1 - k) + 1; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.4 + k * 0.75), 0, TAU); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - k * 2.5); ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * 0.3, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - k * 2.5) * 0.55; ctx.beginPath(); ctx.arc(bl.x, bl.y, Math.min(16, bl.r * 0.2), 0, TAU); ctx.fill();
     ctx.restore();
   }
   for (const b of bombs(state)) {

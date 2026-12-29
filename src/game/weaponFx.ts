@@ -83,6 +83,7 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.translate(x, y); ctx.rotate(time * 6 + seed); rock(ctx, r * 1.15, seed, '#b98a5a');
       break;
     case 'meteor_proj': { // meteora infuocata; a terra il segno di dove cadra'
+      const r = Math.min(proj.radius, 40); // con tanti poteri cresceva fino a coprire mezzo schermo
       const left = Math.max(0, proj.lifetime - 0.5), ty = y + proj.vel.y * left, k = 1 - Math.min(1, left);
       ctx.globalAlpha = 0.25 + 0.5 * k; ctx.strokeStyle = c; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(x, ty, (proj.aoeRadius || 60) * (1.5 - 0.5 * k), (proj.aoeRadius || 60) * (1.5 - 0.5 * k) * 0.7, 0, 0, TAU); ctx.stroke();
@@ -90,7 +91,7 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
       for (let i = 0; i < 3; i++) {
         const w = r * (1.15 - i * 0.28), L = r * (8 - i * 1.8), wob = Math.sin(time * 30 + i * 2) * r * 0.35;
         const g = ctx.createLinearGradient(x, y - L, x, y); g.addColorStop(0, rgba(c, 0)); g.addColorStop(1, i === 0 ? rgba('#ff4a14', 0.6) : i === 1 ? rgba('#ff9a2e', 0.75) : 'rgba(255,240,190,0.9)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.8 + wob, y - L * 0.5, x + wob, y - L); ctx.quadraticCurveTo(x + w * 0.8 + wob, y - L * 0.5, x + w, y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.8 + wob, y - L * 0.5, x + wob, y - L); ctx.quadraticCurveTo(x + w * 0.8 + wob, y - L * 0.5, x + w, y); ctx.arc(x, y, w, 0, Math.PI); ctx.closePath(); ctx.fill();
       }
       drawGlow(ctx, x, y, r * 2.2, '#ff7a1a'); ctx.globalCompositeOperation = 'source-over'; ctx.translate(x, y); ctx.rotate(time * 5); rock(ctx, r * 0.95, seed, '#9a4a22');
       ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.2); ctx.lineTo(0, r * 0.1); ctx.lineTo(r * 0.2, r * 0.6); ctx.moveTo(0, r * 0.1); ctx.lineTo(r * 0.5, -r * 0.3); ctx.stroke();
@@ -154,7 +155,21 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
 
 /** Droni: piccoli caccia con motore acceso e una scarica verso il nemico che stanno colpendo. */
 export function drawDrones(ctx: Ctx, state: GameState): void {
-  const time = state.time;
+  const time = state.time, hive = state.player.abilities.some(a => a.type === 'drone_swarm' && a.evolved);
+  // Sciame dell'Alveare: ogni drone e' una cella d'ambra con ali che battono e pungiglione
+  const bee = (d: Drone) => {
+    const r = d.radius * 1.3, beat = Math.sin(time * 55 + d.angle * 3);
+    ctx.save(); ctx.translate(d.pos.x, d.pos.y); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5; drawGlow(ctx, 0, 0, r * 2, '#ffb52e', false);
+    ctx.rotate(d.angle); ctx.globalAlpha = 0.45; ctx.fillStyle = '#d8f2ff';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(-r * 0.25, s * r * 1.05, r * 0.42, r * (0.75 + 0.25 * beat), s * 0.35, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = 'round';
+    ctx.fillStyle = '#ffd98a'; poly(ctx, [-r * 0.8, -r * 0.22, -r * 1.55, 0, -r * 0.8, r * 0.22]); ctx.fill();
+    ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath();
+    ctx.fillStyle = '#f0a020'; ctx.fill(); ctx.strokeStyle = '#5a3208'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.strokeStyle = '#4a2a08'; ctx.lineWidth = r * 0.24; ctx.beginPath(); ctx.moveTo(-r * 0.45, -r * 0.66); ctx.lineTo(-r * 0.45, r * 0.66); ctx.moveTo(r * 0.1, -r * 0.76); ctx.lineTo(r * 0.1, r * 0.76); ctx.stroke();
+    ctx.fillStyle = '#fff4c8'; ctx.beginPath(); ctx.arc(r * 0.58, 0, r * 0.2, 0, TAU); ctx.fill();
+    ctx.restore();
+  };
   const hull = (d: Drone) => {
     const r = d.radius * 1.35, fl = 0.7 + 0.3 * Math.sin(time * 40 + d.angle);
     ctx.save(); ctx.translate(d.pos.x, d.pos.y);
@@ -173,7 +188,7 @@ export function drawDrones(ctx: Ctx, state: GameState): void {
       boltPath(ctx, d.pos.x, d.pos.y, e.pos.x, e.pos.y, 9, Math.floor(time * 20) + d.angle, 5); ctx.strokeStyle = d.color; ctx.lineWidth = 3; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
       ctx.restore();
     }
-    hull(d);
+    if (hive) bee(d); else hull(d);
   }
 }
 
@@ -232,29 +247,34 @@ export function drawPool(ctx: Ctx, pool: NebulaPool, state: GameState): void {
     const p = (time * 1.4 + seed) % 1; ctx.globalAlpha = fade * (1 - p) * 0.55; ctx.strokeStyle = shade(c, 0.4); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, rr * p, 0, TAU); ctx.stroke();
   } else {
     const grow = Math.min(1, t * 5), r = R * grow;
-    ctx.globalAlpha = 0.72 * fade; const g = ctx.createRadialGradient(x, y, 0, x, y, r + 1);
+    const evo = (pool as { evo?: boolean }).evo; // evolute: tante e una sull'altra, piu' leggere per non nascondere chi c'e' sotto
+    ctx.globalAlpha = (evo ? 0.24 : 0.55) * fade; const g = ctx.createRadialGradient(x, y, 0, x, y, r + 1);
     g.addColorStop(0, rgba(shade(c, 0.25), 0.55)); g.addColorStop(0.6, rgba(shade(c, -0.25), 0.55)); g.addColorStop(1, rgba(shade(c, -0.6), 0.35));
     ctx.fillStyle = g; blob(ctx, x, y, r, seed, time); ctx.fill(); ctx.strokeStyle = rgba(shade(c, 0.3), 0.7); ctx.lineWidth = 2; ctx.stroke();
     // bolle che salgono e scoppiano
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 5; i++) { const q = (time * (0.7 + 0.3 * noise(seed, i)) + noise(seed, i + 9)) % 1, a = noise(seed, i + 3) * TAU, d = r * 0.65 * noise(seed, i + 6), s = (2 + 5 * noise(seed, i + 12)) * (0.4 + q); ctx.globalAlpha = fade * (q < 0.8 ? 0.75 : (1 - q) * 3.5); ctx.strokeStyle = shade(c, 0.5); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d - q * 7, s, 0, TAU); ctx.stroke(); }
+    for (let i = 0; i < (evo ? 2 : 5); i++) { const q = (time * (0.7 + 0.3 * noise(seed, i)) + noise(seed, i + 9)) % 1, a = noise(seed, i + 3) * TAU, d = r * 0.65 * noise(seed, i + 6), s = (2 + 5 * noise(seed, i + 12)) * (0.4 + q); ctx.globalAlpha = fade * (q < 0.8 ? 0.75 : (1 - q) * 3.5); ctx.strokeStyle = shade(c, 0.5); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d - q * 7, s, 0, TAU); ctx.stroke(); }
   }
   ctx.restore();
 }
 
 /** Zona della Tempesta Ionica: suolo elettrificato con scariche che saltano da un punto all'altro. */
-export function drawStormZone(ctx: Ctx, z: StormHitbox, time: number): void {
+export function drawStormZone(ctx: Ctx, z: StormHitbox, time: number, layer: 'ground' | 'top', count = 1): void {
   const a = Math.min(1, (z.maxLifetime - z.lifetime) / 0.4), { x, y } = z.pos, R = z.radius, seed = seedOf(z.id), f = Math.floor(time * 13) + seed;
+  const soft = Math.min(1, 2.4 / Math.sqrt(count || 1)); // tante zone una sull'altra: ognuna piu' leggera, o diventa tutto bianco
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.globalAlpha = a * 0.45; drawGlow(ctx, x, y, R * 1.15, z.color, false);
-  // bordo della zona: archi che girano, cosi' si capisce fin dove colpisce
-  ctx.strokeStyle = shade(z.color, 0.3); ctx.lineWidth = 1.6; ctx.globalAlpha = a * 0.55;
-  for (let i = 0; i < 3; i++) { const st = z.rotation + i * TAU / 3; ctx.beginPath(); ctx.arc(x, y, R, st, st + 1.2); ctx.stroke(); }
-  if (z.lifetime < 0.22) { ctx.globalAlpha = 1 - z.lifetime / 0.22; drawGlow(ctx, x, y, R * 1.8, z.color); }
-  for (let i = 0; i < 2; i++) {
+  if (layer === 'ground') {
+    ctx.globalAlpha = a * 0.3 * soft; drawGlow(ctx, x, y, R * 1.15, z.color, false);
+    if (z.lifetime < 0.16) { ctx.globalAlpha = 0.6 * soft * (1 - z.lifetime / 0.16); drawGlow(ctx, x, y, R * 1.15, z.color); }
+    // bordo della zona: archi che girano, cosi' si capisce fin dove colpisce
+    ctx.strokeStyle = shade(z.color, 0.3); ctx.lineWidth = 1.6; ctx.globalAlpha = a * 0.55 * soft;
+    for (let i = 0; i < 3; i++) { const st = z.rotation + i * TAU / 3; ctx.beginPath(); ctx.arc(x, y, R, st, st + 1.2); ctx.stroke(); }
+    ctx.restore(); return;
+  }
+  for (let i = 0; i < (soft < 0.7 ? 1 : 2); i++) {
     const p = noise(f, i) * TAU, q = p + 1.4 + 1.6 * noise(f, i + 4);
     boltPath(ctx, x + Math.cos(p) * R * 0.9, y + Math.sin(p) * R * 0.9, x + Math.cos(q) * R * 0.9, y + Math.sin(q) * R * 0.9, R * 0.3, f + i, 6);
-    ctx.globalAlpha = a * 0.4; ctx.strokeStyle = z.color; ctx.lineWidth = 3.5; ctx.stroke(); ctx.globalAlpha = a * 0.9; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.globalAlpha = a * 0.4 * soft; ctx.strokeStyle = z.color; ctx.lineWidth = 3.5; ctx.stroke(); ctx.globalAlpha = a * 0.85 * soft; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
   }
   ctx.restore();
 }
