@@ -6,7 +6,7 @@ import type { GameState } from './types';
 import type { RunRecord } from './openRun';
 import { storageGetItem, storageSetItem } from './storage';
 
-export const GAME_VERSION = '1.22.2';
+export const GAME_VERSION = '1.22.3';
 const TIME_MILESTONES = [180, 300, 600]; // 3, 5 e 10 minuti di partita
 
 function send(name: string, data?: Record<string, string | number | boolean>): void {
@@ -66,10 +66,14 @@ export function trackTutorial(completed: boolean, step: number): void {
 
 // --- performance_sample: un campione aggregato ogni ~30 s di gioco attivo e visibile ---
 let frames: number[] = []; let windowStart = 0; let activeMs = 0;
+// Il primo fotogramma dopo un cambio di scheda dura quanto l'assenza: non e' uno scatto del gioco e falserebbe la misura
+let returning = false;
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => { returning = true; });
 export function trackPerfFrame(frameMs: number, active: boolean): void {
   const now = performance.now();
   if (!windowStart) windowStart = now;
-  if (active && !document.hidden && frameMs > 0 && frameMs < 5000) { frames.push(frameMs); activeMs += frameMs; }
+  const skip = returning && !document.hidden; if (skip) returning = false;
+  if (active && !skip && !document.hidden && frameMs > 0 && frameMs < 5000) { frames.push(frameMs); activeMs += frameMs; }
   if (now - windowStart < 30000) return;
   if (frames.length >= 30) {
     const s = [...frames].sort((a, b) => a - b); const q = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))];

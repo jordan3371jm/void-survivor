@@ -187,8 +187,8 @@ function updateBeacon(state: GameState, a: Ability, g: Gadgets, dt: number): voi
     for (const e of state.enemies) {
       const dx = e.pos.x - p.pos.x, dy = e.pos.y - p.pos.y, along = dx * c + dy * s;
       if (along < 0 || along > g.beamLen + e.radius || Math.abs(dy * c - dx * s) > g.beamHalf + e.radius || !ready(e)) continue;
-      if (state.time - (g.beamHits.get(e.id) ?? -9) < again) continue;
-      g.beamHits.set(e.id, state.time); strike(state, e, dmg, a.color, 'solar_beacon'); addFx(state, 'hit', e.pos.x, e.pos.y, { color: a.color, size: 11, angle: q });
+      if (state.waveTimer - (g.beamHits.get(e.id) ?? -9) < again) continue;
+      g.beamHits.set(e.id, state.waveTimer); strike(state, e, dmg, a.color, 'solar_beacon'); addFx(state, 'hit', e.pos.x, e.pos.y, { color: a.color, size: 11, angle: q });
     }
     // Alba Gemella: i raggi bruciano i proiettili nemici che incontrano (non le armi pesanti dei boss)
     if (a.evolved) for (const pr of state.projectiles) {

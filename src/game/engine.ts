@@ -354,6 +354,49 @@ function drawNebulaBackground(ctx: CanvasRenderingContext2D, camera: { x: number
 
 preloadSprites();
 
+/** Copia un canvas in uno di un solo punto: il browser esegue subito i disegni rimasti in sospeso, invece che nel primo fotogramma in cui serve. */
+let scratch: CanvasRenderingContext2D | null = null;
+function settle(d: Drawable): void {
+  scratch ||= makeCanvas(1, 1)?.getContext('2d') || null;
+  try { scratch?.drawImage(d, 0, 0, 1, 1); } catch { /* solo un anticipo: se non riesce si disegna al momento */ }
+}
+
+/** Contorno luminoso e copie ridotte di ogni immagine, pronti prima che servano (altrimenti ogni nemico nuovo costava uno scatto). */
+export function spriteJobs(): { path: string; rim?: string }[] {
+  const seen = new Set<string>(), jobs: { path: string; rim?: string }[] = [];
+  for (const [type, d] of Object.entries(SPRITE_DEFS)) {
+    if (!d || d.file.endsWith('.svg')) continue;
+    const path = `${d.file.startsWith('boss_') ? 'bosses' : 'enemies'}/${d.file}.webp`, rim = RIM[type as EnemyType], key = path + (rim || '');
+    if (!seen.has(key)) { seen.add(key); jobs.push({ path, rim }); }
+  }
+  return jobs.sort((a, b) => Number(a.path.startsWith('bosses')) - Number(b.path.startsWith('bosses')));
+}
+/** Prepara le immagini una alla volta, solo nei momenti liberi del browser. Ritorna quante ne ha preparate. */
+export async function warmSprites(idle: () => Promise<void>): Promise<number> {
+  if (typeof Image === 'undefined' || typeof document === 'undefined') return 0;
+  let done = 0;
+  for (const { path, rim } of spriteJobs()) {
+    loadImage(path); const img = spriteCache[path];
+    try { await img.decode(); } catch { continue; } // non arrivata: si disegnera' quando c'e'
+    await idle();
+    const full = (rim && rimmed(img, rim)) || img; settle(mipFor(full, 1)); if (rim) settle(full); done++;
+  }
+  return done;
+}
+
+/**
+ * Prepara la partita prima di mostrarla: aspetta (al massimo un secondo) le immagini piu' grandi e disegna il primo fotogramma fuori
+ * dallo schermo. Prima succedeva tutto a schermo gia' aperto: qualche fotogramma vuoto e uno scatto di mezzo secondo sui computer lenti.
+ */
+export async function prepareRun(state: GameState, width: number, height: number, dpr: number, lang: string, maxWait = 1000): Promise<void> {
+  if (typeof Image === 'undefined' || typeof document === 'undefined') return;
+  const files = [state.gameMode === 'christmas' ? 'stage/xmas_nebula.webp' : 'bg_nebula.webp', `ships/${assetName(state.player.currentShip)}.webp`];
+  const ready = files.map(f => { loadImage(f); return spriteCache[f].decode().catch(() => {}); });
+  await Promise.race([Promise.all(ready), new Promise(r => setTimeout(r, maxWait))]);
+  const c = makeCanvas(width * dpr, height * dpr), cx = c?.getContext('2d'); if (!c || !cx) return;
+  cx.scale(dpr, dpr); renderGame(cx, state, width, height, lang); settle(c);
+}
+
 /**
  * Seconda arma iniziale di alcune navi (la scheda nell'hangar la mostra: campo extra in ui/catalog.ts).
  * Slitta Cometa: il gelo e le bombe-regalo. Nave Scudo: lo scudo da solo non fa danni, quindi senza
@@ -792,7 +835,7 @@ function processAbilities(state: GameState, dt: number): void {
     const satRadius = 25 * (1 + player.areaBonus); // area di contatto (come le Spade Laser)
     const satPositions: Vector2[] = [];
     for (let i = 0; i < satCount; i++) {
-      const ang = (state.time * rotationSpeed) + (i * Math.PI * 2 / satCount);
+      const ang = (state.waveTimer * rotationSpeed) + (i * Math.PI * 2 / satCount);
       satPositions.push({ x: player.pos.x + Math.cos(ang) * satDistance, y: player.pos.y + Math.sin(ang) * satDistance });
     }
     // Ogni nemico subisce al massimo un colpo per frame, anche se tocca piu' satelliti:
@@ -1023,7 +1066,7 @@ function spawnMini(state: GameState, type: EnemyType, hp?: number): void {
 
 /** Primi due minuti: vedi OPENING in waves.ts. */
 function updateOpening(state: GameState, firstMini: EnemyType, miniHp: number): void {
-  for (let step = OPENING[state.openingStep || 0]; step && state.time >= step.at; step = OPENING[state.openingStep]) {
+  for (let step = OPENING[state.openingStep || 0]; step && state.waveTimer >= step.at; step = OPENING[state.openingStep]) {
     state.openingStep = (state.openingStep || 0) + 1;
     const a = Math.random() * Math.PI * 2;
     if (step.kind === 'mini') spawnMini(state, firstMini, miniHp);
@@ -1034,7 +1077,7 @@ function updateOpening(state: GameState, firstMini: EnemyType, miniHp: number): 
       for (let i = 0; i < step.n; i++) { const e = spawnEnemy(state, types[i % types.length]), b = a + (i + Math.random() * 0.5) / step.n * Math.PI * 2; e.pos = { x: state.player.pos.x + Math.cos(b) * R, y: state.player.pos.y + Math.sin(b) * R }; state.enemies.push(e); }
     } else {
       const groups = step.kind === 'swarm' ? 3 : 1;
-      for (let g = 0; g < groups; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 1.6, a: a + g * 0.9, n: Math.round(step.n / groups) }];
+      for (let g = 0; g < groups; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.waveTimer + g * 1.6, a: a + g * 0.9, n: Math.round(step.n / groups) }];
       if (step.kind === 'swarm') { state.eventBanner = { text: 'swarm', t: 3 }; playShoot('boss_roar'); }
     }
   }
@@ -1043,8 +1086,8 @@ function updateOpening(state: GameState, firstMini: EnemyType, miniHp: number): 
 /** Gli sciami arrivano a gruppi compatti da una direzione. */
 function arriveSwarms(state: GameState, type: EnemyType): void {
   if (!state.pendingSwarms?.length) return;
-  const ready = state.pendingSwarms.filter(s => state.time >= s.at);
-  state.pendingSwarms = state.pendingSwarms.filter(s => state.time < s.at);
+  const ready = state.pendingSwarms.filter(s => state.waveTimer >= s.at);
+  state.pendingSwarms = state.pendingSwarms.filter(s => state.waveTimer < s.at);
   for (const s of ready) {
     const dist0 = 650 + Math.random() * 100;
     const cx = state.player.pos.x + Math.cos(s.a) * dist0, cy = state.player.pos.y + Math.sin(s.a) * dist0;
@@ -1102,9 +1145,9 @@ function updateSpawns(state: GameState, gameDt: number): void {
     const curseSpawn = 1 + Math.max(0, state.player.curseLevel) / 100;
     // Durante un boss arrivano il 70% di nemici in meno: lo scontro col boss resta al centro della scena
     // piu' si va avanti di ondata piu' nemici arrivano (prima il ritmo si fermava a 8 al secondo dopo 2 minuti)
-    const spawnRate = Math.min(1 + state.time / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * (1 + postBossStep(state) * 0.2) * curseSpawn * (state.bossActive ? 0.3 : 1);
+    const spawnRate = Math.min(1 + state.waveTimer / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * (1 + postBossStep(state) * 0.2) * curseSpawn * (state.bossActive ? 0.3 : 1);
     if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
-      const types = enemyPool(state.time, state.wave);
+      const types = enemyPool(state.waveTimer, state.wave);
       const type = types[Math.floor(Math.random() * types.length)];
       if (type === 'swarm') { for (let i = 0; i < Math.min(Math.round(5 * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, 'swarm')); }
       else {
@@ -1112,7 +1155,7 @@ function updateSpawns(state: GameState, gameDt: number): void {
         const copies = 1 + Math.floor(extra) + (Math.random() < extra - Math.floor(extra) ? 1 : 0) + (state.wave >= 8 && Math.random() < Math.min(0.6, (state.wave - 7) * 0.03) ? 1 : 0);
         for (let i = 0; i < Math.min(copies, enemyRoom(state)); i++) {
           const e = spawnEnemy(state, type);
-          if (isVeteran(type, state.time)) { e.hp = e.maxHp *= VETERAN_HP; e.expValue = Math.round(e.expValue * VETERAN_EXP); }
+          if (isVeteran(type, state.waveTimer)) { e.hp = e.maxHp *= VETERAN_HP; e.expValue = Math.round(e.expValue * VETERAN_EXP); }
           state.enemies.push(e);
         }
       }
@@ -1128,7 +1171,7 @@ function updateSpawns(state: GameState, gameDt: number): void {
       const dirA = Math.random() * Math.PI * 2;
       for (let g = 0; g < 3; g++) {
         const a = dirA + (g - 1) * 0.9;
-        state.pendingSwarms = [ ...(state.pendingSwarms || []), { at: state.time + g * 2.2, a, n: Math.round(total / 3) } ];
+        state.pendingSwarms = [ ...(state.pendingSwarms || []), { at: state.waveTimer + g * 2.2, a, n: Math.round(total / 3) } ];
       }
       state.eventBanner = { text: 'swarm', t: 3 };
       playShoot('boss_roar');
@@ -1172,11 +1215,11 @@ function updateMissionSpawns(state: GameState, gameDt: number, m: Mission): void
     if (m.sector !== undefined) { boss.hp = boss.maxHp = SECTOR_BOSS_HP[spawned] * (1 + (state.wave - 1) * 0.12) * power; startBossEntrance(state, boss); }
   }
   const curseSpawn = 1 + Math.max(0, state.player.curseLevel) / 100;
-  const spawnRate = Math.min(1 + state.time / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * m.rate * curseSpawn * (state.bossActive ? 0.3 : 1);
+  const spawnRate = Math.min(1 + state.waveTimer / 20, 8) * (1 + Math.max(0, state.wave - 1) * 0.045) * m.rate * curseSpawn * (state.bossActive ? 0.3 : 1);
   if (Math.random() < spawnRate * gameDt && enemyRoom(state) > 0) {
-    const types = m.pool(state.time);
+    const types = m.pool(state.waveTimer);
     const type = types[Math.floor(Math.random() * types.length)];
-    const group = m.sector === undefined ? 5 : sectorSwarmGroup(m.sector, state.time);
+    const group = m.sector === undefined ? 5 : sectorSwarmGroup(m.sector, state.waveTimer);
     if (type === m.swarm) { for (let i = 0; i < Math.min(Math.round(group * curseSpawn), enemyRoom(state)); i++) state.enemies.push(spawnEnemy(state, type)); }
     else {
       const extra = curseSpawn - 1;
@@ -1190,7 +1233,7 @@ function updateMissionSpawns(state: GameState, gameDt: number, m: Mission): void
     if (m.ringWaves.includes(w)) spawnRing(state, m.ring, 24 + w);
     if (m.swarmWaves.includes(w)) {
       const total = Math.min(70, 26 + w * 2); const dirA = Math.random() * Math.PI * 2;
-      for (let g = 0; g < 3; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.time + g * 2.2, a: dirA + (g - 1) * 0.9, n: Math.round(total / 3) }];
+      for (let g = 0; g < 3; g++) state.pendingSwarms = [...(state.pendingSwarms || []), { at: state.waveTimer + g * 2.2, a: dirA + (g - 1) * 0.9, n: Math.round(total / 3) }];
       state.eventBanner = { text: 'swarm', t: 3 };
       playShoot('boss_roar');
     }
@@ -1428,7 +1471,7 @@ function deathFx(state: GameState, e: Enemy): void {
 export function updateGame(state: GameState, dt: number): void {
   // durante l'offerta "rinasci" il gioco resta fermo (lo fa gia' l'interfaccia: qui per sicurezza)
   if (state.gameOver || state.paused || state.levelUpPending || state.chestPending || state.revivePending) return;
-  // Il timer del gioco accumula il tempo REALE (non influenzato dal speed multiplier)
+  // time = orologio vero (quello mostrato e i record); waveTimer = tempo di gioco, che a x2 corre il doppio: ondate, nemici e armi seguono questo
   state.time += dt;
   // Applica speed multiplier per il gameplay
   // Rallentatore breve quando esplode un boss
@@ -2148,7 +2191,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   const orbitingSatellitesAbility = player.abilities.find(a => a.type === 'orbiting_satellites');
   if (orbitingSatellitesAbility) {
     const lvl = powerLevel(orbitingSatellitesAbility);
-    drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.time);
+    drawSatellites(ctx, player.pos, { count: getSatelliteCount(player, lvl), speed: 2 * (1 + player.projectileSpeedBonus), distance: Math.min((70 + lvl * 10) * (1 + player.areaBonus), 200), radius: 15 * (1 + player.areaBonus), color: orbitingSatellitesAbility.color }, state.waveTimer); // lo stesso tempo dei colpi: altrimenti a x2 si vedrebbero altrove
   }
   drawProbes(ctx, state);
   drawSpecialsTop(ctx, state);
