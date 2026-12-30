@@ -1667,6 +1667,11 @@ function drawXmasImpact(ctx: CanvasRenderingContext2D, h: BossHazard, time: numb
 
 /** Fendente a ventaglio: il preavviso si riempie, poi una mezzaluna attraversa il ventaglio. */
 function drawCone(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
+  if (h.t >= h.telegraph && !h.harmless) {
+    // il colpo prende tutto il cono nello stesso istante: la zona resta accesa e sfuma, la lama ci passa sopra
+    const k = Math.min(1, (h.t - h.telegraph) / Math.max(0.01, h.active)); ctx.save(); ctx.globalAlpha = 0.4 * (1 - k); ctx.fillStyle = h.color;
+    ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius, h.angle - h.spread / 2, h.angle + h.spread / 2); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
   if (drawStyledCone(ctx, h)) return;
   const charging = h.t < h.telegraph;
   const a0 = h.angle - h.spread / 2, a1 = h.angle + h.spread / 2;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import type { GameState, LevelUpChoice, AbilityType, ChestReward } from './game/types';
 import { EVOLUTIONS } from './game/progression';
 import { getEvolutionName } from './game/evolutions';
@@ -148,6 +148,9 @@ export default function App() {
 
   // Tema chiaro/scuro: attributo su <html> (il CSS fa il resto; "auto" segue il dispositivo)
   const theme = store.settings.theme || 'dark';
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('vs-playing', screen === 'playing');
+  }, [screen]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);

@@ -1750,6 +1750,16 @@ const GEM_FILL = ['#5ef2dc', '#a3e635', '#d4a5ff', '#ff5d73'];
 const GEM_SIZE = [4.6, 6, 7.4, 8.8];
 
 /** Barra della vita sopra boss e mini boss: bordo arrotondato, sfumatura e riflesso. */
+/**
+ * Comparsa di un nemico: 0 -> 1 nel primo terzo di secondo da quando entra in scena. Chi arriva da fuori ha gia' finito quando
+ * si vede; accerchiamenti, sciami ed evocazioni che nascono dentro lo schermo non spuntano piu' dal nulla in un fotogramma.
+ */
+function emerge(enemy: Enemy, time: number): number {
+  if (enemy.isBoss || enemy.isMini) return 1; // hanno la loro entrata
+  const e = enemy as Enemy & { __born?: number }; if (e.__born === undefined || time < e.__born) e.__born = time;
+  return Math.min(1, 0.12 + (time - e.__born) / 0.32);
+}
+
 /** Altezza della barra della vita: sopra la testa disegnata (e sopra la corona del Guardiano), mai davanti al viso. */
 export function barTop(enemy: { type: EnemyType; radius: number; isBoss?: boolean }): number {
   const half = enemy.radius * (SPRITE_DEFS[enemy.type]?.scale ?? 1) * (enemy.isBoss ? 1.02 : 1.04);
@@ -1905,7 +1915,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   ctx.fillStyle = 'rgba(0, 0, 8, 0.38)';
   for (const enemy of state.enemies) {
     const pz = enemy.isBoss || enemy.isMini ? bossPose(enemy, state.time) : null;
-    const r = enemy.radius * (enemy.isBoss ? 1.05 : 1.15) * (pz ? pz.shadow : 1);
+    const r = enemy.radius * (enemy.isBoss ? 1.05 : 1.15) * (pz ? pz.shadow : 1) * emerge(enemy, state.time);
     if (r < 2) continue;
     if (!inView(enemy.pos.x, enemy.pos.y, r * 1.6)) continue;
     ctx.beginPath(); ctx.ellipse(enemy.pos.x + r * 0.18, enemy.pos.y + r * 0.42, r, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
@@ -1924,7 +1934,10 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     const facing = enemy.isMini ? angle(enemy.pos, player.pos) : 0;
     if (pose) { ctx.save(); ctx.translate(pose.dx, -pose.lift); if (pose.ss) { ctx.rotate(pose.sa); ctx.scale(1 + pose.ss, 1 - pose.ss * 0.55); ctx.rotate(-pose.sa); } ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha = pose.alpha; }
     if (enemy.isMini) drawMiniGear(ctx, enemy, state.time, 'back', facing);
+    const born = emerge(enemy, state.time); // nato dentro lo schermo: compare sfumando
+    if (born < 1) { ctx.save(); ctx.globalAlpha *= born; ctx.scale(0.6 + 0.4 * born, 0.6 + 0.4 * born); }
     const spriteDrawn = !pose || pose.alpha > 0.01 ? drawEnemySprite(ctx, enemy, state) : true;
+    if (born < 1) ctx.restore();
     if (enemy.isMini) drawMiniGear(ctx, enemy, state.time, 'front', facing);
     if (pose) { ctx.restore(); drawBossPoseFx(ctx, enemy, state.time); }
     if (stasisOn && spriteDrawn && !enemy.isBoss && !enemy.isMini) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(110, 210, 255, 0.3)'; ctx.beginPath(); ctx.arc(0, 0, enemy.radius * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
@@ -2146,9 +2159,10 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
   if (player.shieldHits > 0) drawShield(ctx, player.pos, player.shieldHits, player.abilities.find(a => a.type === 'energy_shield')?.color || '#00ff88', state.time);
   drawBossHazards(ctx, state, 'top');
   ctx.save(); ctx.translate(player.pos.x, player.pos.y);
-  const flash = player.invincibleTimer > 0 && Math.sin(state.time * 30) > 0;
+  // dopo un colpo la nave lampeggia restando sempre visibile (prima spariva del tutto: in mezzo alla folla non si capiva piu' dov'era)
+  const blink = player.invincibleTimer > 0 && Math.sin(state.time * 22) > 0;
   // Alone sotto la nave: la si ritrova a colpo d'occhio anche in mezzo a tanti nemici
-  if (!flash) {
+  {
     const pr = player.radius;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const halo = ctx.createRadialGradient(0, 0, pr * 0.4, 0, 0, pr * 2.6);
@@ -2159,7 +2173,8 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     ctx.beginPath(); ctx.arc(0, 0, pr * 2.15, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]); ctx.restore();
   }
-  if (!flash) { 
+  {
+    ctx.globalAlpha = blink ? 0.45 : 1;
     const speed = Math.sqrt(player.vel.x * player.vel.x + player.vel.y * player.vel.y); 
     let shipAngle = 0; 
     if (speed > 10) shipAngle = Math.atan2(player.vel.x, -player.vel.y); 
@@ -2808,12 +2823,13 @@ function drawWeaponProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, s
     ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.fillStyle = proj.color; ctx.beginPath(); ctx.moveTo(proj.radius * 1.8, 0); ctx.lineTo(-proj.radius, -proj.radius * 0.7); ctx.lineTo(-proj.radius * 0.4, 0); ctx.lineTo(-proj.radius, proj.radius * 0.7); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(proj.radius * 0.5, 0, proj.radius * 0.35, 0, Math.PI * 2); ctx.fill();
   } else {
-    // fendente a mezzaluna
-    const k = proj.lifetime / proj.maxLifetime; const r = proj.radius;
-    ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k * 1.6);
+    // fendente a mezzaluna: si apre in un attimo invece di comparire gia' grande. Evoluto sono otto insieme: piu' sottili e leggeri,
+    // o appena partiti si sommano in un anello bianco pieno che copre tutto
+    const k = proj.lifetime / proj.maxLifetime, open = Math.min(1, (1 - k) / 0.22), r = proj.radius * (0.3 + 0.7 * open), thin = proj.evolved ? 0.5 : 1, soft = proj.evolved ? 0.3 + 0.35 * open : 1;
+    ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k * 1.6) * soft;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = proj.color; ctx.globalAlpha *= 0.35; ctx.lineWidth = r * 0.55; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r, -1.05, 1.05); ctx.stroke();
-    ctx.globalAlpha = Math.min(1, k * 1.6); ctx.lineWidth = r * 0.22; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r, -1.0, 1.0); ctx.stroke();
+    ctx.strokeStyle = proj.color; ctx.globalAlpha *= 0.35; ctx.lineWidth = r * 0.55 * thin; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r, -1.05, 1.05); ctx.stroke();
+    ctx.globalAlpha = Math.min(1, k * 1.6) * soft; ctx.lineWidth = r * 0.22 * thin; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r, -1.0, 1.0); ctx.stroke();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, r * 0.07); ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 1.02, -0.85, 0.85); ctx.stroke();
   }
   ctx.restore();

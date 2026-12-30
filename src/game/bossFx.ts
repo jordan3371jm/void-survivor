@@ -111,8 +111,9 @@ export function drawStyledBeam(ctx: Ctx, h: BossHazard, L: number, time: number)
   if (h.t < h.telegraph) { beamTelegraph(ctx, h, time); ctx.restore(); return true; }
   if (h.harmless) { ctx.restore(); return true; }
   // il raggio cosmico ha un colore chiaro (serve ai preavvisi): acceso diventerebbe tutto bianco
-  const at = h.t - h.telegraph, k = Math.min(1, at / Math.max(0.01, h.active)), w = h.width, seed = seedOf(h), c = h.style === 'cosmic' ? '#9a4dff' : h.color;
-  const fade = Math.max(0, h.active > 0.4 ? Math.min(1, (h.active - at) / 0.15) : 1 - k * k);
+  // si accende aprendosi in un decimo di secondo: prima cinque raggi pieni nello stesso fotogramma erano un lampo a tutto schermo
+  const at = h.t - h.telegraph, k = Math.min(1, at / Math.max(0.01, h.active)), open = Math.min(1, at / (h.active > 0.4 ? 0.12 : 0.05)), w = h.width * (h.style === 'tentacle' ? 1 : 0.25 + 0.75 * open), seed = seedOf(h), c = h.style === 'cosmic' ? '#9a4dff' : h.color;
+  const fade = Math.max(0, h.active > 0.4 ? Math.min(1, (h.active - at) / 0.15) : 1 - k * k) * (h.style === 'tentacle' ? 1 : 0.35 + 0.65 * open);
   switch (h.style) {
     case 'tentacle': {
       // esce di scatto e si ritira: il colpo pieno coincide con la zona segnata

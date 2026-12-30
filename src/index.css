@@ -163,6 +163,10 @@ html, body, #root {
 /* Solo html e body hanno lo sfondo: i contenitori del gioco restano trasparenti, altrimenti la
    registrazione delle clip (che ricompone la pagina) li disegna sopra il canvas */
 html, body { background: var(--bg); }
+/* durante la partita: col tema chiaro il primo fotogramma, prima che il gioco disegni, era tutto bianco */
+html.vs-playing, html.vs-playing body {
+  background: #05060f;
+}
 
 body {
   -webkit-tap-highlight-color: transparent;
@@ -197,6 +201,9 @@ svg { flex-shrink: 0; }
     linear-gradient(rgba(var(--scrim-rgb), var(--scrim-a)), rgba(var(--scrim-rgb), var(--scrim-b))),
     var(--bg-image, none) center / cover no-repeat,
     var(--bg);
+}
+/* sfuma solo il contenuto: prima cambiando schermata spariva per un attimo anche lo sfondo */
+.vs-screen > * {
   animation: vs-fade-in 0.28s ease-out;
 }
 
@@ -1961,3 +1968,45 @@ svg { flex-shrink: 0; }
 @media (max-width: 760px) and (orientation: portrait) { .vs-mode-tip { left: 20px; transform: translateY(-50%); } } /* schede larghe: lontano dal titolo */
 @media (orientation: landscape) and (max-height: 560px) { .vs-mode-tip { padding: 2px 9px; font-size: 0.64rem; transform: translate(-50%, -40%); } }
 @media (orientation: landscape) and (max-height: 350px) { .vs-mode-grid--4 .vs-mode-desc { display: none; } } /* schermi bassissimi: prima il pulsante GIOCA */
+
+/* Passaggio di livello sui telefoni bassi: con le descrizioni lunghe «Rigenera» e «Salta» finivano fuori dallo schermo (e con la
+   striscia della pubblicita' si tagliavano anche le carte). In orizzontale i due pulsanti stanno accanto al titolo e le carte sono compatte */
+@media (orientation: landscape) and (max-height: 400px) {
+  .vs-levelup { position: relative; gap: 6px; }
+  .vs-levelup-head { width: 100%; min-height: 44px; justify-content: center; align-items: flex-start; padding-left: 4px; }
+  .vs-levelup-title { font-size: 1.15rem; }
+  .vs-levelup-actions { position: absolute; top: 0; right: 0; flex-wrap: nowrap; gap: 6px; }
+  .vs-levelup-actions .vs-reroll { min-width: 0; min-height: 44px; margin: 0; padding: 0 10px; font-size: 0.76rem; white-space: nowrap; }
+  .vs-choice { grid-template-columns: 38px minmax(0, 1fr); grid-template-areas: "icon tag" "body body"; justify-items: start; align-items: center; align-content: start; text-align: left; gap: 3px 7px; padding: 7px 9px; }
+  .vs-choice-icon { width: 38px; height: 38px; }
+  .vs-choice-icon img { width: 36px !important; height: 36px !important; }
+  .vs-choice-tag { font-size: 0.5rem; padding: 2px 6px; letter-spacing: 0.04em; margin-right: 34px; }
+  .vs-choice-body { align-items: flex-start; gap: 3px; }
+  .vs-choice-name { font-size: 0.8rem; }
+  .vs-choice-desc { font-size: 0.68rem; line-height: 1.25; }
+  .vs-choice-evo { font-size: 0.62rem; line-height: 1.2; padding: 3px 7px; border-radius: 10px; text-align: left; }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .vs-levelup { gap: 6px; }
+  .vs-levelup-title { font-size: 1.25rem; margin: 0; }
+  .vs-levelup-head .vs-muted, .vs-levelup-hint { display: none; }
+  .vs-levelup-choices { gap: 6px; }
+  .vs-choice { padding: 6px 9px; }
+  .vs-choice-desc { font-size: 0.7rem; line-height: 1.25; }
+  .vs-choice-evo { font-size: 0.62rem; line-height: 1.2; padding: 2px 7px; }
+}
+/* scelta della modalita' sui telefoni piu' piccoli: barra in alto su una riga e «GIOCA» intero in ogni lingua (in francese era tagliato) */
+@media (orientation: landscape) and (max-height: 350px) {
+  .vs-screen--mode .vs-topbar { flex-wrap: nowrap; gap: 8px; min-height: 0; }
+  .vs-screen--mode .vs-topbar-title { font-size: 0.86rem; letter-spacing: 0.02em; }
+  .vs-screen--mode .vs-topbar-right, .vs-screen--mode .vs-topbar-right > * { flex-wrap: nowrap; }
+  .vs-screen--mode .vs-topbar-right .vs-chip { height: 30px; padding: 0 8px; font-size: 0.74rem; }
+  .vs-mode-grid--4 .vs-mode-cta { font-size: 0.72rem; letter-spacing: 0; padding: 0 4px; gap: 4px; min-width: 0; }
+  .vs-mode-grid--4 .vs-mode-cta svg { width: 12px; height: 12px; }
+  .vs-mode-grid--4 .vs-mode-title { font-size: 0.74rem; }
+  .vs-mode-grid--4 .vs-mode-badge, .vs-mode-grid--4 .vs-mode-progress { font-size: 0.6rem; line-height: 1.2; }
+}
+/* vittoria e fine partita a 600 punti di altezza: qualche punto in meno tra una riga e l'altra */
+@media (orientation: landscape) and (min-height: 521px) and (max-height: 620px) {
+  .vs-modal--game:has(.vs-rewards) { gap: 6px; padding-top: 10px; padding-bottom: 10px; }
+}

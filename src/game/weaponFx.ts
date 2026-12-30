@@ -116,7 +116,8 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
       break;
     }
     case 'lightning_bolt': { // saetta che scende dal cielo, con un ramo laterale
-      const f = Math.floor(time * 24) + seed, top = y - 340;
+      // tocca terra subito, insieme al danno (prima scendeva piano e arrivava un terzo di secondo dopo), poi si spegne sfumando
+      const y = boltGround(proj), f = Math.floor(time * 14) + seed, top = y - 340; ctx.globalAlpha = Math.min(1, proj.lifetime / (proj.maxLifetime * 0.6));
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       boltPath(ctx, x + 30, top, x, y, 34, f, 9); ctx.strokeStyle = rgba(c, 0.35); ctx.lineWidth = 11; ctx.stroke(); ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
       boltPath(ctx, x + 14, y - 170, x + 60 * (noise(f, 9) - 0.5) * 2, y - 60, 16, f + 3, 5); ctx.strokeStyle = rgba(shade(c, 0.5), 0.8); ctx.lineWidth = 1.6; ctx.stroke();
@@ -240,7 +241,7 @@ export function drawPool(ctx: Ctx, pool: NebulaPool, state: GameState): void {
     const g = ctx.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, rgba(shade(c, -0.85), 0.55 * fade)); g.addColorStop(0.5, rgba(shade(c, -0.5), 0.26 * fade)); g.addColorStop(0.9, rgba(c, 0.24 * fade)); g.addColorStop(1, rgba(c, 0));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
-    if (b < 1) { ctx.globalAlpha = (1 - b) * 0.9; drawGlow(ctx, x, y, R * 1.25, c); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9 * (1 - b); ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.stroke(); }
+    if (b < 1) { ctx.globalAlpha = (1 - b) * 0.5; drawGlow(ctx, x, y, Math.max(R * 0.2, rr * 0.9), c); ctx.globalAlpha = (1 - b) * 0.8; /* il bagliore si allarga con l'onda: prima schiariva di colpo tutto lo schermo */ ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9 * (1 - b); ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.stroke(); }
     // correnti di energia che girano nel campo, in due versi
     ctx.lineCap = 'round';
     for (let i = 0; i < 7; i++) { const q = rr * (0.3 + 0.1 * i), st = time * (i % 2 ? 1.6 : -1.3) + i * 1.9; ctx.globalAlpha = fade * 0.5; ctx.strokeStyle = i % 3 ? c : shade(c, 0.6); ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(x, y, q, st, st + 1.1); ctx.stroke(); }
@@ -278,6 +279,9 @@ export function drawStormZone(ctx: Ctx, z: StormHitbox, time: number, layer: 'gr
   }
   ctx.restore();
 }
+
+/** Punto a terra dove cade un fulmine della tempesta: 300 pixel sotto il punto di partenza. */
+export function boltGround(p: Projectile): number { return p.pos.y - p.vel.y * (p.maxLifetime - p.lifetime) + 300; }
 
 /** Spade: lame di luce con nucleo bianco e la scia del fendente. */
 export function drawSwords(ctx: Ctx, state: GameState): void {

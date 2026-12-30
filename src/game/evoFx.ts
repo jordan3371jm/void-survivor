@@ -2,13 +2,17 @@
 // Le armi normali restano disegnate come prima; qui si disegna solo cio' che cambia quando sono evolute.
 import type { GameState, Projectile, AbilityType } from './types';
 import { powerLevel } from './progression';
-import { drawGlow, noise, rgba } from './glow';
+import { boltPath, drawGlow, noise, rgba } from './glow';
+import { boltGround } from './weaponFx';
 
 const TAU = Math.PI * 2;
 
 function evolved(state: GameState, type: AbilityType): boolean {
   return state.player.abilities.some(a => a.type === type && a.evolved);
 }
+
+/** Numero stabile ricavato dall'id: stessa forma per tutta la vita dell'oggetto. */
+function seedOf(id: string): number { let n = 0; for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) % 9973; return n; }
 
 function glowDot(ctx: CanvasRenderingContext2D, r: number, inner: string, outer: string) {
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
@@ -120,10 +124,10 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.restore(); return true;
     }
     case 'lightning_bolt': { // saetta viola frastagliata
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 3; ctx.beginPath();
-      let x = proj.pos.x, y = proj.pos.y - 260; ctx.moveTo(x, y);
-      for (let i = 0; i < 7; i++) { y += 260 / 7; x = proj.pos.x + (Math.random() - 0.5) * 30; ctx.lineTo(x, y); }
-      ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
+      // la forma cambia 14 volte al secondo (prima a ogni fotogramma: era uno sfarfallio) e si spegne sfumando
+      const f = Math.floor(time * 14) + seedOf(proj.id); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round'; ctx.globalAlpha = Math.min(1, proj.lifetime / (proj.maxLifetime * 0.6));
+      const y = boltGround(proj); boltPath(ctx, proj.pos.x + 20, y - 300, proj.pos.x, y, 26, f, 8);
+      ctx.strokeStyle = 'rgba(150,90,255,0.35)'; ctx.lineWidth = 9; ctx.stroke(); ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 3.4; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.3; ctx.stroke();
       ctx.restore(); return true;
     }
     case 'void_lance': { // due raggi gemelli rosa-arancio
@@ -207,8 +211,8 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const h of state.stormHitboxes) {
       if (h.lifetime > 0.35) continue;
-      ctx.globalAlpha = (1 - h.lifetime / 0.35) * Math.min(1, 3 / Math.sqrt(state.stormHitboxes.length)); ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y);
-      for (let i = 1; i <= 6; i++) { const k = i / 6; ctx.lineTo(p.pos.x + (h.pos.x - p.pos.x) * k + (i < 6 ? (Math.random() - 0.5) * 26 : 0), p.pos.y + (h.pos.y - p.pos.y) * k + (i < 6 ? (Math.random() - 0.5) * 26 : 0)); }
+      ctx.globalAlpha = (1 - h.lifetime / 0.35) * Math.min(1, 3 / Math.sqrt(state.stormHitboxes.length)); ctx.strokeStyle = '#c48bff'; ctx.lineWidth = 2.5;
+      boltPath(ctx, p.pos.x, p.pos.y, h.pos.x, h.pos.y, 15, Math.floor(time * 14) + seedOf(h.id), 7);
       ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
     }
     ctx.restore();
