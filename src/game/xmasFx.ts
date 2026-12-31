@@ -4,7 +4,9 @@
 // ghiaccioli, bastoncini di zucchero, regali, renne...).
 // ---------------------------------------------------------------------------
 import type { GameState, Projectile, ProjShape } from './types';
-import { newId } from './engine';
+import { loadImage, newId } from './engine';
+import { drawGlow } from './glow';
+import { coal, giftBox } from './matterFx';
 
 const TAU = Math.PI * 2;
 
@@ -152,7 +154,7 @@ export function drawXmasProjectile(ctx: CanvasRenderingContext2D, p: Projectile,
       let seed = 0; for (let i = 0; i < p.id.length; i++) seed = (seed * 31 + p.id.charCodeAt(i)) % 997;
       const col = hues[(Math.floor(time * 5) + seed) % hues.length];
       ctx.rotate(dir + Math.PI / 2);
-      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = col; ctx.globalAlpha *= 0.35; ctx.beginPath(); ctx.arc(0, 0, r * 2, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, 0, 0, r * 2.6, col, false);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35 + 0.65 * appear;
       ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, r * 0.15, r * 0.75, r, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#3a4a3a'; ctx.fillRect(-r * 0.4, -r * 1.25, r * 0.8, r * 0.45);
@@ -170,11 +172,7 @@ export function drawXmasProjectile(ctx: CanvasRenderingContext2D, p: Projectile,
     }
     case 'gift': {
       ctx.rotate(spin);
-      const s = r * 1.5;
-      ctx.fillStyle = p.color; ctx.fillRect(-s / 2, -s / 2, s, s);
-      ctx.fillStyle = '#ffe9a0'; ctx.fillRect(-s * 0.09, -s / 2, s * 0.18, s); ctx.fillRect(-s / 2, -s * 0.09, s, s * 0.18);
-      ctx.beginPath(); ctx.ellipse(-s * 0.16, -s / 2, s * 0.18, s * 0.11, -0.5, 0, TAU); ctx.ellipse(s * 0.16, -s / 2, s * 0.18, s * 0.11, 0.5, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(-s / 2, -s / 2, s, s);
+      giftBox(ctx, r * 1.7, p.color);
       break;
     }
     case 'candycane': {
@@ -182,21 +180,22 @@ export function drawXmasProjectile(ctx: CanvasRenderingContext2D, p: Projectile,
       ctx.lineCap = 'round'; ctx.lineWidth = r * 0.55;
       const path = () => { ctx.beginPath(); ctx.moveTo(0, r * 1.3); ctx.lineTo(0, -r * 0.4); ctx.arc(r * 0.5, -r * 0.4, r * 0.5, Math.PI, 0); };
       ctx.shadowColor = '#ff2d3d'; ctx.shadowBlur = 8; ctx.strokeStyle = '#ffffff'; path(); ctx.stroke();
-      ctx.shadowBlur = 0; ctx.strokeStyle = '#ff2d3d'; ctx.setLineDash([r * 0.35, r * 0.35]); path(); ctx.stroke(); ctx.setLineDash([]);
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#ff2d3d'; ctx.lineCap = 'butt'; ctx.setLineDash([r * 0.3, r * 0.34]); path(); ctx.stroke(); ctx.setLineDash([]); // con le punte tonde le strisce rosse si toccavano e il bianco spariva
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = r * 0.12; ctx.lineCap = 'round'; ctx.translate(-r * 0.13, 0); path(); ctx.stroke();
       break;
     }
     case 'coal': {
       ctx.rotate(spin);
-      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff6a1f'; ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.arc(0, 0, r * 1.7, 0, TAU); ctx.fill();
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-      ctx.fillStyle = '#1e1a1a'; ctx.beginPath();
-      for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; const rr = r * (0.8 + 0.2 * Math.sin(k * 2.3)); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.2); ctx.lineTo(r * 0.1, r * 0.1); ctx.lineTo(r * 0.35, -r * 0.3); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, 0, 0, r * 2.3, '#ff6a1f', false); ctx.globalCompositeOperation = 'source-over'; coal(ctx, r * 1.05);
       break;
     }
     case 'reindeer': {
       // renna stilizzata vista dall'alto che corre (testa avanti, corna, naso rosso)
+      const run = loadImage('enemies/xmas_reindeer.webp');
+      if (run) { // il vero disegno della renna, che galoppa nel verso della corsia
+        const hop = Math.sin(time * 20 + p.pos.x), z = r * 3.1; ctx.rotate(dir + Math.PI / 2 + hop * 0.07); ctx.scale(1 - hop * 0.05, 1 + hop * 0.07); ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, 0, r * 0.9, r * 1.5, '#ff8a2e', false); drawGlow(ctx, 0, -r * 0.35, r * 0.8, '#ff2a2a'); ctx.restore();
+        ctx.imageSmoothingQuality = 'high'; ctx.drawImage(run, -z / 2, -z / 2, z, z); break;
+      }
       ctx.rotate(dir);
       const bob = Math.sin(time * 22) * r * 0.08;
       ctx.fillStyle = '#7a4a26'; ctx.beginPath(); ctx.ellipse(-r * 0.3, bob, r * 0.95, r * 0.5, 0, 0, TAU); ctx.fill();

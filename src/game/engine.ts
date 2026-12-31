@@ -107,7 +107,7 @@ const SPRITE_DEFS: Partial<Record<EnemyType, { file: string; scale: number; mode
 const ASSET_BASE: string = import.meta.env.BASE_URL || '/';
 const spriteCache: Record<string, HTMLImageElement> = {};
 
-function loadImage(path: string): HTMLImageElement | null {
+export function loadImage(path: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   let img = spriteCache[path];
   if (!img) {

@@ -2,6 +2,7 @@
 // Gli attacchi di Natale restano in bosses.ts. Le aree colpite sono quelle di BossHazard: qui cambia solo l'aspetto.
 import type { BossHazard, HazardStyle } from './bosses';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
+import { crescent, drop, fireTrail, rock, spike, stinger } from './matterFx';
 import { blob } from './weaponFx';
 
 const TAU = Math.PI * 2;
@@ -133,9 +134,8 @@ export function drawStyledBeam(ctx: Ctx, h: BossHazard, L: number, time: number)
       ctx.globalCompositeOperation = 'source-over'; ctx.translate(L - 40, 0); sword(ctx, c); break;
     case 'comet': {
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade;
-      const tail = Math.min(L, 620), g = ctx.createLinearGradient(L - tail, 0, L, 0); g.addColorStop(0, rgba(c, 0)); g.addColorStop(0.7, rgba('#ff7a2e', 0.6)); g.addColorStop(1, '#fff3cf');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L - tail, 0); ctx.quadraticCurveTo(L - tail * 0.4, -w * 0.62, L, -w * 0.46); ctx.lineTo(L, w * 0.46); ctx.quadraticCurveTo(L - tail * 0.4, w * 0.62, L - tail, 0); ctx.closePath(); ctx.fill();
-      if (k < 0.85) { drawGlow(ctx, L, 0, w * 1.25, '#ff9a3d'); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#5a2c14'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + time * 7, r = w * 0.36 * (0.8 + 0.3 * noise(seed, i)); ctx.lineTo(L + Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#ffcf7a'; ctx.lineWidth = 3; ctx.stroke(); }
+      fireTrail(ctx, L, 0, 0, Math.min(L, 620), w * 1.15, shade('#ff8a2e', 0), time, seed); ctx.globalAlpha = fade;
+      if (k < 0.85) { drawGlow(ctx, L, 0, w * 1.25, '#ff9a3d'); ctx.globalCompositeOperation = 'source-over'; rock(ctx, L, 0, w * 0.4, time * 7, seed); }
       break;
     }
     case 'tractor': {
@@ -178,7 +178,7 @@ function thrown(ctx: Ctx, h: BossHazard, prog: number, time: number): void {
   if (h.style === 'star') { // mina con la spia che lampeggia sempre piu' in fretta
     ctx.fillStyle = '#3a2a18'; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + time * 5, q = i % 2 ? r * 0.75 : r * 1.25; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } ctx.closePath(); ctx.fill(); ctx.strokeStyle = h.color; ctx.lineWidth = 2; ctx.stroke();
     if (Math.sin(prog * prog * 60) > 0) { ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, x, y, r * 1.6, '#ff5a2e'); ctx.globalCompositeOperation = 'source-over'; }
-  } else { blob(ctx, x, y, r * 1.35, seedOf(h), time * 4); ctx.fillStyle = shade(h.color, -0.25); ctx.fill(); ctx.strokeStyle = shade(h.color, 0.4); ctx.lineWidth = 2; ctx.stroke(); }
+  } else drop(ctx, x, y, r * 1.2, h.color, seedOf(h), time, Math.atan2(h.y - h.fromY! - Math.cos(prog * Math.PI) * Math.PI * 130, h.x - h.fromX!));
 }
 
 function circleTelegraph(ctx: Ctx, h: BossHazard, time: number): void {
@@ -194,8 +194,8 @@ function circleTelegraph(ctx: Ctx, h: BossHazard, time: number): void {
   if (h.style === 'star') {
     // meteora in arrivo da lontano, con la coda
     const q = 1 - prog, mx = x + 190 * q, my = y - 330 * q, s = r * (0.2 + 0.16 * prog); ctx.globalCompositeOperation = 'lighter';
-    const t = ctx.createLinearGradient(mx + 60, my - 104, mx, my); t.addColorStop(0, rgba('#ff7a2e', 0)); t.addColorStop(1, rgba('#ffd27a', 0.9)); ctx.strokeStyle = t; ctx.lineWidth = s * 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(mx + 60, my - 104); ctx.lineTo(mx, my); ctx.stroke(); drawGlow(ctx, mx, my, s * 2.4, '#ff9a3d');
-    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#6b3a1c'; ctx.beginPath(); ctx.arc(mx, my, s * 0.8, 0, TAU); ctx.fill();
+    fireTrail(ctx, mx, my, Math.atan2(104, -60), 130 + s, s * 2, '#ff8a2e', time, seed); drawGlow(ctx, mx, my, s * 2.2, '#ff9a3d');
+    ctx.globalCompositeOperation = 'source-over'; rock(ctx, mx, my, s * 0.86, time * 6 + seed, seed, '#6b3a1c');
   } else if (h.style === 'eye') eye(ctx, x, y, r * 0.74, prog * prog, c, time * 2 + seed);
   else if (h.style === 'tentacle') { ctx.strokeStyle = shade(c, 0.3); ctx.lineWidth = 2; ctx.globalAlpha = 0.35 + 0.6 * prog; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + seed; boltPath(ctx, x, y, x + Math.cos(a) * r * 0.85 * prog, y + Math.sin(a) * r * 0.85 * prog, r * 0.16, seed + i, 5); ctx.stroke(); } }
   else if (h.style === 'sting') { ctx.fillStyle = shade(c, 0.3); for (let i = 0; i < 4; i++) { const q = (time * 1.5 + i * 0.27) % 1; ctx.globalAlpha = 1 - q; ctx.beginPath(); ctx.arc(x + (noise(seed, i) - 0.5) * r, y + (noise(seed, i + 4) - 0.5) * r - q * 14, 3 + 2 * q, 0, TAU); ctx.fill(); } }
@@ -239,7 +239,7 @@ export function drawStyledCircle(ctx: Ctx, h: BossHazard, time: number): boolean
   } else if (h.style === 'sting') {
     // spuntone velenoso
     ctx.globalAlpha = a * 0.6; drawGlow(ctx, x, y, r * 1.3, c, false); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, a * 2); const H = r * 2.1 * Math.sin(Math.min(1, k * 1.4 + 0.2) * Math.PI * 0.75);
-    ctx.fillStyle = shade(c, -0.55); ctx.beginPath(); ctx.moveTo(x - r * 0.36, y + r * 0.3); ctx.quadraticCurveTo(x - r * 0.2, y - H * 0.4, x + r * 0.2, y - H); ctx.quadraticCurveTo(x + r * 0.1, y - H * 0.35, x + r * 0.4, y + r * 0.3); ctx.closePath(); ctx.fill(); ctx.strokeStyle = shade(c, 0.35); ctx.lineWidth = 2.5; ctx.stroke();
+    spike(ctx, x - r * 0.3, y + r * 0.32, r * 0.2, H * 0.55, shade(c, -0.7), shade(c, 0.1)); spike(ctx, x + r * 0.34, y + r * 0.26, r * 0.19, H * 0.48, shade(c, -0.7), shade(c, 0.1)); spike(ctx, x, y + r * 0.4, r * 0.32, H + r * 0.3, shade(c, -0.6), shade(c, 0.65));
   } else {
     // esplosione: lampo, onda, raggi irregolari
     ctx.globalAlpha = a; drawGlow(ctx, x, y, r * (1.0 + 0.35 * e), c); wave(r * (0.45 + 0.6 * e), r * 0.13 * a, c, a * 0.8); wave(r * (0.45 + 0.6 * e), r * 0.04 * a + 0.5, '#ffffff', a);
@@ -258,17 +258,12 @@ export function drawStyledCone(ctx: Ctx, h: BossHazard): boolean {
   if (h.style === 'slash') {
     // lama a mezzaluna: spessa in punta, sottile in coda
     const from = Math.max(-half, tip - h.spread * 0.85);
-    for (const [inner, col, al] of [[0.58, c, 0.8], [0.82, '#ffffff', 0.85]] as const) {
-      ctx.globalAlpha = a * al; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, R, from, tip);
-      for (let i = 10; i >= 0; i--) { const t = i / 10, q = from + (tip - from) * t, r = R * (1 - (1 - inner) * Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.62)); ctx.lineTo(Math.cos(q) * r, Math.sin(q) * r); }
-      ctx.closePath(); ctx.fill();
-    }
+    ctx.globalAlpha = a; crescent(ctx, R, from, tip, c);
     const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R); g.addColorStop(0, rgba(c, 0)); g.addColorStop(1, rgba(c, 0.4 * a)); ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, -half, Math.max(-half + 0.01, tip)); ctx.closePath(); ctx.fill();
   } else {
     // coda segmentata che scatta in avanti con il pungiglione acceso
     const L = R * Math.sin(Math.min(1, k * 1.5 + 0.25) * Math.PI * 0.6); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, rgba(c, 0.1 * a)); g.addColorStop(1, rgba(c, 0.5 * a)); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, -half, half); ctx.closePath(); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, a * 2); for (let i = 0; i < 7; i++) { const q = i / 7; ctx.fillStyle = i % 2 ? '#a85a1c' : '#d98432'; ctx.beginPath(); ctx.ellipse(L * q, Math.sin(q * 3) * 16, L * 0.09, 17 - i * 1.5, 0, 0, TAU); ctx.fill(); }
-    ctx.fillStyle = '#fff0c4'; ctx.beginPath(); ctx.moveTo(L + 30, 0); ctx.lineTo(L * 0.92, -13); ctx.lineTo(L * 0.92, 15); ctx.closePath(); ctx.fill(); ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, L, 0, 34, c);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, a * 2); stinger(ctx, L, '#d98432'); ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, L, 0, 34, c);
   }
   ctx.restore(); return true;
 }
