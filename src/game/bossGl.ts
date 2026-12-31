@@ -40,6 +40,7 @@ export const rigNewFrame = (): void => { tick++; };
 
 function build(): Scene | null {
   if (off || typeof document === 'undefined') return null;
+  last.type = ''; // scheda nuova o tornata dopo una perdita: il fotogramma ricordato non esiste piu'
   const c = document.createElement('canvas'); c.width = c.height = SIDE;
   // niente grafica finta al processore: sarebbe piu' lenta dell'immagine fissa
   const gl = c.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true }) as WebGLRenderingContext | null;

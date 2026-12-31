@@ -9,7 +9,7 @@ const stamps = new Map<string, HTMLCanvasElement>();
 /** Da chiamare quando il canvas perde o riprende il contesto: le figure preparate vanno rifatte. */
 export function resetStamps(): void { stamps.clear(); }
 /** Timbro: un oggetto che si ripete a decine sullo schermo si disegna una volta sola (in un quadrato di lato 2, centrato) e poi si copia. */
-export function stamp(ctx: Ctx, key: string, size: number, paint: (c: Ctx, unit: number) => void, px = 160): void {
+export function stamp(ctx: Ctx, key: string, size: number, paint: (c: Ctx, unit: number) => void, px = 160, box?: readonly [number, number, number, number]): void {
   // la copia pronta e' grande circa quanto serve: rimpicciolita di cinque volte farebbe bordi seghettati (size 1 = la scala la mette chi chiama)
   if (size > 1) { px = Math.min(px, 2 ** Math.ceil(Math.log2(size * 2.5))); key += px; }
   let img = stamps.get(key);
@@ -17,6 +17,8 @@ export function stamp(ctx: Ctx, key: string, size: number, paint: (c: Ctx, unit:
     const c = typeof document === 'undefined' ? null : document.createElement('canvas'), g = c?.getContext('2d'); if (!c || !g) { ctx.save(); paint(ctx, size); ctx.restore(); return; }
     c.width = c.height = px; g.translate(px / 2, px / 2); paint(g, px / 2); if (stamps.size > 160) stamps.clear(); stamps.set(key, c); img = c;
   }
+  // `box` (sinistra, alto, destra, basso, da -1 a 1): si copia solo la parte disegnata, il vuoto intorno costa quanto il pieno
+  if (box) { const [x0, y0, x1, y1] = box, h = img.width / 2; ctx.drawImage(img, (x0 + 1) * h, (y0 + 1) * h, (x1 - x0) * h, (y1 - y0) * h, x0 * size, y0 * size, (x1 - x0) * size, (y1 - y0) * size); return; }
   ctx.drawImage(img, -size, -size, size * 2, size * 2);
 }
 
@@ -256,7 +258,7 @@ export function slashWave(ctx: Ctx, r: number, color: string): void {
       const z = i / 25, half = 1.16 * (1 - 0.3 * z), T = R * (0.5 * (1 - z) ** 1.3 + 0.05), out = R * (1 + 0.1 * (1 - z)); c.fillStyle = shade(color, Math.max(0, z - 0.6) * 2); c.globalAlpha = 0.035 + 0.06 * z; c.beginPath(); c.arc(0, 0, out, -half, half);
       for (let k = 20; k >= -20; k--) { const t = k / 20, q = half * t, d = out - T * Math.cos(t * Math.PI / 2) ** 0.75; c.lineTo(Math.cos(q) * d, Math.sin(q) * d); } c.closePath(); c.fill();
     }
-  }, 256);
+  }, 256, [-0.12, -0.9, 0.56, 0.9]);
 }
 
 /** Roccia gia' disegnata in quattro forme, da ruotare a piacere: per i frammenti, che sono tanti. */
@@ -315,5 +317,5 @@ export function sweepTrail(ctx: Ctx, R: number, hole: number, span: number, colo
   stamp(ctx, `sweep${color}${h}${span}`, R, (c, u) => {
     const n = 48, g = c.createRadialGradient(0, 0, u * h, 0, 0, u); g.addColorStop(0, rgba(color, h > 0 ? 0 : 1)); if (h > 0) g.addColorStop(0.12, rgba(color, 1)); g.addColorStop(0.8, rgba(color, 0.85)); g.addColorStop(1, rgba(color, 0)); c.fillStyle = g;
     c.globalAlpha = 0.05; for (let i = 0; i < n; i++) { const a = -span * (1 - i / n) ** 1.4; c.beginPath(); c.arc(0, 0, u, a, 0); c.arc(0, 0, u * h, 0, a, true); c.closePath(); c.fill(); } // settori sovrapposti che partono tutti dal davanti: niente giunture
-  }, 512);
+  }, 512, [h * Math.cos(span) - 0.02, -Math.min(1, Math.sin(Math.min(span, Math.PI / 2)) + 0.02), 1, 0.02]);
 }
