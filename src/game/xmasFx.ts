@@ -6,7 +6,7 @@
 import type { GameState, Projectile, ProjShape } from './types';
 import { loadImage, newId } from './engine';
 import { drawGlow } from './glow';
-import { coal, giftBox } from './matterFx';
+import { coal, giftBox, icicle, snowball } from './matterFx';
 
 const TAU = Math.PI * 2;
 
@@ -97,22 +97,13 @@ export function drawXmasProjectile(ctx: CanvasRenderingContext2D, p: Projectile,
   if (appear < 1) ctx.scale(0.4 + 0.6 * appear, 0.4 + 0.6 * appear);
   switch (p.shape) {
     case 'snowball': {
-      ctx.rotate(spin);
-      const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#dff3ff'); g.addColorStop(1, '#8fc4e8');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-      ctx.fillStyle = 'rgba(140,190,230,0.55)';
-      for (let k = 0; k < 4; k++) { const a = k * 1.7; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.12, 0, TAU); ctx.fill(); }
+      snowball(ctx, r, spin);
       break;
     }
     case 'icicle': case 'shard': {
       ctx.rotate(p.shape === 'shard' ? spin + dir : dir);
       const L = p.shape === 'shard' ? r * 1.6 : r * 2.6, W = p.shape === 'shard' ? r * 0.7 : r * 0.75;
-      ctx.shadowColor = p.color; ctx.shadowBlur = 10;
-      const g = ctx.createLinearGradient(-L, 0, L, 0); g.addColorStop(0, 'rgba(190,240,255,0.5)'); g.addColorStop(1, '#ffffff');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(-L * 0.6, -W); ctx.lineTo(-L, 0); ctx.lineTo(-L * 0.6, W); ctx.closePath(); ctx.fill();
-      ctx.shadowBlur = 0; ctx.strokeStyle = p.color; ctx.lineWidth = 1.5; ctx.stroke();
+      icicle(ctx, L, W, p.color);
       break;
     }
     case 'snowflake': {

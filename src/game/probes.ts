@@ -3,6 +3,7 @@
 // intorno alla nave in versi opposti e lanciano bombe ad area su una zona che
 // ruota attorno al giocatore. Le bombe volano ad arco ed esplodono all'impatto.
 // ---------------------------------------------------------------------------
+import { drawGlow } from './glow';
 import type { GameState, Vector2 } from './types';
 import { newId, spawnParticles, spawnDamageNumber } from './engine';
 import { playHit, playShoot } from './audio';
@@ -136,10 +137,9 @@ export function drawProbes(ctx: CanvasRenderingContext2D, state: GameState): voi
   for (const bl of blasts(state)) {
     const k = bl.t / 0.35; const st = STYLE[bl.type];
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (1 - k) * 0.6;
-    ctx.fillStyle = `rgba(${st.glow}, 0.22)`; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.5 + k * 0.6), 0, TAU); ctx.fill();
-    ctx.strokeStyle = st.core; ctx.lineWidth = 3 * (1 - k) + 1; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.4 + k * 0.75), 0, TAU); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - k * 2.5) * 0.55; ctx.beginPath(); ctx.arc(bl.x, bl.y, Math.min(16, bl.r * 0.2), 0, TAU); ctx.fill();
+    ctx.globalAlpha = (1 - k) * 0.5; drawGlow(ctx, bl.x, bl.y, bl.r * (0.7 + k * 0.6), st.core, false);
+    ctx.globalAlpha = Math.max(0, 1 - k * 2.2) * 0.8; drawGlow(ctx, bl.x, bl.y, bl.r * 0.5, st.core);
+    ctx.strokeStyle = st.core; ctx.globalAlpha = (1 - k) * 0.2; ctx.lineWidth = 9 * (1 - k) + 1; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.4 + k * 0.75), 0, TAU); ctx.stroke(); ctx.globalAlpha = (1 - k) * 0.6; ctx.lineWidth = 2.4 * (1 - k) + 0.8; ctx.stroke();
     ctx.restore();
   }
   for (const b of bombs(state)) {
@@ -149,7 +149,7 @@ export function drawProbes(ctx: CanvasRenderingContext2D, state: GameState): voi
     ctx.globalAlpha = 0.12 + 0.2 * (b.t / b.dur); ctx.strokeStyle = st.core; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(b.tx, b.ty, b.r * (0.75 - 0.45 * (b.t / b.dur)), 0, TAU); ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgba(${st.glow}, 0.45)`; ctx.beginPath(); ctx.arc(b.x, b.y, 9, 0, TAU); ctx.fill();
+    drawGlow(ctx, b.x, b.y, 14, st.core, false);
     ctx.fillStyle = b.type === 'probe_x' ? '#fff6d6' : '#d8c2ff'; ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, TAU); ctx.fill();
     ctx.restore();
   }

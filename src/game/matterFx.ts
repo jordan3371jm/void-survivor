@@ -6,18 +6,25 @@ type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 
 const stamps = new Map<string, HTMLCanvasElement>();
+/** Da chiamare quando il canvas perde o riprende il contesto: le figure preparate vanno rifatte. */
+export function resetStamps(): void { stamps.clear(); }
 /** Timbro: un oggetto che si ripete a decine sullo schermo si disegna una volta sola (in un quadrato di lato 2, centrato) e poi si copia. */
-function stamp(ctx: Ctx, key: string, size: number, paint: (c: Ctx, unit: number) => void): void {
+export function stamp(ctx: Ctx, key: string, size: number, paint: (c: Ctx, unit: number) => void, px = 160): void {
+  // la copia pronta e' grande circa quanto serve: rimpicciolita di cinque volte farebbe bordi seghettati (size 1 = la scala la mette chi chiama)
+  if (size > 1) { px = Math.min(px, 2 ** Math.ceil(Math.log2(size * 2.5))); key += px; }
   let img = stamps.get(key);
   if (!img) {
-    const c = typeof document === 'undefined' ? null : document.createElement('canvas'), g = c?.getContext('2d'); if (!c || !g) { paint(ctx, size); return; }
-    c.width = c.height = 160; g.translate(80, 80); paint(g, 80); if (stamps.size > 40) stamps.clear(); stamps.set(key, c); img = c;
+    const c = typeof document === 'undefined' ? null : document.createElement('canvas'), g = c?.getContext('2d'); if (!c || !g) { ctx.save(); paint(ctx, size); ctx.restore(); return; }
+    c.width = c.height = px; g.translate(px / 2, px / 2); paint(g, px / 2); if (stamps.size > 160) stamps.clear(); stamps.set(key, c); img = c;
   }
   ctx.drawImage(img, -size, -size, size * 2, size * 2);
 }
 
 /** Pezzo di carbone acceso (raggio `r`), gia' orientato da chi chiama. */
 export function coal(ctx: Ctx, r: number): void { stamp(ctx, 'coal', r * 1.25, (c, u) => rock(c, 0, 0, u / 1.25, 0, 5, '#2c2626', '#ff8a3d')); }
+
+/** Rettangolo con gli angoli tondi: fatto a mano perche' i telefoni meno recenti non hanno quello del browser. */
+export function plate(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 /** Contorno morbido e irregolare che si muove piano. */
 function soft(ctx: Ctx, r: number, seed: number, time: number, wobble = 0.12, n = 10): void {
@@ -53,14 +60,11 @@ export function rock(ctx: Ctx, x: number, y: number, r: number, rot: number, see
 
 /** Scia di fuoco dietro un corpo in volo: larga e viva alla testa, si assottiglia e si spegne in coda. `dir` = verso del volo. */
 export function fireTrail(ctx: Ctx, x: number, y: number, dir: number, len: number, w: number, color: string, time: number, seed: number): void {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(dir); ctx.globalCompositeOperation = 'lighter'; const a0 = ctx.globalAlpha;
-  // tanti veli sottili, uno dentro l'altro: di lato la scia sfuma invece di finire con un bordo
-  for (const [k, l, c, al] of [[1.12, 1, shade(color, -0.35), 0.16], [0.98, 0.95, shade(color, -0.3), 0.2], [0.84, 0.88, shade(color, -0.2), 0.24], [0.7, 0.8, shade(color, -0.08), 0.28], [0.55, 0.7, color, 0.34], [0.4, 0.58, shade(color, 0.3), 0.4], [0.26, 0.45, '#ffe9b8', 0.55]] as const) {
-    const L = len * l, W = w * k, g = ctx.createLinearGradient(-L, 0, W * 0.5, 0); g.addColorStop(0, rgba(c, 0)); g.addColorStop(0.55, rgba(c, 0.35)); g.addColorStop(1, rgba(c, 0.95)); ctx.fillStyle = g; ctx.globalAlpha = a0 * al;
-    ctx.beginPath(); ctx.moveTo(W * 0.5, 0); ctx.quadraticCurveTo(W * 0.4, -W * 0.52, -W * 0.3, -W * 0.5);
-    ctx.bezierCurveTo(-L * 0.35, -W * (0.42 + 0.1 * Math.sin(time * 17 + seed)), -L * 0.7, W * 0.16 * Math.sin(time * 13 + seed), -L, W * 0.1 * Math.sin(time * 11 + seed)); ctx.bezierCurveTo(-L * 0.7, W * 0.2 + W * 0.16 * Math.sin(time * 13 + seed), -L * 0.35, W * (0.42 + 0.1 * Math.cos(time * 15 + seed)), -W * 0.3, W * 0.5);
-    ctx.quadraticCurveTo(W * 0.4, W * 0.52, W * 0.5, 0); ctx.closePath(); ctx.fill();
-  }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(dir); ctx.globalCompositeOperation = 'lighter'; const a0 = ctx.globalAlpha, sway = 0.94 + 0.06 * Math.sin(time * 23 + seed);
+  ctx.save(); ctx.translate(-len * 0.5 + w * 0.17, 0); ctx.scale((len + w * 0.34) / 2, w * 0.62 * sway);
+  // tanti veli sottili preparati una volta sola: ai lati la scia sfuma senza bordi ne' fasce
+  stamp(ctx, `trail${color}`, 1, (c, u) => { c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 26; i++) { const z = i / 25, h = u * 0.98 * (1 - z * 0.86), tip = -u * (0.98 - z * 0.95), nose = u * (0.97 - 0.14 * z), col = z < 0.6 ? shade(color, -0.35 + z * 0.75) : '#ffe9b8', g = c.createLinearGradient(tip, 0, u * 0.7, 0); g.addColorStop(0, rgba(col, 0)); g.addColorStop(0.6, rgba(col, 0.4)); g.addColorStop(1, rgba(col, 1)); c.globalAlpha = 0.05 + 0.07 * z; c.fillStyle = g; c.beginPath(); c.moveTo(tip, 0); c.bezierCurveTo(-u * 0.25, -h * 0.55, u * 0.45, -h, u * 0.72, -h * 0.9); c.quadraticCurveTo(nose, -h * 0.8, nose, 0); c.quadraticCurveTo(nose, h * 0.8, u * 0.72, h * 0.9); c.bezierCurveTo(u * 0.45, h, -u * 0.25, h * 0.55, tip, 0); c.closePath(); c.fill(); } }, 384);
+  ctx.restore();
   for (let i = 0; i < 5; i++) { const q = (time * 1.6 + noise(seed, i)) % 1; ctx.globalAlpha = a0 * 0.8 * (1 - q); drawGlow(ctx, -len * (0.1 + 0.8 * q), (noise(seed, i + 7) - 0.5) * w * (1 + q), w * 0.14 * (1.2 - q), color); }
   ctx.restore();
 }
@@ -147,8 +151,8 @@ export function jackBox(ctx: Ctx, s: number, color: string, pop: number, bounce:
 export function crescent(ctx: Ctx, R: number, from: number, tip: number, color: string): void {
   if (tip - from < 0.02) return; const a0 = ctx.globalAlpha, n = 28; ctx.save(); ctx.globalCompositeOperation = 'lighter';
   // tanti veli quasi trasparenti: la lama sfuma verso l'interno senza fasce
-  for (let j = 0; j < 14; j++) {
-    const z = j / 13, inner = 0.5 + 0.45 * z, s = from + (tip - from) * 0.62 * z ** 1.3; ctx.globalAlpha = a0 * (0.1 + 0.16 * z * z); ctx.fillStyle = z < 0.75 ? shade(color, z * 0.6) : '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, R, s, tip);
+  for (let j = 0; j < 30; j++) {
+    const z = j / 29, inner = 0.5 + 0.45 * z, s = from + (tip - from) * 0.62 * z ** 1.3; ctx.globalAlpha = a0 * (0.045 + 0.08 * z * z); ctx.fillStyle = z < 0.75 ? shade(color, z * 0.6) : '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, R, s, tip);
     for (let i = n; i >= 0; i--) { const t = i / n, q = s + (tip - s) * t, r = R * (1 - (1 - inner) * Math.sin(Math.PI * t ** 1.5)); ctx.lineTo(Math.cos(q) * r, Math.sin(q) * r); }
     ctx.closePath(); ctx.fill();
   }
@@ -176,4 +180,109 @@ export function jaw(ctx: Ctx, R: number, side: number, gum: string): void {
     t.addColorStop(0, '#ffffff'); t.addColorStop(0.55, '#efe4d2'); t.addColorStop(1, '#8a7466'); ctx.fillStyle = t; ctx.beginPath(); ctx.moveTo(x - w, 0); ctx.quadraticCurveTo(x - w * 0.5, -h * 0.6, x - w * 0.25, -h); ctx.quadraticCurveTo(x + w * 0.9, -h * 0.55, x + w, 0); ctx.quadraticCurveTo(x, h * 0.12, x - w, 0); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+}
+
+/** Tentacolo lungo l'asse x: corpo carnoso che ondeggia, si assottiglia in punta, luce sopra, ombra e ventose sotto. `soft` = tratto iniziale che sfuma (esce dal corpo del boss). */
+export function tentacle(ctx: Ctx, L: number, W: number, color: string, wave: number, amp: number, curl = 0, soft = 0): void {
+  if (L < 4) return; const n = Math.max(12, Math.min(80, Math.ceil(L / 20))), X: number[] = [], Y: number[] = [], H: number[] = [], long = Math.min(1, L / 500);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, x = L * t, calm = Math.min(1, x / (W * 2.5)); X.push(L * (t - curl * t * t * 0.35));
+    Y.push((Math.sin(wave + (curl ? t * 5.2 : x * 0.0125 + t * 1.4)) * amp + Math.sin(wave * 0.6 + x * 0.031) * amp * 0.35) * calm + curl * L * 0.42 * t * t * t); H.push(W * 0.5 * (1 - (0.45 + 0.13 * (1 - long)) * t - (0.5 - 0.13 * (1 - long)) * t ** 5));
+  }
+  const paint = (c: string, al = 1) => { if (soft <= 0) return rgba(c, al); const g = ctx.createLinearGradient(soft * 0.25, 0, soft, 0); g.addColorStop(0, rgba(c, 0)); g.addColorStop(1, rgba(c, al)); return g; };
+  // striscia del corpo fra due quote della sezione (-1 bordo in luce, 1 bordo in ombra)
+  const band = (u: number, d: number, g = 0) => {
+    ctx.beginPath(); ctx.moveTo(X[0], Y[0] + H[0] * u - g);
+    for (let i = 1; i < n; i++) ctx.quadraticCurveTo(X[i], Y[i] + H[i] * u - g, (X[i] + X[i + 1]) / 2, (Y[i] + Y[i + 1] + (H[i] + H[i + 1]) * u) / 2 - g);
+    ctx.lineTo(X[n] + g, Y[n]);
+    for (let i = n - 1; i > 0; i--) ctx.quadraticCurveTo(X[i], Y[i] + H[i] * d + g, (X[i] + X[i - 1]) / 2, (Y[i] + Y[i - 1] + (H[i] + H[i - 1]) * d) / 2 + g);
+    ctx.lineTo(X[0], Y[0] + H[0] * d + g); if (soft <= 0 && u === -1 && d === 1) ctx.quadraticCurveTo(X[0] - W * 0.3, Y[0], X[0], Y[0] - H[0] - g); ctx.closePath();
+  };
+  ctx.save(); const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.3; ctx.fillStyle = paint(color, 0.5); band(-1, 1, W * 0.16); ctx.fill(); ctx.globalAlpha = a0;
+  ctx.fillStyle = paint(shade(color, -0.86)); band(-1, 1, 2.5); ctx.fill();
+  for (const [u, d, c] of [[-1, 1, -0.62], [-0.95, 0.72, -0.46], [-0.9, 0.42, -0.28], [-0.84, 0.12, -0.08], [-0.76, -0.16, 0.12], [-0.68, -0.38, 0.38]] as const) { ctx.fillStyle = paint(shade(color, c)); band(u, d); ctx.fill(); }
+  // ventose: seguono la curva, piu' piccole verso la punta
+  const S: [number, number, number][] = []; for (let x = Math.max(soft, W * 0.45), i = 0; x < L * 0.97; ) { const f = x / L * n; i = Math.min(n - 1, Math.floor(f)); const q = f - i, h = H[i] + (H[i + 1] - H[i]) * q; if (h < 2) break; S.push([X[i] + (X[i + 1] - X[i]) * q, Y[i] + (Y[i + 1] - Y[i]) * q + h * 0.56, h * 0.3]); x += Math.max(9, h * 0.95); }
+  for (const [k, c] of [[1, shade(color, 0.55)], [0.62, shade(color, -0.35)], [0.34, shade(color, -0.85)]] as const) { ctx.fillStyle = c; ctx.beginPath(); for (const [x, y, r] of S) { ctx.moveTo(x + r * k * 1.15, y); ctx.ellipse(x, y, r * k * 1.15, r * k * 0.85, 0, 0, TAU); } ctx.fill(); }
+  ctx.restore();
+}
+
+/** Varco scuro da cui esce un tentacolo, disposto di taglio all'asse x. */
+export function burrow(ctx: Ctx, W: number, color: string): void {
+  ctx.save(); ctx.scale(0.42, 1); drawGlow(ctx, 0, 0, W * 1.15, color, false); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, W * 0.78); g.addColorStop(0, '#000000'); g.addColorStop(0.72, shade(color, -0.92)); g.addColorStop(0.9, shade(color, 0.1)); g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, W * 0.78, 0, TAU); ctx.fill(); ctx.restore();
+}
+
+/** Palla di neve: luce in alto a sinistra, conche morbide che girano con lei, brina sul bordo. */
+export function snowball(ctx: Ctx, r: number, spin: number): void {
+  stamp(ctx, 'snow', r * 1.12, (c, u) => { const R = u / 1.12, g = c.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.08, 0, 0, R); g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#e3f3ff'); g.addColorStop(0.86, '#a9cdec'); g.addColorStop(1, '#6f9fcb'); soft(c, R, 11, 0, 0.03, 22); c.fillStyle = g; c.fill(); });
+  ctx.save(); ctx.rotate(spin); stamp(ctx, 'snowtex', r, (c, u) => {
+    for (let i = 0; i < 15; i++) { const a = noise(3, i) * TAU, d = u * 0.8 * Math.sqrt(noise(5, i)), z = u * (0.09 + 0.12 * noise(7, i)), x = Math.cos(a) * d, y = Math.sin(a) * d; let g = c.createRadialGradient(x, y, 0, x, y, z); g.addColorStop(0, 'rgba(96,142,190,0.4)'); g.addColorStop(1, 'rgba(96,142,190,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, z, 0, TAU); c.fill(); g = c.createRadialGradient(x + z * 0.7, y + z * 0.7, 0, x + z * 0.7, y + z * 0.7, z * 0.8); g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(x + z * 0.7, y + z * 0.7, z * 0.8, 0, TAU); c.fill(); }
+  }); ctx.restore();
+}
+
+/** Ghiacciolo o scheggia lungo l'asse x: `L` punta, `W` mezza larghezza; faccia in luce, faccia in ombra e spigolo. */
+export function icicle(ctx: Ctx, L: number, W: number, color: string): void {
+  const g = ctx.createLinearGradient(-L, 0, L, 0); g.addColorStop(0, shade(color, -0.3)); g.addColorStop(0.55, shade(color, 0.25)); g.addColorStop(1, '#ffffff');
+  const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.45; drawGlow(ctx, 0, 0, L * 0.95, color, false); ctx.globalAlpha = a0; ctx.lineJoin = 'round'; ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(-L * 0.55, -W); ctx.lineTo(-L, -W * 0.25); ctx.lineTo(-L * 0.9, W * 0.35); ctx.lineTo(-L * 0.55, W); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(10,40,80,0.34)'; ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(-L * 0.62, W * 0.12); ctx.lineTo(-L * 0.9, W * 0.35); ctx.lineTo(-L * 0.55, W); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1, W * 0.14); ctx.beginPath(); ctx.moveTo(L * 0.9, -W * 0.04); ctx.lineTo(-L * 0.5, -W * 0.62); ctx.stroke();
+}
+
+/** Fascia luminosa ad arco: cuore pieno largo `w` e bagliore che sfuma ai lati. */
+export function arcBand(ctx: Ctx, x: number, y: number, r: number, a0: number, a1: number, w: number, color: string): void {
+  const al = ctx.globalAlpha; ctx.lineCap = 'round';
+  for (const [k, c, a] of [[2.3, color, 0.07], [1.9, color, 0.08], [1.55, color, 0.11], [1.25, color, 0.2], [0.98, color, 0.6], [0.62, shade(color, 0.35), 0.55], [0.3, '#ffffff', 0.75]] as const) { ctx.globalAlpha = al * a; ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.beginPath(); ctx.arc(x, y, r, a0, a1); ctx.stroke(); }
+  ctx.globalAlpha = al;
+}
+
+/** Dardo di luce lungo l'asse x: testa piena, coda che si assottiglia e si spegne. Va da -`back` a `front`, mezza larghezza `w`. */
+export function bolt(ctx: Ctx, back: number, front: number, w: number, color: string): void {
+  ctx.save(); ctx.translate((front - back) / 2, 0); ctx.scale((front + back) / 2, w);
+  stamp(ctx, `bolt${color}`, 1, (c, u) => {
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 24; i++) {
+      const z = i / 23, h = u * 0.97 * (1 - z * 0.86), tip = -u * (0.97 - 0.75 * z), nose = u * (0.97 - 0.12 * z), col = shade(color, Math.min(1, Math.max(0, z - 0.5) * 2.1)), g = c.createLinearGradient(tip, 0, u * 0.5, 0); g.addColorStop(0, rgba(col, 0)); g.addColorStop(1, rgba(col, 1));
+      c.globalAlpha = 0.04 + 0.075 * z; c.fillStyle = g; c.beginPath(); c.moveTo(tip, 0); c.bezierCurveTo(-u * 0.2, -h * 0.5, u * 0.25, -h, u * 0.6, -h); c.quadraticCurveTo(nose, -h * 0.75, nose, 0); c.quadraticCurveTo(nose, h * 0.75, u * 0.6, h); c.bezierCurveTo(u * 0.25, h, -u * 0.2, h * 0.5, tip, 0); c.closePath(); c.fill();
+    }
+  }); ctx.restore();
+}
+
+/** Mezzaluna d'energia che vola lungo l'asse x: piena al centro, a punta alle estremita'. `r` = raggio dell'arco. */
+export function slashWave(ctx: Ctx, r: number, color: string): void {
+  stamp(ctx, `slash${color}`, r * 1.2, (c, u) => {
+    const R = u / 1.2; c.translate(-R * 0.5, 0); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 26; i++) {
+      const z = i / 25, half = 1.16 * (1 - 0.3 * z), T = R * (0.5 * (1 - z) ** 1.3 + 0.05), out = R * (1 + 0.1 * (1 - z)); c.fillStyle = shade(color, Math.max(0, z - 0.6) * 2); c.globalAlpha = 0.035 + 0.06 * z; c.beginPath(); c.arc(0, 0, out, -half, half);
+      for (let k = 20; k >= -20; k--) { const t = k / 20, q = half * t, d = out - T * Math.cos(t * Math.PI / 2) ** 0.75; c.lineTo(Math.cos(q) * d, Math.sin(q) * d); } c.closePath(); c.fill();
+    }
+  }, 256);
+}
+
+/** Roccia gia' disegnata in quattro forme, da ruotare a piacere: per i frammenti, che sono tanti. */
+export function chunk(ctx: Ctx, r: number, seed: number, base: string, hot: string): void { const n = Math.abs(Math.round(seed)) % 4; stamp(ctx, `chunk${n}${base}`, r * 1.25, (c, u) => rock(c, 0, 0, u / 1.25, n, n * 7 + 3, base, hot), 96); }
+
+/** Nastro che segue i punti gia' percorsi: sottile e spento in coda, largo e vivo alla testa. Un riempimento solo, senza anelli dove i tratti si toccano. */
+export function ribbon(ctx: Ctx, pts: { x: number; y: number }[], color: string, width: number, alpha: number): void {
+  const n = pts.length; if (n < 2) return; const a = pts[0], b = pts[n - 1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 1) return;
+  const L: number[] = [], R: number[] = [];
+  for (let i = 0; i < n; i++) { const p = pts[Math.max(0, i - 1)], q = pts[Math.min(n - 1, i + 1)], d = Math.hypot(q.x - p.x, q.y - p.y) || 1, nx = -(q.y - p.y) / d, ny = (q.x - p.x) / d, w = width * 0.5 * i / (n - 1); L.push(pts[i].x + nx * w, pts[i].y + ny * w); R.push(pts[i].x - nx * w, pts[i].y - ny * w); }
+  const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, rgba(color, 0)); g.addColorStop(1, rgba(color, 1));
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.globalAlpha *= alpha; ctx.beginPath(); ctx.moveTo(L[0], L[1]); for (let i = 2; i < L.length; i += 2) ctx.lineTo(L[i], L[i + 1]); for (let i = R.length - 2; i >= 0; i -= 2) ctx.lineTo(R[i], R[i + 1]); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+/** Lama di sega circolare di metallo, da ruotare. */
+export function sawBlade(ctx: Ctx, r: number, color: string): void {
+  stamp(ctx, `saw${color}`, r * 1.2, (c, u) => {
+    const R = u / 1.2, teeth = (k: number) => { c.beginPath(); for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.lineTo(Math.cos(q) * R * 0.8 * k, Math.sin(q) * R * 0.8 * k); c.quadraticCurveTo(Math.cos(q + 0.16) * R * 0.92 * k, Math.sin(q + 0.16) * R * 0.92 * k, Math.cos(q + 0.4) * R * 1.14 * k, Math.sin(q + 0.4) * R * 1.14 * k); } c.closePath(); };
+    const m = c.createRadialGradient(0, 0, R * 0.5, 0, 0, R * 1.14); m.addColorStop(0, '#7d88a4'); m.addColorStop(0.35, '#dfe6f5'); m.addColorStop(0.6, '#9aa6c2'); m.addColorStop(1, '#ffffff'); teeth(1); c.fillStyle = m; c.fill(); c.strokeStyle = '#2b3148'; c.lineWidth = R * 0.045; c.stroke();
+    for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.fillStyle = 'rgba(20,28,52,0.35)'; c.beginPath(); c.moveTo(Math.cos(q + 0.4) * R * 1.12, Math.sin(q + 0.4) * R * 1.12); c.lineTo(Math.cos(q + 0.52) * R * 0.8, Math.sin(q + 0.52) * R * 0.8); c.lineTo(Math.cos(q + 0.3) * R * 0.74, Math.sin(q + 0.3) * R * 0.74); c.closePath(); c.fill(); }
+    const d = c.createRadialGradient(-R * 0.18, -R * 0.2, R * 0.05, 0, 0, R * 0.62); d.addColorStop(0, '#8b97b6'); d.addColorStop(0.6, '#465070'); d.addColorStop(1, '#262d44'); c.fillStyle = d; c.beginPath(); c.arc(0, 0, R * 0.6, 0, TAU); c.fill(); c.strokeStyle = color; c.lineWidth = R * 0.075; c.stroke(); c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = R * 0.03; c.beginPath(); c.arc(0, 0, R * 0.68, 0, TAU); c.stroke();
+    for (let i = 0; i < 4; i++) { const q = i / 4 * TAU, x = Math.cos(q) * R * 0.38, y = Math.sin(q) * R * 0.38; c.fillStyle = '#0c101d'; c.beginPath(); c.arc(x, y, R * 0.1, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = R * 0.02; c.stroke(); }
+  }, 224);
+}
+
+/** Goccia di materia organica che schizza da un nemico colpito: lucida sopra, scura sotto. */
+export function glob(ctx: Ctx, r: number, color: string): void {
+  stamp(ctx, `glob${color}`, r * 1.1, (c, u) => { const R = u / 1.1, g = c.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.05, 0, 0, R); g.addColorStop(0, shade(color, 0.6)); g.addColorStop(0.4, color); g.addColorStop(1, shade(color, -0.55)); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.ellipse(-R * 0.35, -R * 0.45, R * 0.22, R * 0.12, -0.7, 0, TAU); c.fill(); }, 48);
 }

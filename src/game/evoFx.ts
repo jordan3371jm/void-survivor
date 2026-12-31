@@ -3,6 +3,7 @@
 import type { GameState, Projectile, AbilityType } from './types';
 import { powerLevel } from './progression';
 import { boltPath, drawGlow, noise, rgba } from './glow';
+import { bolt, chunk, fireTrail, ribbon, rock } from './matterFx';
 import { boltGround } from './weaponFx';
 
 const TAU = Math.PI * 2;
@@ -20,15 +21,10 @@ function glowDot(ctx: CanvasRenderingContext2D, r: number, inner: string, outer:
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
 }
 
+const glowDotAt = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => { ctx.save(); ctx.translate(x, y); glowDot(ctx, r, '#ff7a1a', 'rgba(255,0,0,0)'); ctx.restore(); };
+
 function trail(ctx: CanvasRenderingContext2D, proj: Projectile, color: string, width: number, alpha = 0.6) {
-  if (!proj.trail || proj.trail.length < 2) return;
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-  for (let i = 1; i < proj.trail.length; i++) {
-    const k = i / proj.trail.length;
-    ctx.strokeStyle = color; ctx.globalAlpha = k * alpha; ctx.lineWidth = width * k;
-    ctx.beginPath(); ctx.moveTo(proj.trail[i - 1].x, proj.trail[i - 1].y); ctx.lineTo(proj.trail[i].x, proj.trail[i].y); ctx.stroke();
-  }
-  ctx.restore();
+  if (proj.trail) ribbon(ctx, [...proj.trail, proj.pos], color, width * 1.6, alpha);
 }
 
 /** Proiettili delle armi evolute. Ritorna true se il proiettile e' stato disegnato qui. */
@@ -40,9 +36,7 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
     case 'homing_laser_beam': { // Fulmini Cercatori: dardo allungato con scia azzurra
       trail(ctx, proj, '#5ecbff', 8);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(80,190,255,0.45)'; ctx.beginPath(); ctx.ellipse(-4, 0, r * 3, r * 1.6, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.ellipse(0, 0, r * 2, r * 0.9, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(r * 1.2, 0, r * 0.6, 0, TAU); ctx.fill();
+      drawGlow(ctx, r * 0.8, 0, r * 2.6, '#5ecbff', false); bolt(ctx, r * 5, r * 3, r * 1.6, '#5ecbff');
       ctx.restore(); return true;
     }
     case 'photon_shot': { // Raffica di Luce: sfera dorata con bagliore a stella
@@ -60,17 +54,14 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.restore(); return true;
     }
     case 'kinetic_dart': { // dardi ambrati allungati (non rossi: si confondevano con i colpi dei nemici)
-      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(255,165,30,0.6)'; ctx.lineWidth = r * 2.6; ctx.beginPath(); ctx.moveTo(-r * 6, 0); ctx.lineTo(r * 2, 0); ctx.stroke();
-      ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = r * 0.9; ctx.beginPath(); ctx.moveTo(-r * 5, 0); ctx.lineTo(r * 1.6, 0); ctx.stroke();
+      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; 
+      bolt(ctx, r * 9, r * 3.6, r * 1.45, '#ff9a14');
       ctx.restore(); return true;
     }
     case 'asteroid_frag': { // Campo di Asteroidi Ghiacciati: rocce di ghiaccio con scia gelida
       trail(ctx, proj, '#bfe9ff', r, 0.5);
-      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(time * 3 + proj.pos.x * 0.01);
-      ctx.fillStyle = '#e8f7ff'; ctx.strokeStyle = '#7cc8ff'; ctx.lineWidth = 2; ctx.beginPath();
-      for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; const rr = r * (0.8 + ((i * 37) % 5) / 10); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); drawGlow(ctx, 0, 0, r * 1.7, '#7cc8ff', false); ctx.rotate(time * 3 + proj.pos.x * 0.01);
+      chunk(ctx, r * 1.15, seedOf(proj.id), '#a9dcf7', '#ffffff');
       ctx.restore(); return true;
     }
     case 'boomerang_proj': { // stella a cinque lame dorata che gira
@@ -84,10 +75,11 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
     case 'quantum_bounce_proj': { // forma che cambia colore e figura di continuo
       const hue = (time * 400 + proj.pos.x) % 360; const sides = 3 + Math.floor((time * 6 + proj.pos.y * 0.01) % 4);
       ctx.save(); ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(time * 8); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `hsla(${hue},100%,65%,0.9)`; ctx.beginPath();
-      for (let i = 0; i < sides; i++) { const a = i / sides * TAU; ctx.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3); }
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = `hsla(${(hue + 180) % 360},100%,70%,0.9)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, TAU); ctx.stroke();
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.4); g.addColorStop(0, `hsla(${hue},100%,70%,0.7)`); g.addColorStop(1, `hsla(${hue},100%,60%,0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 2.4, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; // gemma sfaccettata: ogni spicchio ha una luce diversa
+      for (let i = 0; i < sides; i++) { const a = i / sides * TAU, b = (i + 1) / sides * TAU; ctx.fillStyle = `hsl(${(hue + i * 14) % 360},100%,${46 + 34 * ((i * 2) % sides) / sides}%)`; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35); ctx.lineTo(Math.cos(b) * r * 1.35, Math.sin(b) * r * 1.35); ctx.closePath(); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let i = 0; i < sides; i++) { const a = i / sides * TAU; ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35); } ctx.closePath(); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `hsla(${(hue + 180) % 360},100%,70%,0.7)`; ctx.lineWidth = 1.6; for (const a of [0, 2.1, 4.2]) { ctx.beginPath(); ctx.arc(0, 0, r * 1.9, a, a + 1.3); ctx.stroke(); }
       ctx.restore(); return true;
     }
     case 'meteor_proj': { // Colpo Spezzastelle: colonna di fuoco affusolata; a terra il segno di dove cadra'
@@ -97,13 +89,8 @@ export function drawEvolvedProjectile(ctx: CanvasRenderingContext2D, proj: Proje
       ctx.save(); ctx.strokeStyle = '#ff5a2a'; ctx.lineWidth = 3; ctx.globalAlpha = 0.3 + 0.5 * k;
       ctx.beginPath(); ctx.ellipse(x, ty, R, R * 0.7, 0, 0, TAU); ctx.stroke();
       ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, ty, R * 0.6, R * 0.42, 0, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 3; i++) {
-        const w = r * (1.1 - i * 0.3), L = r * (15 - i * 3.5), wob = Math.sin(time * 26 + i * 2) * r * 0.3;
-        const g = ctx.createLinearGradient(x, y - L, x, y); g.addColorStop(0, 'rgba(255,30,60,0)'); g.addColorStop(0.6, i === 0 ? 'rgba(255,40,40,0.28)' : 'rgba(255,110,40,0.35)'); g.addColorStop(1, i === 2 ? 'rgba(255,245,215,0.95)' : 'rgba(255,90,30,0.7)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.7 + wob, y - L * 0.5, x + wob * 0.6, y - L); ctx.quadraticCurveTo(x + w * 0.7 + wob, y - L * 0.5, x + w, y); ctx.arc(x, y, w, 0, Math.PI); ctx.closePath(); ctx.fill();
-      }
-      ctx.translate(x, y); glowDot(ctx, r * 1.7, '#ff7a1a', 'rgba(255,0,0,0)');
+      ctx.globalAlpha = 1; fireTrail(ctx, x, y, Math.PI / 2, r * 14, r * 3.6, '#ff4a2a', time, x); ctx.globalCompositeOperation = 'lighter';
+      glowDotAt(ctx, x, y, r * 1.9); ctx.globalCompositeOperation = 'source-over'; rock(ctx, x, y, r * 0.95, time * 5, x, '#8a2f16', '#ffe08a');
       ctx.restore(); return true;
     }
     case 'cryo_beam': { // Raggio di Stasi Criogenica: grande fiocco di ghiaccio a due corone che lascia brina
@@ -170,7 +157,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     const sx = p.pos.x + Math.cos(sw.angle) * sw.distance, sy = p.pos.y + Math.sin(sw.angle) * sw.distance;
     const ex = sx + Math.cos(sw.angle + Math.PI / 2) * sw.length, ey = sy + Math.sin(sw.angle + Math.PI / 2) * sw.length;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(61,255,110,0.35)'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = 'rgba(61,255,110,0.1)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); for (const w of [20, 16, 12, 9]) { ctx.lineWidth = w; ctx.stroke(); }
     ctx.strokeStyle = '#3dff6e'; ctx.lineWidth = 6; ctx.stroke();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.restore();
@@ -180,7 +167,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   if (sat) {
     const d = Math.min((70 + powerLevel(sat) * 10) * (1 + p.areaBonus), 200);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(155,231,255,0.25)'; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,214,255,0.07)'; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); for (const w of [30, 23, 17, 12, 7]) { ctx.lineWidth = w; ctx.stroke(); }
     ctx.strokeStyle = '#9be7ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.pos.x, p.pos.y, d, d * 0.92, time * 0.5, 0, TAU); ctx.stroke();
     ctx.restore();
   }

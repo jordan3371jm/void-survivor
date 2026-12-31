@@ -2,7 +2,7 @@
 // Gli attacchi di Natale restano in bosses.ts. Le aree colpite sono quelle di BossHazard: qui cambia solo l'aspetto.
 import type { BossHazard, HazardStyle } from './bosses';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
-import { crescent, drop, fireTrail, rock, spike, stinger } from './matterFx';
+import { burrow, crescent, drop, fireTrail, rock, spike, stinger, tentacle } from './matterFx';
 import { blob } from './weaponFx';
 
 const TAU = Math.PI * 2;
@@ -13,27 +13,6 @@ const CIRCLES = new Set<HazardStyle>(['acid', 'ink', 'tail', 'tentacle', 'eye', 
 
 const seedOf = (h: BossHazard) => (parseInt(h.id.slice(1), 10) || 1) % 9973;
 const easeOut = (k: number) => 1 - (1 - k) ** 3;
-
-/** Tentacolo solido lungo l'asse x: corpo affusolato che ondeggia, bordo scuro e ventose. */
-function tentacle(ctx: Ctx, L: number, W: number, color: string, wave: number, amp: number, curl = 0): void {
-  const N = 16, xs: number[] = [], ys: number[] = [], ws: number[] = [];
-  for (let k = 0; k <= N; k++) {
-    const t = k / N; xs.push(L * (t - curl * t * t * 0.35)); ys.push(Math.sin(wave + t * 5.2) * amp * t + curl * L * 0.42 * t * t * t); ws.push(W * 0.5 * (1 - t * 0.86));
-  }
-  const body = (g: number) => {
-    ctx.beginPath(); ctx.moveTo(xs[0], ys[0] - ws[0] - g);
-    for (let k = 1; k <= N; k++) ctx.lineTo(xs[k], ys[k] - ws[k] - g);
-    for (let k = N; k >= 0; k--) ctx.lineTo(xs[k], ys[k] + ws[k] + g);
-    ctx.closePath();
-  };
-  ctx.fillStyle = shade(color, -0.78); body(3); ctx.fill();
-  ctx.fillStyle = shade(color, -0.3); body(0); ctx.fill();
-  // lato illuminato
-  ctx.strokeStyle = rgba(shade(color, 0.35), 0.85); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, W * 0.1); ctx.beginPath();
-  for (let k = 0; k <= N - 1; k++) ctx.lineTo(xs[k], ys[k] - ws[k] * 0.55);
-  ctx.stroke();
-  for (let k = 1; k < N; k++) { const r = ws[k] * 0.34; ctx.fillStyle = shade(color, 0.6); ctx.beginPath(); ctx.arc(xs[k], ys[k] + ws[k] * 0.42, r, 0, TAU); ctx.fill(); ctx.fillStyle = shade(color, -0.6); ctx.beginPath(); ctx.arc(xs[k], ys[k] + ws[k] * 0.42, r * 0.45, 0, TAU); ctx.fill(); }
-}
 
 /** Occhio a mandorla: open 0 (chiuso) .. 1 (spalancato). */
 function eye(ctx: Ctx, x: number, y: number, r: number, open: number, color: string, look: number): void {
@@ -92,17 +71,17 @@ function beamTelegraph(ctx: Ctx, h: BossHazard, time: number): void {
 }
 
 /** Corpo di un raggio: sfumatura ai lati, bordo che trema, nucleo bianco. */
-function energyBeam(ctx: Ctx, L: number, w: number, color: string, time: number, fade: number, core: string, seed: number): void {
-  ctx.globalCompositeOperation = 'lighter';
+function energyBeam(ctx: Ctx, L: number, w: number, color: string, time: number, fade: number, core: string, seed: number, taper = 0): void {
+  ctx.globalCompositeOperation = 'lighter'; const T = Math.min(L / 2, taper), lens = (h: number) => { if (T <= 0) { ctx.fillRect(0, -h, L, h * 2); return; } ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(T * 0.4, -h, T, -h); ctx.lineTo(L - T, -h); ctx.quadraticCurveTo(L - T * 0.4, -h, L, 0); ctx.quadraticCurveTo(L - T * 0.4, h, L - T, h); ctx.lineTo(T, h); ctx.quadraticCurveTo(T * 0.4, h, 0, 0); ctx.closePath(); ctx.fill(); };
   const halo = ctx.createLinearGradient(0, -w, 0, w); halo.addColorStop(0, rgba(color, 0)); halo.addColorStop(0.5, rgba(color, 0.55 * fade)); halo.addColorStop(1, rgba(color, 0));
-  ctx.fillStyle = halo; ctx.fillRect(0, -w, L, w * 2);
-  const step = 46, n = Math.ceil(L / step), edge = (k: number, s: number) => w * 0.5 * (0.9 + 0.1 * Math.sin(k * 1.9 + time * 26 * s + seed) + 0.05 * Math.sin(k * 4.3 - time * 41));
+  ctx.fillStyle = halo; lens(w);
+  const step = 46, n = Math.ceil(L / step), edge = (k: number, s: number) => (T > 0 ? Math.min(1, Math.min(k * step, L - Math.min(L, k * step)) / T) ** 0.6 : 1) * w * 0.5 * (0.9 + 0.1 * Math.sin(k * 1.9 + time * 26 * s + seed) + 0.05 * Math.sin(k * 4.3 - time * 41));
   const g = ctx.createLinearGradient(0, -w / 2, 0, w / 2); g.addColorStop(0, rgba(color, 0.25 * fade)); g.addColorStop(0.22, rgba(color, 0.95 * fade)); g.addColorStop(0.5, rgba(shade(color, 0.45), fade)); g.addColorStop(0.78, rgba(color, 0.95 * fade)); g.addColorStop(1, rgba(color, 0.25 * fade));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -w * 0.3);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, T > 0 ? 0 : -w * 0.3);
   for (let k = 1; k <= n; k++) ctx.lineTo(Math.min(L, k * step), -edge(k, 1));
   for (let k = n; k >= 1; k--) ctx.lineTo(Math.min(L, k * step), edge(k, -1));
-  ctx.lineTo(0, w * 0.3); ctx.closePath(); ctx.fill();
-  ctx.globalAlpha = fade; ctx.fillStyle = core; const c = w * (0.13 + 0.03 * Math.sin(time * 60)); ctx.fillRect(0, -c, L, c * 2);
+  ctx.lineTo(0, T > 0 ? 0 : w * 0.3); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = fade; ctx.fillStyle = core; const c = w * (0.13 + 0.03 * Math.sin(time * 60)); lens(c);
 }
 
 /** Raggi e linee. Ritorna false per gli stili di Natale, disegnati altrove. */
@@ -114,17 +93,18 @@ export function drawStyledBeam(ctx: Ctx, h: BossHazard, L: number, time: number)
   // il raggio cosmico ha un colore chiaro (serve ai preavvisi): acceso diventerebbe tutto bianco
   // si accende aprendosi in un decimo di secondo: prima cinque raggi pieni nello stesso fotogramma erano un lampo a tutto schermo
   const at = h.t - h.telegraph, k = Math.min(1, at / Math.max(0.01, h.active)), open = Math.min(1, at / (h.active > 0.4 ? 0.12 : 0.05)), w = h.width * (h.style === 'tentacle' ? 1 : 0.25 + 0.75 * open), seed = seedOf(h), c = h.style === 'cosmic' ? '#9a4dff' : h.color;
-  const fade = Math.max(0, h.active > 0.4 ? Math.min(1, (h.active - at) / 0.15) : 1 - k * k) * (h.style === 'tentacle' ? 1 : 0.35 + 0.65 * open);
+  const taper = h.followBoss ? 0 : w * 2.4, fade = Math.max(0, h.active > 0.4 ? Math.min(1, (h.active - at) / 0.15) : 1 - k * k) * (h.style === 'tentacle' ? 1 : 0.35 + 0.65 * open);
   switch (h.style) {
     case 'tentacle': {
       // esce di scatto e si ritira: il colpo pieno coincide con la zona segnata
       const out = Math.min(1, at / 0.06) * (h.active > 0.4 ? 1 : 1 - Math.max(0, k - 0.55) * 1.6);
-      ctx.globalAlpha = Math.min(1, fade * 1.6); tentacle(ctx, L * Math.max(0.05, out), w * 1.15, c, time * 9 + seed, w * 0.2);
+      ctx.globalAlpha = Math.min(1, fade * 1.6); if (!h.followBoss) burrow(ctx, w * 1.2, c);
+      tentacle(ctx, L * Math.max(0.05, out), w * 1.18, c, time * 7 + seed, w * 0.26, 0, h.followBoss ? w * 2.4 : w * 0.3);
       break;
     }
     case 'web': {
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade; ctx.strokeStyle = rgba(c, 0.45); ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L, 0); ctx.stroke();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 1.6; ctx.strokeStyle = shade(c, 0.6); // trama tra un filo e l'altro
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade; const g = ctx.createLinearGradient(0, -w / 2, 0, w / 2); g.addColorStop(0, rgba(c, 0.12)); g.addColorStop(0.5, rgba(c, 0.75)); g.addColorStop(1, rgba(c, 0.12)); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -w / 2); ctx.lineTo(L - w * 2, -w / 2); ctx.quadraticCurveTo(L - w * 0.4, -w * 0.3, L, 0); ctx.quadraticCurveTo(L - w * 0.4, w * 0.3, L - w * 2, w / 2); ctx.lineTo(0, w / 2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L - 4, 0); ctx.stroke(); ctx.lineWidth = 1.6; ctx.strokeStyle = shade(c, 0.6); // trama tra un filo e l'altro
       for (let i = 1; i <= 5; i++) { const r = L * i / 5.4; ctx.beginPath(); ctx.moveTo(r, 0); ctx.quadraticCurveTo(r * 0.78, r * 0.45, r * 0.5, r * 0.866); ctx.stroke(); }
       break;
     }
@@ -146,16 +126,17 @@ export function drawStyledBeam(ctx: Ctx, h: BossHazard, L: number, time: number)
       ctx.globalAlpha = fade; drawGlow(ctx, 0, 0, w * 0.9, c); break;
     }
     case 'scan':
-      energyBeam(ctx, L, w, c, time, fade * 0.8, '#ffffff', seed); break;
+      energyBeam(ctx, L, w, c, time, fade * 0.8, '#ffffff', seed, taper); break;
     case 'void': case 'rift': {
       // squarcio: nucleo nero con i bordi accesi e scariche
-      energyBeam(ctx, L, w * 1.15, c, time, fade, '#ffffff', seed); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade * 0.92; ctx.fillStyle = shade(c, -0.92); ctx.beginPath(); ctx.moveTo(0, 0);
-      const n = Math.ceil(L / 60), f = h.style === 'rift' ? seed : Math.floor(time * 20) + seed;
-      for (let i = 1; i <= n; i++) ctx.lineTo(Math.min(L, i * 60), -w * (0.08 + 0.17 * noise(f, i))); for (let i = n; i >= 1; i--) ctx.lineTo(Math.min(L, i * 60), w * (0.08 + 0.17 * noise(f, i + 50)));
+      // si apre e si chiude in larghezza: il nero resta nero (sfumato in trasparenza diventava una striscia grigia)
+      energyBeam(ctx, L, w * 1.15, c, time, fade, '#ffffff', seed, taper); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.96; ctx.fillStyle = shade(c, -0.95); ctx.beginPath(); ctx.moveTo(0, 0);
+      const n = Math.ceil(L / 60), f = h.style === 'rift' ? seed : Math.floor(time * 20) + seed, slit = w * Math.min(1, fade * 1.1) ** 1.6, end = (i: number) => taper ? Math.min(1, Math.min(i * 60, L - Math.min(L, i * 60)) / taper) : 1;
+      for (let i = 1; i <= n; i++) ctx.lineTo(Math.min(L, i * 60), -slit * end(i) * (0.08 + 0.17 * noise(f, i))); for (let i = n; i >= 1; i--) ctx.lineTo(Math.min(L, i * 60), slit * end(i) * (0.08 + 0.17 * noise(f, i + 50)));
       ctx.closePath(); ctx.fill(); break;
     }
     default: {
-      energyBeam(ctx, L, w, c, time, fade, '#ffffff', seed); ctx.globalAlpha = fade * 0.75; ctx.lineWidth = 2.4;
+      energyBeam(ctx, L, w, c, time, fade, '#ffffff', seed, taper); ctx.globalAlpha = fade * 0.75; ctx.lineWidth = 2.4;
       if (h.style === 'superlaser' || h.style === 'cosmic') {
         // eliche di energia intorno al raggio
         for (const s of [0, Math.PI]) { ctx.strokeStyle = h.style === 'cosmic' ? (s ? '#7fd8ff' : '#ff9ae6') : '#fff0d8'; ctx.beginPath(); for (let x = 0; x <= L; x += 22) ctx.lineTo(x, Math.sin(x * 0.021 - time * 22 + s) * w * 0.52); ctx.stroke(); }
@@ -231,10 +212,10 @@ export function drawStyledCircle(ctx: Ctx, h: BossHazard, time: number): boolean
   } else if (h.style === 'tentacle') {
     // esce dal suolo, si arriccia e si ritira
     ctx.globalAlpha = a * 0.7; drawGlow(ctx, x, y, r * 1.2, c, false); wave(r * (0.5 + 0.55 * e), 5 * a + 1, shade(c, 0.4), a); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, a * 2.2);
-    ctx.save(); ctx.translate(x, y + r * 0.3); ctx.rotate(-Math.PI / 2 + (noise(seed, 1) - 0.5) * 0.7); tentacle(ctx, r * 2.5 * Math.sin(Math.min(1, k * 1.25 + 0.25) * Math.PI * 0.72), r * 0.7, c, time * 8 + seed, r * 0.16, noise(seed, 2) > 0.5 ? 0.9 : -0.9); ctx.restore();
+    ctx.save(); ctx.translate(x, y + r * 0.3); ctx.rotate(-Math.PI / 2 + (noise(seed, 1) - 0.5) * 0.7); burrow(ctx, r * 0.9, c); tentacle(ctx, r * 2.5 * Math.sin(Math.min(1, k * 1.25 + 0.25) * Math.PI * 0.72), r * 0.7, c, time * 8 + seed, r * 0.16, noise(seed, 2) > 0.5 ? 0.9 : -0.9); ctx.restore();
   } else if (h.style === 'tail') {
     // coda che sferza tutto intorno
-    ctx.lineCap = 'round'; const st = seed + e * TAU * 1.1; for (let i = 0; i < 5; i++) { ctx.globalAlpha = a * (0.85 - i * 0.15); ctx.strokeStyle = i ? c : '#ffffff'; ctx.lineWidth = r * (0.05 + 0.05 * i); ctx.beginPath(); ctx.arc(x, y, r * 0.86, st - 0.4 - i * 0.5, st - i * 0.45); ctx.stroke(); }
+    const st = seed + e * TAU * 1.1; ctx.save(); ctx.translate(x, y); ctx.globalAlpha = Math.min(1, a * 1.4); crescent(ctx, r * 0.98, st - Math.min(2.7, 0.3 + e * 4), st, c); ctx.restore();
     wave(r, 4 * a, c, a); ctx.globalAlpha = a * 0.35; drawGlow(ctx, x, y, r * 1.05, c, false);
   } else if (h.style === 'sting') {
     // spuntone velenoso
@@ -276,9 +257,10 @@ export function drawStyledWell(ctx: Ctx, h: BossHazard, time: number): boolean {
   g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.17, rgba(shade(c, -0.85), 0.9)); g.addColorStop(0.42, rgba(c, 0.24)); g.addColorStop(1, rgba(c, 0));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'lighter';
   // bracci larghi che si assottigliano verso il centro
-  for (let arm = 0; arm < 4; arm++) for (const [w, al] of [[13, 0.13], [3, 0.5]]) {
-    ctx.globalAlpha = life * al; ctx.strokeStyle = arm % 2 ? shade(c, 0.4) : c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath();
-    for (let i = 0; i <= 24; i++) { const t = i / 24, r = (R - 40) * (1 - t) ** 1.25 + 46, a = arm * TAU / 4 + t * 3.8 + time * 2.4; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.stroke();
+  for (let arm = 0; arm < 4; arm++) for (const [w, al] of [[15, 0.16], [8, 0.18], [3, 0.6]]) {
+    const q = arm % 2 ? shade(c, 0.4) : c, fadeOut = ctx.createRadialGradient(x, y, 46, x, y, R); fadeOut.addColorStop(0, rgba(q, 1)); fadeOut.addColorStop(0.55, rgba(q, 0.7)); fadeOut.addColorStop(1, rgba(q, 0));
+    ctx.globalAlpha = life * al; ctx.strokeStyle = fadeOut; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.beginPath();
+    for (let i = 0; i <= 60; i++) { const t = i / 60, r = (R - 40) * (1 - t) ** 1.25 + 46, a = arm * TAU / 4 + t * 3.8 + time * 2.4; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.stroke();
   }
   ctx.fillStyle = '#ffffff'; for (let i = 0; i < 16; i++) { const q = 1 - ((time * 0.7 + noise(seed, i)) % 1), a = noise(seed, i + 20) * TAU + (1 - q) * 5 + time, r = 46 + (R - 46) * q; ctx.globalAlpha = life * (1 - q * 0.8); ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.6 + 1.6 * (1 - q), 0, TAU); ctx.fill(); }
   if (hole) {
@@ -289,7 +271,7 @@ export function drawStyledWell(ctx: Ctx, h: BossHazard, time: number): boolean {
   ctx.restore(); return true;
 }
 
-/** Dettagli sulle onde ad anello: rune, spine, increspature. */
+/** Dettagli sulle onde ad anello: viticci, spine, increspature. */
 export function drawRingDetail(ctx: Ctx, h: BossHazard, time: number): void {
   if (h.style !== 'eldritch' && h.style !== 'nova' && h.style !== 'screech') return;
   const step = TAU / h.gapCount; ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = shade(h.color, 0.4); ctx.lineCap = 'round';
@@ -300,7 +282,7 @@ export function drawRingDetail(ctx: Ctx, h: BossHazard, time: number): void {
     for (let i = 0; i < n; i++) {
       const a = a0 + (i + 0.5) / n * (a1 - a0), c = Math.cos(a), s = Math.sin(a), out = h.radius + h.width * 0.55;
       if (h.style === 'nova') { ctx.moveTo(h.x + c * out, h.y + s * out); ctx.lineTo(h.x + c * (out + 16 + 6 * Math.sin(time * 20 + i)), h.y + s * (out + 16 + 6 * Math.sin(time * 20 + i))); }
-      else { const q = 7, x = h.x + c * (out + 9), y = h.y + s * (out + 9); ctx.moveTo(x - s * q, y + c * q); ctx.lineTo(x + c * q, y + s * q); ctx.lineTo(x + s * q, y - c * q); ctx.moveTo(x, y); ctx.lineTo(x - c * q, y - s * q); }
+      else { const len = 15 + 5 * Math.sin(time * 9 + i * 2), bend = (i % 2 ? 1 : -1) * (7 + 3 * Math.sin(time * 7 + i)), x = h.x + c * out, y = h.y + s * out; ctx.moveTo(x, y); ctx.quadraticCurveTo(x + c * len * 0.7, y + s * len * 0.7, x + c * len - s * bend, y + s * len + c * bend); } // viticci che ondeggiano
     }
     ctx.stroke();
   }

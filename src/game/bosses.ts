@@ -7,8 +7,8 @@ import type { Enemy, EnemyType, GameState, Vector2 } from './types';
 import { blameBoss, newId, spawnEnemy, spawnParticles, shieldPulse, getWorldZoom } from './engine';
 import { addFx, burstColor } from './fx';
 import { isChristmasType } from './christmas';
-import { drawGlow, noise, rgba } from './glow';
-import { coal, flames, giftBox, jackBox, jaw, softBurst, spike } from './matterFx';
+import { boltPath, drawGlow, noise, rgba } from './glow';
+import { arcBand, coal, crescent, flames, giftBox, icicle, jackBox, jaw, plate, softBurst, spike } from './matterFx';
 import { drawRingDetail, drawStyledBeam, drawStyledCircle, drawStyledCone, drawStyledWell } from './bossFx';
 import { playShoot } from './audio';
 import type { ProjShape } from './types';
@@ -1201,7 +1201,8 @@ function updateBossInner(state: GameState, boss: Enemy, dt: number, toPlayer: Ve
   const ghosts = ai.ghosts || (ai.ghosts = []);
   for (const g of ghosts) g.t += dt;
   while (ghosts.length && ghosts[0].t > GHOST_LIFE) ghosts.shift();
-  if (ai.dash && (!ghosts.length || ghosts[ghosts.length - 1].t > 0.045)) ghosts.push({ x: boss.pos.x, y: boss.pos.y, t: 0 });
+  const last = ghosts[ghosts.length - 1];
+  if (ai.dash && (!last || last.t > 0.045 && Math.hypot(boss.pos.x - last.x, boss.pos.y - last.y) > boss.radius * 0.8)) ghosts.push({ x: boss.pos.x, y: boss.pos.y, t: 0 });
 
   // Movimento
   const d = dist(state.player.pos, boss.pos);
@@ -1381,7 +1382,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   if (h.harmless && h.style === 'lane') {
     // la corsia resta segnata, sempre piu' tenue, mentre passano le renne o la slitta
     const k = (h.t - h.telegraph) / Math.max(0.01, h.active);
-    ctx.globalAlpha = 0.16 * (1 - k); ctx.fillStyle = h.color; ctx.fillRect(0, -h.width / 2, h.length, h.width);
+    const lane = ctx.createLinearGradient(0, -h.width / 2, 0, h.width / 2); lane.addColorStop(0, rgba(h.color, 0)); lane.addColorStop(0.3, rgba(h.color, 0.2)); lane.addColorStop(0.7, rgba(h.color, 0.2)); lane.addColorStop(1, rgba(h.color, 0)); ctx.globalAlpha = 1 - k; ctx.fillStyle = lane; ctx.fillRect(0, -h.width / 2, h.length, h.width);
     ctx.restore(); return;
   }
   const L = beamLength(h);
@@ -1419,19 +1420,18 @@ function drawXmasBeam(ctx: CanvasRenderingContext2D, h: BossHazard, L: number, f
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(20, -h.width * 0.35); ctx.lineTo(L - h.width, -h.width * 0.35); ctx.lineTo(L, 0); ctx.lineTo(L - h.width, h.width * 0.35); ctx.lineTo(20, h.width * 0.35); ctx.closePath(); ctx.fill();
     ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = fade * 0.8; ctx.fillRect(20, -h.width * 0.08, L - h.width - 20, h.width * 0.16);
-    ctx.fillStyle = '#8a1020'; ctx.globalAlpha = fade; ctx.fillRect(4, -h.width * 0.7, 14, h.width * 1.4); // elsa
+    ctx.globalAlpha = fade; { const g2 = ctx.createRadialGradient(-4, -5, 1, 0, 0, 17); g2.addColorStop(0, '#ffd9a0'); g2.addColorStop(0.35, '#d8222f'); g2.addColorStop(1, '#4a0610'); ctx.fillStyle = '#ffd76b'; ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill(); ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(0, 0, 16, 0, TAU); ctx.fill(); } // perno unico: due else incrociate sembravano quattro quadrati
     // scia del movimento
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade * 0.25; ctx.fillStyle = h.color;
+    ctx.globalCompositeOperation = 'lighter'; const dir = h.sweep < 0 ? -1 : 1;
+    for (let i = 0; i < 7; i++) { ctx.globalAlpha = fade * 0.055; ctx.fillStyle = h.color; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, L * 0.985, -dir * 0.5 * (1 - i / 7), 0, dir < 0); ctx.closePath(); ctx.fill(); } // sfuma allontanandosi dalla lamactx.globalAlpha = fade * 0.25; ctx.fillStyle = h.color;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, L, -0.5 * Math.sign(h.sweep || 1), 0, h.sweep < 0); ctx.closePath(); ctx.fill();
     return;
   }
   if (h.style === 'scroll') {
     // pergamena che si srotola con le righe dei nomi dei cattivi
     ctx.globalAlpha = fade;
-    ctx.shadowColor = '#ff2d3d'; ctx.shadowBlur = 14;
-    ctx.fillStyle = h.color; ctx.fillRect(0, -h.width / 2, L, h.width);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = '#b8924a'; ctx.lineWidth = 2; ctx.strokeRect(0, -h.width / 2, L, h.width);
+    const W = h.width / 2, halo = ctx.createLinearGradient(0, -W - 12, 0, W + 12); halo.addColorStop(0, 'rgba(255,45,61,0)'); halo.addColorStop(0.2, 'rgba(255,45,61,0.5)'); halo.addColorStop(0.8, 'rgba(255,45,61,0.5)'); halo.addColorStop(1, 'rgba(255,45,61,0)'); ctx.fillStyle = halo; ctx.fillRect(0, -W - 12, L, h.width + 24);
+    const paper = ctx.createLinearGradient(0, -W, 0, W); paper.addColorStop(0, '#c79f5c'); paper.addColorStop(0.12, '#fbeec4'); paper.addColorStop(0.5, h.color); paper.addColorStop(0.88, '#ecd49a'); paper.addColorStop(1, '#a77c3c'); ctx.fillStyle = paper; ctx.fillRect(0, -W, L, h.width);
     ctx.fillStyle = '#5a1a1a';
     for (let x = 30, row = 0; x < L - 30; x += 46, row++) {
       for (let r = 0; r < 3; r++) { const w = 18 + ((row * 7 + r * 13) % 20); ctx.fillRect(x, -h.width * 0.32 + r * h.width * 0.26, w, 3); }
@@ -1442,13 +1442,14 @@ function drawXmasBeam(ctx: CanvasRenderingContext2D, h: BossHazard, L: number, f
     const g = ctx.createLinearGradient(L - 14, 0, L + 14, 0); g.addColorStop(0, '#c9a868'); g.addColorStop(0.5, '#fff0c8'); g.addColorStop(1, '#a07a3a');
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(L, 0, 14, h.width * 0.62, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#8a5a2b'; ctx.beginPath(); ctx.arc(L, 0, 5 + Math.sin(time * 20) * 1, 0, TAU); ctx.fill();
+    { const g2 = ctx.createLinearGradient(-15, 0, 15, 0); g2.addColorStop(0, '#8a6430'); g2.addColorStop(0.4, '#fff3d0'); g2.addColorStop(1, '#8a6430'); ctx.fillStyle = g2; plate(ctx, -15, -W * 1.24, 30, W * 2.48, 9); ctx.fill(); } // rotolo da cui si srotolano i due lati
     return;
   }
   // catena (con l'uncino in punta per la catena lanciata); arroventata se e' un muro
   ctx.globalAlpha = fade;
   if (h.style === 'chain') {
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff5a1f'; ctx.globalAlpha = fade * (0.25 + 0.1 * Math.sin(time * 12));
-    ctx.fillRect(0, -h.width * 0.8, L, h.width * 1.6); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
+    ctx.globalCompositeOperation = 'lighter'; { const heat = ctx.createLinearGradient(0, -h.width, 0, h.width); heat.addColorStop(0, 'rgba(255,90,31,0)'); heat.addColorStop(0.5, 'rgba(255,110,40,0.75)'); heat.addColorStop(1, 'rgba(255,90,31,0)'); ctx.fillStyle = heat; } ctx.globalAlpha = fade * (0.75 + 0.2 * Math.sin(time * 12));
+    ctx.fillRect(0, -h.width, L, h.width * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
   }
   ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 7;
   const end = h.style === 'chain' ? L : L - 30;
@@ -1527,12 +1528,12 @@ function drawXmasTelegraph(ctx: CanvasRenderingContext2D, h: BossHazard, time: n
   if (h.style === 'icespike' || h.style === 'needles' || h.style === 'firepillar') {
     // crepe nel terreno che si allargano
     ctx.globalAlpha = 0.85 * prog; ctx.strokeStyle = h.style === 'firepillar' ? '#ffb347' : '#ffffff'; ctx.lineWidth = 2;
-    for (let k = 0; k < 5; k++) {
-      const a = k * 1.256 + x * 0.01; ctx.beginPath(); ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(a) * r * 0.5 * prog, y + Math.sin(a) * r * 0.5 * prog);
-      ctx.lineTo(x + Math.cos(a + 0.4) * r * 0.85 * prog, y + Math.sin(a + 0.4) * r * 0.85 * prog); ctx.stroke();
+    const cs = x * 0.37 + y * 0.71; ctx.lineCap = 'round';
+    for (let k = 0; k < 5; k++) { // crepe vere, diverse in ogni zona
+      const a = k * 1.256 + noise(cs, k) * 0.9, len = r * (0.6 + 0.35 * noise(cs, k + 9)) * prog, ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len; ctx.lineWidth = 2.4 - 0.2 * k; boltPath(ctx, x, y, ex, ey, r * 0.16, cs + k, 5); ctx.stroke();
+      if (k % 2 === 0) { const b = a + 0.7, mx = x + Math.cos(a) * len * 0.6, my = y + Math.sin(a) * len * 0.6; ctx.lineWidth = 1.3; boltPath(ctx, mx, my, mx + Math.cos(b) * len * 0.35, my + Math.sin(b) * len * 0.35, r * 0.08, cs + k + 20, 4); ctx.stroke(); }
     }
-    if (h.style === 'firepillar') { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 * prog; ctx.fillStyle = '#ff6a1f'; ctx.beginPath(); ctx.arc(x, y, r * 0.35 * (1 + 0.2 * Math.sin(time * 30)), 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+    if (h.style === 'firepillar') { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8 * prog; drawGlow(ctx, x, y, r * 0.62 * (1 + 0.15 * Math.sin(time * 30)), '#ff6a1f', false); ctx.globalCompositeOperation = 'source-over'; }
     return;
   }
   if (h.style === 'jackbox') {
@@ -1564,9 +1565,7 @@ function drawThrownObject(ctx: CanvasRenderingContext2D, style: HazardStyle, col
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   if (style === 'icicle') {
     ctx.rotate(-rot + Math.PI / 2);
-    ctx.shadowColor = color; ctx.shadowBlur = 12;
-    const g = ctx.createLinearGradient(-size, 0, size, 0); g.addColorStop(0, 'rgba(190,240,255,0.6)'); g.addColorStop(1, '#ffffff');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(size * 1.6, 0); ctx.lineTo(-size, -size * 0.45); ctx.lineTo(-size * 1.2, 0); ctx.lineTo(-size, size * 0.45); ctx.closePath(); ctx.fill();
+    icicle(ctx, size * 1.6, size * 0.5, color);
   } else if (style === 'ornament') {
     const g = ctx.createRadialGradient(-size * 0.3, -size * 0.3, 2, 0, 0, size); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, color); g.addColorStop(1, '#2a0a14');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, size, 0, TAU); ctx.fill();
@@ -1600,8 +1599,8 @@ function drawXmasImpact(ctx: CanvasRenderingContext2D, h: BossHazard, time: numb
   if (h.style === 'firepillar') {
     // colonna di fuoco che sale tremolando
     ctx.globalCompositeOperation = 'lighter';
-    const hgt = r * 3.2 * Math.min(1, k / 0.12) * (1 - Math.max(0, k - 0.6) / 0.4);
-    ctx.globalAlpha = 1 - Math.max(0, k - 0.75) * 4; flames(ctx, x, y, r * 0.78, hgt, time, x * 0.13 + y * 0.07);
+    const end = Math.max(0, k - 0.6) / 0.4, hgt = r * 3.2 * Math.min(1, k / 0.12) * (1 - end * 0.8);
+    ctx.globalAlpha = 1 - end * end; flames(ctx, x, y, r * 0.78 * (1 - end * 0.7), hgt, time, x * 0.13 + y * 0.07);
     return true;
   }
   if (h.style === 'jackbox') {
@@ -1661,16 +1660,13 @@ function drawCone(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   // frustata: mezzaluna luminosa che attraversa il ventaglio
   ctx.globalCompositeOperation = 'lighter';
   const sweepA = a0 + (a1 - a0) * Math.min(1, k * 1.6);
-  ctx.globalAlpha = 0.5 * (1 - k); ctx.fillStyle = h.color;
-  ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.radius, a0, sweepA); ctx.closePath(); ctx.fill();
-  ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#fff2d0'; ctx.lineWidth = 10; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.85, Math.max(a0, sweepA - 0.6), sweepA); ctx.stroke();
+  ctx.save(); ctx.translate(h.x, h.y); ctx.globalAlpha = 1 - k; crescent(ctx, h.radius, Math.max(a0, sweepA - 1), sweepA, h.color); ctx.restore();
   if (h.style === 'birch') {
     // rametti di betulla lungo la frustata
-    ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = '#6a4424'; ctx.lineWidth = 2.5;
-    for (let i = 0; i < 6; i++) {
-      const a = sweepA - i * 0.1; const d = h.radius * (0.55 + 0.07 * i);
-      ctx.beginPath(); ctx.moveTo(h.x + Math.cos(a) * d * 0.5, h.y + Math.sin(a) * d * 0.5); ctx.lineTo(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.min(1, (1 - k) * 1.8); ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { // fascio di verghe curve che resta indietro rispetto alla mano
+      const n0 = noise(3, i), far = h.radius * (0.72 + 0.26 * n0), lag = 0.12 + 0.05 * i, bx = h.x + Math.cos(sweepA) * h.radius * 0.16, by = h.y + Math.sin(sweepA) * h.radius * 0.16, m = sweepA - lag * 0.25, e = sweepA - lag, ex = h.x + Math.cos(e) * far, ey = h.y + Math.sin(e) * far;
+      for (const [c, w] of [['#2a1608', 5], [i % 2 ? '#8a5c32' : '#c79a63', 2.6]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(h.x + Math.cos(m) * far * 0.6, h.y + Math.sin(m) * far * 0.6, ex, ey); const tx = h.x + Math.cos(e + 0.02) * far * 0.8, ty = h.y + Math.sin(e + 0.02) * far * 0.8; ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(e + 0.6) * 16, ty + Math.sin(e + 0.6) * 16); ctx.stroke(); }
     }
   }
   ctx.restore();
@@ -1725,8 +1721,9 @@ function drawDome(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.arc(h.x, h.y, h.radius * 0.82, -2.6, -1.9); ctx.stroke();
   // base dorata
-  ctx.fillStyle = '#b8862b'; ctx.beginPath(); ctx.ellipse(h.x, h.y + h.radius * 0.97, h.radius * 0.7, h.radius * 0.14, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#ffd76b'; ctx.fillRect(h.x - h.radius * 0.7, h.y + h.radius * 0.9, h.radius * 1.4, 6);
+  { const R = h.radius, y0 = h.y + R * 0.9, wood = ctx.createLinearGradient(h.x - R * 0.72, 0, h.x + R * 0.72, 0); wood.addColorStop(0, '#5a3208'); wood.addColorStop(0.3, '#d99a3a'); wood.addColorStop(0.45, '#ffe2a0'); wood.addColorStop(0.62, '#c07f26'); wood.addColorStop(1, '#4a2806');
+    ctx.fillStyle = wood; ctx.beginPath(); ctx.moveTo(h.x - R * 0.56, y0); ctx.bezierCurveTo(h.x - R * 0.58, y0 + R * 0.09, h.x - R * 0.72, y0 + R * 0.08, h.x - R * 0.72, y0 + R * 0.17); ctx.ellipse(h.x, y0 + R * 0.17, R * 0.72, R * 0.09, 0, Math.PI, 0, true); ctx.bezierCurveTo(h.x + R * 0.72, y0 + R * 0.08, h.x + R * 0.58, y0 + R * 0.09, h.x + R * 0.56, y0); ctx.ellipse(h.x, y0, R * 0.56, R * 0.07, 0, 0, Math.PI); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,236,180,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(h.x, y0, R * 0.56, R * 0.07, 0, 0, Math.PI); ctx.stroke(); ctx.strokeStyle = 'rgba(60,30,0,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(h.x, y0 + R * 0.08, R * 0.61, R * 0.075, 0, 0.1, Math.PI - 0.1); ctx.stroke(); }
   // neve che turbina dentro
   ctx.fillStyle = '#ffffff';
   for (let i = 0; i < 26; i++) {
@@ -1741,21 +1738,15 @@ function drawRing(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   ctx.globalCompositeOperation = 'lighter';
   ctx.strokeStyle = h.color; ctx.lineCap = 'round';
   const step = TAU / h.gapCount;
-  const arcs = (lw: number) => {
-    ctx.lineWidth = lw;
-    for (let g = 0; g < h.gapCount; g++) {
-      const a0 = h.gapAngle + g * step + h.gapSize / 2, a1 = h.gapAngle + (g + 1) * step - h.gapSize / 2;
-      ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, a0, a1); ctx.stroke();
-    }
-  };
-  ctx.globalAlpha = 0.25; arcs(h.width * 2.2);
-  ctx.globalAlpha = 0.9; arcs(h.width);
+  const each = (f: (a0: number, a1: number) => void) => { for (let g = 0; g < h.gapCount; g++) f(h.gapAngle + g * step + h.gapSize / 2, h.gapAngle + (g + 1) * step - h.gapSize / 2); };
+  each((a0, a1) => arcBand(ctx, h.x, h.y, h.radius, a0, a1, h.width, h.color));
   if (h.style === 'candy') {
     // onda a strisce bianche e rosse come un bastoncino di zucchero
     ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
     ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.95; ctx.setLineDash([18, 18]); ctx.lineDashOffset = -h.radius * 0.5;
-    arcs(h.width * 0.8); ctx.setLineDash([]);
-  } else { ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.7; arcs(h.width * 0.3); drawRingDetail(ctx, h, time); }
+    ctx.lineWidth = h.width * 0.8; each((a0, a1) => { ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, a0, a1); ctx.stroke(); }); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = h.width * 0.14; ctx.lineCap = 'round'; each((a0, a1) => { ctx.beginPath(); ctx.arc(h.x, h.y, h.radius - h.width * 0.24, a0, a1); ctx.stroke(); });
+  } else drawRingDetail(ctx, h, time);
   ctx.restore();
 }
 
@@ -1906,7 +1897,7 @@ export function drawBossPoseFx(ctx: CanvasRenderingContext2D, boss: Enemy, time:
 export function drawBossGhosts(ctx: CanvasRenderingContext2D, boss: Enemy, drawBody: () => void): void {
   const ghosts = ((boss as any).ai as BossAI | undefined)?.ghosts; if (!ghosts) return;
   for (const g of ghosts) {
-    ctx.save(); ctx.translate(g.x, g.y); ctx.globalAlpha = 0.34 * Math.max(0, 1 - g.t / GHOST_LIFE);
+    ctx.save(); ctx.translate(g.x, g.y); ctx.globalAlpha = 0.3 * Math.max(0, 1 - g.t / GHOST_LIFE);
     drawBody(); ctx.restore();
   }
 }

@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import type { EnemyType, Fx, FxKind, GameState, Matter } from './types';
 import { drawGlow, noise, rgba, shade } from './glow';
+import { chunk, glob } from './matterFx';
 
 const TAU = Math.PI * 2;
 export const FX_CAP = 120;
@@ -67,7 +68,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, w:
   if (r <= 0 || a <= 0) return;
   // alone largo e tenue piu' bordo sottile: un'onda di luce, non un cerchio pieno
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.strokeStyle = color;
-  ctx.globalAlpha = a * 0.28; ctx.lineWidth = Math.max(0.5, w); ctx.stroke();
+  if (w > 7) { ctx.globalAlpha = a * 0.1; for (const q of [1.35, 1, 0.68]) { ctx.lineWidth = w * q; ctx.stroke(); } } else { ctx.globalAlpha = a * 0.28; ctx.lineWidth = Math.max(0.5, w); ctx.stroke(); }
   ctx.globalAlpha = a; ctx.lineWidth = Math.max(0.5, w * 0.28); ctx.stroke();
 }
 
@@ -106,17 +107,17 @@ function drawBurst(ctx: CanvasRenderingContext2D, f: Fx, low: boolean, rich: boo
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + noise(f.seed, i + 9) * 0.9, d = R * (0.3 + (0.9 + noise(f.seed, i)) * e), s = Math.max(2.5, R * (0.14 + 0.14 * noise(f.seed, i + 20))) * (1 - k * 0.55), q = a + k * 9 * (noise(f.seed, i + 30) - 0.5);
       const x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d; const cq = Math.cos(q) * s, sq = Math.sin(q) * s;
+      if (f.matter === 'rock') { ctx.save(); ctx.translate(x, y); ctx.rotate(q); chunk(ctx, s * 1.15, i, shade(f.color, -0.35), shade(f.color, -0.7)); ctx.restore(); continue; }
       ctx.fillStyle = i % 2 ? c1 : c2; ctx.beginPath(); ctx.moveTo(x + cq, y + sq); ctx.lineTo(x - sq * 0.8, y + cq * 0.8); ctx.lineTo(x - cq * 0.9, y - sq * 0.7); ctx.lineTo(x + sq * 0.6, y - cq * 0.9); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.moveTo(x + cq, y + sq); ctx.lineTo(x + sq * 0.6, y - cq * 0.9); ctx.lineTo(x - cq * 0.9, y - sq * 0.7); ctx.closePath(); ctx.fill(); // faccia in ombra
     }
   } else if (f.matter !== 'energy') {
     // gocce che schizzano
-    ctx.fillStyle = shade(f.color, 0.1); ctx.globalAlpha = Math.min(1, (1 - k) * 1.8);
-    ctx.beginPath();
+    ctx.globalAlpha = Math.min(1, (1 - k) * 1.8);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + noise(f.seed, i) * 1.2, d = R * (0.3 + 1.6 * e * (0.5 + 0.5 * noise(f.seed, i + 5))), s = Math.max(1.5, R * 0.2 * (0.6 + noise(f.seed, i + 11))) * (1 - k);
-      const x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d; ctx.moveTo(x + s, y); ctx.arc(x, y, s, 0, TAU);
+      const a = (i / n) * TAU + noise(f.seed, i) * 1.2, d = R * (0.3 + 1.6 * e * (0.5 + 0.5 * noise(f.seed, i + 5))), s = Math.max(1.5, Math.min(9, R * 0.2) * (0.6 + noise(f.seed, i + 11))) * (1 - k);
+      if (s < 0.6) continue; ctx.save(); ctx.translate(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d); glob(ctx, s, f.color); ctx.restore();
     }
-    ctx.fill();
   }
 }
 

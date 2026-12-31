@@ -3,6 +3,7 @@
 import type { Drone, GameState, GravityWave, NebulaPool, Projectile, StormHitbox, Vector2 } from './types';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
 import { drawTurretShot } from './gadgets';
+import { bolt, chunk, fireTrail, rock } from './matterFx';
 
 const TAU = Math.PI * 2;
 type Ctx = CanvasRenderingContext2D;
@@ -14,23 +15,6 @@ function poly(ctx: Ctx, pts: number[]): void {
   ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
   for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
   ctx.closePath();
-}
-
-/** Raggio corto e affusolato, puntato lungo l'asse x. */
-function capsule(ctx: Ctx, len: number, w: number, color: string): void {
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = rgba(color, 0.35); ctx.lineWidth = w * 2.4; ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len * 0.5, 0); ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len * 0.7, 0); ctx.stroke();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = w * 0.42; ctx.beginPath(); ctx.moveTo(-len * 0.6, 0); ctx.lineTo(len * 0.7, 0); ctx.stroke();
-}
-
-function rock(ctx: Ctx, r: number, seed: number, color: string): void {
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, q = r * (0.78 + 0.32 * noise(seed, i)); ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
-  ctx.closePath(); ctx.fillStyle = shade(color, -0.45); ctx.fill();
-  ctx.strokeStyle = shade(color, 0.25); ctx.lineWidth = Math.max(1, r * 0.12); ctx.stroke();
-  ctx.fillStyle = shade(color, -0.1); ctx.beginPath(); ctx.arc(-r * 0.22, -r * 0.25, r * 0.42, 0, TAU); ctx.fill();
-  ctx.fillStyle = shade(color, -0.7); ctx.beginPath(); ctx.arc(r * 0.3, r * 0.2, r * 0.2, 0, TAU); ctx.fill();
 }
 
 /** Disegna un proiettile base. Ritorna true (ogni tipo ha un aspetto, anche i meno usati). */
@@ -60,7 +44,7 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
     }
     case 'homing_laser_beam': // dardo di luce che curva verso il bersaglio
       ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.rotate(rot);
-      drawGlow(ctx, r, 0, r * 2.6, c); capsule(ctx, r * 2.8, r * 0.95, c);
+      drawGlow(ctx, r, 0, r * 2.6, c); bolt(ctx, r * 4, r * 2.6, r * 1.15, c);
       ctx.fillStyle = shade(c, 0.5); poly(ctx, [-r * 1.2, 0, -r * 3, -r * 1.3, -r * 2.2, 0, -r * 3, r * 1.3]); ctx.globalAlpha = 0.7; ctx.fill();
       break;
     case 'kinetic_dart': // freccetta di metallo con scia d'aria incandescente
@@ -80,21 +64,15 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
     }
     case 'asteroid_frag': // roccia vera con brace dietro
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; drawGlow(ctx, x - Math.cos(rot) * r * 0.9, y - Math.sin(rot) * r * 0.9, r * 1.9, '#ff8a3d', false);
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.translate(x, y); ctx.rotate(time * 6 + seed); rock(ctx, r * 1.15, seed, '#b98a5a');
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.translate(x, y); ctx.rotate(time * 6 + seed); chunk(ctx, r * 1.2, seed, '#a4754a', '#ffb765');
       break;
     case 'meteor_proj': { // meteora infuocata; a terra il segno di dove cadra'
       const r = Math.min(proj.radius, 40); // con tanti poteri cresceva fino a coprire mezzo schermo
       const left = Math.max(0, proj.lifetime - 0.5), ty = y + proj.vel.y * left, k = 1 - Math.min(1, left);
       ctx.globalAlpha = 0.25 + 0.5 * k; ctx.strokeStyle = c; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(x, ty, (proj.aoeRadius || 60) * (1.5 - 0.5 * k), (proj.aoeRadius || 60) * (1.5 - 0.5 * k) * 0.7, 0, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 3; i++) {
-        const w = r * (1.15 - i * 0.28), L = r * (8 - i * 1.8), wob = Math.sin(time * 30 + i * 2) * r * 0.35;
-        const g = ctx.createLinearGradient(x, y - L, x, y); g.addColorStop(0, rgba(c, 0)); g.addColorStop(1, i === 0 ? rgba('#ff4a14', 0.6) : i === 1 ? rgba('#ff9a2e', 0.75) : 'rgba(255,240,190,0.9)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.8 + wob, y - L * 0.5, x + wob, y - L); ctx.quadraticCurveTo(x + w * 0.8 + wob, y - L * 0.5, x + w, y); ctx.arc(x, y, w, 0, Math.PI); ctx.closePath(); ctx.fill();
-      }
-      drawGlow(ctx, x, y, r * 2.2, '#ff7a1a'); ctx.globalCompositeOperation = 'source-over'; ctx.translate(x, y); ctx.rotate(time * 5); rock(ctx, r * 0.95, seed, '#9a4a22');
-      ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.2); ctx.lineTo(0, r * 0.1); ctx.lineTo(r * 0.2, r * 0.6); ctx.moveTo(0, r * 0.1); ctx.lineTo(r * 0.5, -r * 0.3); ctx.stroke();
+      ctx.globalAlpha = 1; fireTrail(ctx, x, y, Math.PI / 2, r * 8, r * 3.1, '#ff7a2a', time, seed);
+      ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, x, y, r * 2.2, '#ff7a1a'); ctx.globalCompositeOperation = 'source-over'; rock(ctx, x, y, r, time * 5, seed, '#7a3b1c', '#ffd27a');
       break;
     }
     case 'boomerang_proj': { // lama a V che ruota lasciando due archi di luce
@@ -125,7 +103,7 @@ export function drawBaseProjectile(ctx: Ctx, proj: Projectile, state: GameState)
       break;
     }
     case 'probe_laser_red': case 'probe_laser_blue':
-      ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.rotate(rot); capsule(ctx, r * 2.4, r * 0.8, c);
+      ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.rotate(rot); bolt(ctx, r * 3.4, r * 2.2, r * 1.1, c);
       break;
     case 'enemy_bullet': { // colpo dei nemici: goccia rovente con bordo scuro, sempre leggibile
       const p = 1 + 0.12 * Math.sin(time * 22 + seed);
@@ -292,7 +270,7 @@ export function drawSwords(ctx: Ctx, state: GameState): void {
     const sx = p.x + cos * s.distance, sy = p.y + sin * s.distance, ex = sx - sin * s.length, ey = sy + cos * s.length;
     const R = Math.hypot(s.distance, s.length), tip = s.angle + Math.atan2(s.length, s.distance);
     ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = s.color; ctx.lineCap = 'butt';
-    for (let i = 0; i < 4; i++) { ctx.globalAlpha = 0.22 - i * 0.05; ctx.lineWidth = Math.max(4, (R - s.distance) * 0.9 + 4 - i * 2); const a1 = tip - i * 0.2; ctx.beginPath(); ctx.arc(p.x, p.y, (R + s.distance) / 2, a1 - 0.2, a1); ctx.stroke(); }
+    for (let i = 0; i < 9; i++) { ctx.globalAlpha = 0.05; ctx.lineWidth = Math.max(4, (R - s.distance) * 0.9 + 4 - i); ctx.beginPath(); ctx.arc(p.x, p.y, (R + s.distance) / 2, tip - 0.8 * (1 - i / 9) ** 1.2, tip); ctx.stroke(); } // veli sovrapposti: la scia sfuma, non fa gradini
     ctx.lineCap = 'round'; ctx.globalAlpha = 0.3; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.globalAlpha = 0.95; ctx.lineWidth = 5.5; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.stroke();
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.strokeStyle = '#39404f'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(sx + sin * 9, sy - cos * 9); ctx.lineTo(sx, sy); ctx.stroke();
@@ -308,7 +286,7 @@ export function drawSatellites(ctx: Ctx, center: Vector2, o: { count: number; sp
   for (let i = 0; i < o.count; i++) {
     const a = time * o.speed + i * TAU / o.count;
     ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = c;
-    for (let k = 0; k < 3; k++) { ctx.globalAlpha = 0.34 - k * 0.1; ctx.lineWidth = r * (0.8 - k * 0.2); ctx.beginPath(); ctx.arc(x, y, D, a - 0.13 * (k + 1), a - 0.13 * k); ctx.stroke(); }
+    ctx.lineCap = 'butt'; ctx.globalAlpha = 0.085; for (let k = 0; k < 8; k++) { ctx.lineWidth = r * (0.35 + 0.07 * k); ctx.beginPath(); ctx.arc(x, y, D, a - 0.48 * (1 - k / 8), a); ctx.stroke(); }
     ctx.globalAlpha = 0.8; ctx.save(); ctx.translate(x + Math.cos(a) * D, y + Math.sin(a) * D); drawGlow(ctx, 0, 0, r * 1.7, c, false);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.rotate(a);
     // pannelli

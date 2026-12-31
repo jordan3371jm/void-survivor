@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // Scrigni del tesoro, evoluzione delle armi e oggetti da raccogliere.
 // ---------------------------------------------------------------------------
+import { bomb, chest, coin, coinBag, heart, hourglass, lightRays, magnet } from './lootFx';
 import { getEvolutionColor } from './evolutions';
 import type { Ability, AbilityType, ChestReward, GameState, Pickup, Vector2 } from './types';
 
@@ -186,54 +187,16 @@ export function drawPickups(ctx: CanvasRenderingContext2D, state: GameState): vo
     g.addColorStop(0, `rgba(${col},0.55)`); g.addColorStop(1, `rgba(${col},0)`);
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, it.type === 'chest' ? 60 : 30, 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
-    if (it.type === 'heart') {
-      ctx.fillStyle = '#ff3d6e'; ctx.strokeStyle = '#ffd1dc'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x, y + 9);
-      ctx.bezierCurveTo(x - 16, y - 2, x - 9, y - 15, x, y - 6);
-      ctx.bezierCurveTo(x + 9, y - 15, x + 16, y - 2, x, y + 9);
-      ctx.fill(); ctx.stroke();
-    } else if (it.type === 'coin' || it.type === 'coinbag') {
-      if (it.type === 'coin') {
-        const sq = Math.abs(Math.cos(state.time * 5 + it.pos.x)); // moneta che gira
-        ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.ellipse(x, y, 9 * Math.max(0.2, sq), 9, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.ellipse(x, y, 6.5 * Math.max(0.15, sq), 6.5, 0, 0, TAU); ctx.fill();
-      } else {
-        ctx.fillStyle = '#7c4a1e'; ctx.beginPath(); ctx.ellipse(x, y + 4, 13, 11, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#a0632a'; ctx.beginPath(); ctx.ellipse(x - 3, y + 2, 8, 7, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#5b3412'; ctx.fillRect(x - 6, y - 9, 12, 4);
-        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x + 1, y + 5, 4.5, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('$', x + 1, y + 5.5);
-      }
-    } else if (it.type === 'bomb') {
-      ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.arc(x, y + 2, 11, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = '#4b5563'; ctx.fillRect(x - 4, y - 12, 8, 5);
-      ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.quadraticCurveTo(x + 6, y - 18, x + 9, y - 15); ctx.stroke();
-      const sp = 2 + Math.sin(state.time * 20) * 1.5;
-      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x + 9, y - 15, sp + 1.5, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#fb923c'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', x, y + 3);
-    } else if (it.type === 'freeze') {
-      // clessidra di ghiaccio
-      ctx.fillStyle = 'rgba(120, 230, 255, 0.9)'; ctx.strokeStyle = '#e0f7ff'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x - 9, y - 12); ctx.lineTo(x + 9, y - 12); ctx.lineTo(x + 2, y); ctx.lineTo(x + 9, y + 12); ctx.lineTo(x - 9, y + 12); ctx.lineTo(x - 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0e7490'; ctx.fillRect(x - 11, y - 14, 22, 3); ctx.fillRect(x - 11, y + 11, 22, 3);
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x - 4, y + 10); ctx.lineTo(x + 4, y + 10); ctx.lineTo(x, y + 4); ctx.closePath(); ctx.fill();
-    } else if (it.type === 'magnet') {
-      ctx.lineWidth = 6; ctx.lineCap = 'butt';
-      ctx.strokeStyle = '#ff4d5e'; ctx.beginPath(); ctx.arc(x, y, 9, Math.PI, TAU); ctx.stroke();
-      ctx.strokeStyle = '#e5e7eb'; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x - 9, y + 8); ctx.moveTo(x + 9, y); ctx.lineTo(x + 9, y + 8); ctx.stroke();
-    } else {
-      // scrigno: base, coperchio, borchie dorate, raggi di luce
-      const s = 1 + Math.sin(state.time * 5) * 0.05;
-      ctx.translate(x, y); ctx.scale(s, s);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,220,120,0.25)';
-      for (let k = 0; k < 8; k++) { const a = state.time * 0.8 + k * TAU / 8; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - 0.12) * 70, Math.sin(a - 0.12) * 70); ctx.lineTo(Math.cos(a + 0.12) * 70, Math.sin(a + 0.12) * 70); ctx.closePath(); ctx.fill(); }
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = '#7c3a12'; ctx.fillRect(-20, -4, 40, 22);
-      ctx.fillStyle = '#a3521c'; ctx.beginPath(); ctx.moveTo(-22, -4); ctx.quadraticCurveTo(0, -24, 22, -4); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fbbf24'; ctx.fillRect(-22, -6, 44, 4); ctx.fillRect(-3, -8, 6, 26); ctx.fillRect(-22, 14, 44, 4);
-      ctx.fillStyle = '#fff3c4'; ctx.fillRect(-4, 2, 8, 7);
+    ctx.translate(x, y);
+    if (it.type === 'heart') { const beat = 1 + 0.08 * Math.max(0, Math.sin(state.time * 6)) ** 6; heart(ctx, 13.5 * beat); }
+    else if (it.type === 'coin') coin(ctx, 9.5, Math.cos(state.time * 5 + it.pos.x));
+    else if (it.type === 'coinbag') coinBag(ctx, 15);
+    else if (it.type === 'bomb') bomb(ctx, 12, state.time);
+    else if (it.type === 'freeze') hourglass(ctx, 15);
+    else if (it.type === 'magnet') magnet(ctx, 13.5);
+    else {
+      const s = 1 + Math.sin(state.time * 5) * 0.05; ctx.scale(s, s);
+      ctx.globalCompositeOperation = 'lighter'; lightRays(ctx, 78, '#ffdc78', state.time); ctx.globalCompositeOperation = 'source-over'; chest(ctx, 25);
     }
     ctx.restore();
   }

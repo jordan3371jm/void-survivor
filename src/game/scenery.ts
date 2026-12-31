@@ -1,7 +1,7 @@
 // Scenari dello spazio: dopo ogni boss la nebulosa cambia colore e all'orizzonte compare un altro pianeta.
 // Prima lo sfondo era lo stesso per tutte le 40 ondate. Tutto e' disegnato dal codice sopra l'immagine esistente.
 import type { GameState } from './types';
-import { noise, rgba, shade } from './glow';
+import { boltPath, noise, rgba, shade } from './glow';
 
 const TAU = Math.PI * 2;
 type Ctx = CanvasRenderingContext2D;
@@ -58,7 +58,10 @@ function paintPlanet(cx: Ctx, R: number, p: Scenery['planet'], seed: number): vo
   } else {
     for (let i = 0; i < 16; i++) { // crateri, calotte o fiumi di lava
       const a = noise(seed, i) * TAU, d = R * 0.95 * Math.sqrt(noise(seed, i + 30)), r = R * (0.05 + 0.14 * noise(seed, i + 60)), x = Math.cos(a) * d, y = Math.sin(a) * d;
-      if (p.kind === 'lava') { cx.strokeStyle = rgba(i % 2 ? '#ff7a2e' : '#ffc04d', 0.75); cx.lineWidth = R * 0.018; cx.beginPath(); cx.moveTo(x, y); for (let k = 1; k < 5; k++) cx.lineTo(x + (noise(seed + i, k) - 0.5) * R * 0.75, y + (noise(seed + i, k + 9) - 0.5) * R * 0.75); cx.stroke(); }
+      if (p.kind === 'lava') { // crepe che si aprono dal cratere, con il bagliore del magma, e chiazze di roccia piu' scura
+        cx.fillStyle = rgba(shade(p.c2, -0.4), 0.35); cx.beginPath(); cx.ellipse(x, y, r * 1.5, r, a, 0, TAU); cx.fill(); cx.lineCap = cx.lineJoin = 'round';
+        for (let b = 0; b < 3; b++) { const q = a + b * 2.1 + noise(seed + i, b) * 1.2, L = R * (0.16 + 0.24 * noise(seed + i, b + 5)); boltPath(cx, x, y, x + Math.cos(q) * L, y + Math.sin(q) * L, L * 0.22, seed + i * 7 + b, 6); cx.strokeStyle = 'rgba(255,80,20,0.22)'; cx.lineWidth = R * 0.05; cx.stroke(); cx.strokeStyle = i % 2 ? 'rgba(255,122,46,0.85)' : 'rgba(255,192,77,0.9)'; cx.lineWidth = R * (0.017 - 0.003 * b); cx.stroke(); }
+      }
       else { cx.fillStyle = rgba(p.kind === 'ice' ? '#ffffff' : shade(p.c2, -0.25), p.kind === 'ice' ? 0.24 : 0.4); cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); cx.fillStyle = rgba(shade(p.c1, 0.2), 0.22); cx.beginPath(); cx.arc(x + r * 0.2, y + r * 0.2, r * 0.75, 0, TAU); cx.fill(); }
     }
   }

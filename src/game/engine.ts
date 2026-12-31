@@ -20,6 +20,8 @@ import { drawChristmasStage, drawSnow, preloadStage, resetStageCaches } from './
 import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
 import { drawDangerVignette, drawGlow, resetGlowCache } from './glow';
+import { gem } from './lootFx';
+import { arcBand, resetStamps, ribbon, slashWave } from './matterFx';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
 import { bossClock, dyingBody, hasRig, RIG_TYPES } from './bossRig';
 import { RIG_GROW, rigCost, rigFrame, rigNewFrame, warmBoss } from './bossGl';
@@ -202,6 +204,7 @@ export function resetRenderCaches(): void {
   resetSpriteSheets();
   resetStageCaches();
   resetGlowCache();
+  resetStamps();
 }
 
 const widthOf = (d: Drawable) => ('naturalWidth' in d ? d.naturalWidth : d.width);
@@ -1869,8 +1872,7 @@ function drawEnemyCues(ctx: CanvasRenderingContext2D, e: Enemy, state: GameState
     ctx.save(); ctx.rotate(m.a); ctx.globalAlpha = 0.25 + 0.55 * k; ctx.strokeStyle = '#ff5a7a'; ctx.lineWidth = 2.5; ctx.setLineDash([9, 7]); ctx.beginPath(); ctx.moveTo(R, 0); ctx.lineTo(R + (L - R) * k, 0); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#ff5a7a'; ctx.beginPath(); ctx.moveTo(R + (L - R) * k + 11, 0); ctx.lineTo(R + (L - R) * k - 3, -7); ctx.lineTo(R + (L - R) * k - 3, 7); ctx.closePath(); ctx.fill(); ctx.restore();
   } else if (m && m.phase === 1 && e.type === 'cosmic_crab') {
-    ctx.save(); ctx.rotate(m.a); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(255, 150, 100, 0.35)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, R * 1.5, -1.0, 1.0); ctx.stroke(); ctx.strokeStyle = '#ffd9c2'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.rotate(m.a); ctx.globalCompositeOperation = 'lighter'; arcBand(ctx, 0, 0, R * 1.5, -1.0, 1.0, 6, '#ff9664'); ctx.restore();
   } else if (e.pattern === 'shoot' && !state.bossActive && !((state.stasisTimer || 0) > 0)) {
     // chi spara accende la bocca del cannone poco prima del colpo
     const k = ((e.shootTimer || 0) - (e.shootInterval || 2) + 0.5) / 0.5; if (k <= 0) return;
@@ -1940,20 +1942,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     const r = GEM_SIZE[tier] * orbPulse;
     if (!inView(orb.pos.x, orb.pos.y, r * 2.2)) continue;
     // colore in base al valore (come nei giochi "survivor"): azzurro, verde, viola, rosso
-    const halo = GEM_HALO[tier];
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = `rgba(${halo}, 0.15)`;
-    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 2.0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(${halo}, 0.22)`;
-    ctx.beginPath(); ctx.arc(orb.pos.x, orb.pos.y, r * 1.35, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = GEM_FILL[tier];
-    ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.lineTo(orb.pos.x - r, orb.pos.y); ctx.closePath(); ctx.fill();
-    // lato in ombra: il cristallo sembra sfaccettato
-    ctx.fillStyle = 'rgba(10, 12, 40, 0.28)';
-    ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 1.3); ctx.lineTo(orb.pos.x + r, orb.pos.y); ctx.lineTo(orb.pos.x, orb.pos.y + r * 1.3); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.beginPath(); ctx.moveTo(orb.pos.x, orb.pos.y - r * 0.8); ctx.lineTo(orb.pos.x + r * 0.35, orb.pos.y - r * 0.1); ctx.lineTo(orb.pos.x - r * 0.35, orb.pos.y - r * 0.1); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.translate(orb.pos.x, orb.pos.y); gem(ctx, r, GEM_FILL[tier], GEM_HALO[tier]); ctx.restore();
   }
   drawPickups(ctx, state);
   drawCrates(ctx, state);
@@ -2636,8 +2625,10 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       const bY = tY + tH + 16 * s;
       const name = (state.currentBossType && (christmasName(state.currentBossType, lang) || appBossName(state.currentBossType, lang)) || 'BOSS').toUpperCase();
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
+      // targhetta scura dietro al nome: con il boss (o i suoi raggi) proprio li' sotto non si leggeva
+      const label = `! ${name} !`, lw = Math.min(width - 2 * m, ctx.measureText(label).width + 20 * s); hudRoundRect(ctx, width / 2 - lw / 2, bY - 18.5 * s, lw, 13 * s, 6.5 * s); ctx.fillStyle = 'rgba(8, 10, 26, 0.72)'; ctx.fill();
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
-      ctx.fillText(`! ${name} !`, width / 2, bY - 9 * s);
+      ctx.fillText(label, width / 2, bY - 9 * s);
       hudRoundRect(ctx, bX - 3, bY - 3, bw + 6, bh + 6, (bh + 6) / 2);
       ctx.fillStyle = 'rgba(8, 10, 26, 0.75)'; ctx.fill();
       ctx.strokeStyle = 'rgba(255, 45, 85, 0.5)'; ctx.lineWidth = 1; ctx.stroke();
@@ -2854,7 +2845,7 @@ function drawWeaponProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, s
     // scia viola + punta di lancia luminosa
     if (proj.trail && proj.trail.length > 1) {
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 1; i < proj.trail.length; i++) { const a = i / proj.trail.length; ctx.strokeStyle = proj.color; ctx.globalAlpha = a * 0.5; ctx.lineWidth = 2 + a * 7; ctx.beginPath(); ctx.moveTo(proj.trail[i - 1].x, proj.trail[i - 1].y); ctx.lineTo(proj.trail[i].x, proj.trail[i].y); ctx.stroke(); }
+      ribbon(ctx, [...proj.trail, proj.pos], proj.color, 13, 0.7);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot);
@@ -2880,12 +2871,9 @@ function drawWeaponProjectile(ctx: CanvasRenderingContext2D, proj: Projectile, s
   } else {
     // fendente a mezzaluna: si apre in un attimo invece di comparire gia' grande. Evoluto sono otto insieme: piu' sottili e leggeri,
     // o appena partiti si sommano in un anello bianco pieno che copre tutto
-    const k = proj.lifetime / proj.maxLifetime, open = Math.min(1, (1 - k) / 0.22), r = proj.radius * (0.3 + 0.7 * open), thin = proj.evolved ? 0.5 : 1, soft = proj.evolved ? 0.3 + 0.35 * open : 1;
+    const k = proj.lifetime / proj.maxLifetime, open = Math.min(1, (1 - k) / 0.22), r = proj.radius * (0.3 + 0.7 * open), soft = proj.evolved ? 0.3 + 0.35 * open : 1;
     ctx.translate(proj.pos.x, proj.pos.y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k * 1.6) * soft;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = proj.color; ctx.globalAlpha *= 0.35; ctx.lineWidth = r * 0.55 * thin; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r, -1.05, 1.05); ctx.stroke();
-    ctx.globalAlpha = Math.min(1, k * 1.6) * soft; ctx.lineWidth = r * 0.22 * thin; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r, -1.0, 1.0); ctx.stroke();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, r * 0.07); ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 1.02, -0.85, 0.85); ctx.stroke();
+    slashWave(ctx, r, proj.color);
   }
   ctx.restore();
   return true;

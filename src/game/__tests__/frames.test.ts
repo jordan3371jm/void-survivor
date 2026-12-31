@@ -27,11 +27,11 @@ describe('fotogramma per fotogramma', () => {
   });
   it('il fendente evoluto si apre dal centro e non forma un anello pieno appena partito', () => withSeed(2, () => {
     const s = armed('arc_slash', true); for (let i = 0; i < 300 && !s.projectiles.some(p => p.type === 'arc_slash'); i++) { s.waveTimer = 0; updateGame(s, DT); }
-    const p = s.projectiles.find(q => q.type === 'arc_slash')!, arcs = (log: string[]) => log.filter(l => l.startsWith('arc(') && l.includes(',-1.050,1.050')).map(l => nums(l)[2]);
+    const p = s.projectiles.find(q => q.type === 'arc_slash')!, arcs = (log: string[]) => log.filter(l => l.startsWith('arc(') && l.includes(',-1.160,1.160')).map(l => nums(l)[2] / 1.1); // velo piu' esterno della mezzaluna
     const first = Math.max(...arcs(paint(s))); expect(first).toBeLessThan(p.radius * 0.5); for (const q of s.projectiles) q.lifetime = q.maxLifetime * 0.5; expect(Math.max(...arcs(paint(s)))).toBeCloseTo(p.radius, 0);
   }));
   it('i raggi dei boss si aprono in un attimo invece di accendersi pieni', () => {
-    const width = (t: number) => { const log: string[] = []; drawStyledBeam(fakeCtx(log), { id: 'raggio', kind: 'beam', style: 'superlaser', color: '#ff9a3c', x: 0, y: 0, angle: 0, length: 800, width: 60, radius: 0, telegraph: 1, active: 1, t } as never, 800, t); return Math.max(...log.filter(l => l.startsWith('fillRect(')).map(l => nums(l)[3])); };
+    const width = (t: number) => { const log: string[] = []; drawStyledBeam(fakeCtx(log), { id: 'raggio', kind: 'beam', style: 'superlaser', color: '#ff9a3c', x: 0, y: 0, angle: 0, length: 800, width: 60, radius: 0, telegraph: 1, active: 1, followBoss: 'boss', t } as never, 800, t); return Math.max(...log.filter(l => l.startsWith('fillRect(')).map(l => nums(l)[3])); };
     expect(width(1.005)).toBeLessThan(width(1.3) * 0.45); expect(width(1.13)).toBeGreaterThan(width(1.3) * 0.75);
   });
   it('quando parte un colpo a cono resta accesa tutta la zona che fa danno, non solo la lama', () => {
