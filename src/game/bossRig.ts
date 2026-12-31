@@ -194,26 +194,105 @@ const RIGS: Partial<Record<EnemyType, Part[]>> = {
       glow(all, (c, x, y) => 0.05 + 0.6 * Math.max(0, sin(TAU * 0.5 * c.t - y * 0.022 + Math.abs(x - 246) * 0.008)) ** 3 + 0.6 * c.up),
     ];
   })(),
+
+  // ---- Mini boss ----
+  // Sentinella: eliche che girano (SPINS), bracci che ballano sull'aria, occhio che scruta
+  mini_sentinel: [
+    ...([[100, 100, 0], [412, 100, 1], [100, 405, 2], [412, 405, 3]] as const).map(([x0, y0, k]) => part(ell(x0, y0, 112, 112, 0.2), (o, c, x, y, p) => {
+      const inX = x0 < 256 ? 1 : -1, inY = y0 < 256 ? 1 : -1; o.x += p[0] * (inX * (9 * c.up - 8 * c.hit) + 2 * s(c, 3, k)); o.y += p[0] * (inY * (9 * c.up - 8 * c.hit) + 6 * s(c, 2, k * 1.7)); turn(o, p[0], x, y, x0, y0, 3 * s(c, 2, k));
+    })),
+    part(ell(256, 256, 34, 34, 0.5), (o, c, x, y, p) => { const k = 0.05 * s(c, 4) + 0.28 * c.up - 0.12 * c.hit; o.x += p[0] * (13 * s(c, 1) * (1 - c.up) + (x - 256) * k); o.y += p[0] * (3 * s(c, 2) + (y - 256) * k); o.g += p[0] * (0.4 * s(c, 4) + 1.1 * c.up); }),
+    breath(ell(256, 256, 120, 120, 0.3), 256, 256, 0.012), glow(all, c => 0.1 + 0.2 * s(c, 2) + 0.4 * c.up),
+  ],
+  // Cacciatore: coda che si inarca e punge, tenaglie che scattano, zampe che camminano
+  mini_hunter: (() => {
+    const spine = limb([[248, 150], [245, 90], [255, 32], [290, 14], [328, 48]], 34, 12), sting = ell(342, 108, 62, 70, 0.2);
+    const tail = (x: number, y: number) => { const p = spine(x, y), w = sting(x, y) * ss(184, 164, y); return w > p[0] ? [w, 1, 0, 0] : p; };
+    const claw = (m: (x: number) => number, d: number) => [
+      joint((x, y) => limb([[165, 352], [122, 372], [118, 425], [165, 488]], 54, 14)(m(x), y)[0] * Math.max(ss(204, 176, m(x)), ss(392, 422, y)), m(196), 340, c => d * (3.5 * s(c, 2, d) + 9 * c.up - 8 * c.hit)),
+      joint((x, y) => ell(186, 440, 22, 40, 0.6)(m(x), y), m(158), 412, c => d * (-4 * s(c, 2, 1) - 10 * c.up + 5 * c.hit)),
+    ];
+    const legs = (m: (x: number) => number, d: number) => ([[[204, 245], [184, 182], [146, 172], [106, 188]], [[202, 275], [164, 230], [122, 246], [76, 282]], [[202, 312], [160, 276], [124, 302], [108, 336]]] as Pt[][]).map((q, i) => part((x, y) => limb(q, 13, 6)(m(x), y), (o, c, x, y, p) => { turn(o, p[0] * p[1] ** 0.7, x, y, m(q[0][0]), q[0][1], d * (7 * s(c, 4, i * 2.1 + (d > 0 ? 0 : 1)) + (6 - 5 * i) * c.up)); }));
+    const L = (x: number) => x, R = (x: number) => 512 - x;
+    return [
+      part(tail, (o, c, x, y, p) => { turn(o, p[0] * ss(0, 0.9, p[1]), x, y, 248, 150, 5 * s(c, 2) - 10 * c.up + 9 * c.hit); o.g += p[0] * ss(0.7, 1, p[1]) * (0.25 * s(c, 3) + 0.9 * c.up); }),
+      ...legs(L, 1), ...legs(R, -1), ...claw(L, 1), ...claw(R, -1),
+      breath(ell(256, 240, 60, 110, 0.4), 256, 240, 0.02), part(ell(256, 365, 34, 22, 0.5), (o, c, x, _y, p) => { o.x += p[0] * (x - 256) * (0.12 * s(c, 6) + 0.25 * c.up); }),
+      glow(all, (c, _x, y) => 0.05 + 0.25 * sin(Math.PI * c.t - y * 0.025) + 0.4 * c.up),
+    ];
+  })(),
+  // Guardiano: pinne che remano, mantello che pompa, tentacoli che scorrono
+  mini_warden: [
+    joint((x, y) => ell(168, 98, 42, 62, 0.35)(x, y) * ss(206, 176, x), 200, 105, c => 11 * s(c, 3) + 14 * c.up - 12 * c.hit), joint((x, y) => ell(344, 98, 42, 62, 0.35)(x, y) * ss(306, 336, x), 312, 105, c => -11 * s(c, 3) - 14 * c.up + 12 * c.hit),
+    part(ell(256, 105, 72, 105, 0.3), (o, c, x, y, p) => { const k = 0.05 * s(c, 3) + 0.11 * c.up - 0.07 * c.hit; o.x += p[0] * (x - 256) * k; o.y -= p[0] * (y - 200) * k * 0.7; }),
+    part((x, y) => [ss(235, 275, y), clamp((y - 250) / 240)], (o, c, x, y, p) => { const t = p[1] ** 1.3; o.x += p[0] * (t * 17 * sin(Math.PI * 1.5 * c.t - y * 0.026) + (x - 256) * (0.05 * s(c, 3, 1) - 0.24 * c.up * p[1] + 0.2 * c.hit * p[1])); o.y += p[0] * ((y - 250) * (-0.1 * c.up + 0.07 * c.hit + 0.02 * s(c, 3)) + 5 * Math.abs(x - 256) / 100 * sin(Math.PI * 1.5 * c.t - Math.abs(x - 256) * 0.05)); }),
+    eye(210, 226, 14, 15, 1), eye(300, 226, 14, 15, 1), glow(all, (c, _x, y) => 0.1 + 0.3 * sin(Math.PI * 1.5 * c.t - y * 0.025) + 0.45 * c.up),
+  ],
+  // Mietitore: otto zampe che camminano, quelle davanti si alzano e colpiscono, addome che pulsa
+  mini_reaper: (() => {
+    const leg = (q: Pt[], d: number, ph: number, up: number, hit: number, wide = 20) => part(limb(q, wide, 11), (o, c, x, y, p) => { turn(o, p[0] * p[1] ** 0.75, x, y, q[0][0], q[0][1], d * (6 * s(c, 4, ph) + up * c.up + hit * c.hit)); });
+    const side = (d: number) => { const m = (q: Pt[]) => q.map(([x, y]) => [d > 0 ? x : 512 - x, y] as Pt); return [
+      leg(m([[204, 192], [180, 118], [173, 42], [186, 6]]), d, 0, -11, 10, 26), leg(m([[206, 228], [136, 180], [30, 126]]), d, 2.2, 6, -5, 32), // le due zampe di lato finiscono nello stesso punto: si muovono insieme
+     
+      leg(m([[206, 260], [128, 276], [70, 332], [28, 402]]), d, 1, -6, 5), leg(m([[216, 282], [152, 330], [124, 420], [140, 506]]), d, 3.3, -5, 5)]; };
+    return [...side(1), ...side(-1), part(ell(256, 345, 58, 82, 0.35), (o, c, x, y, p) => { const k = 0.045 * s(c, 2) + 0.12 * c.up - 0.06 * c.hit; o.x += p[0] * (x - 256) * k; o.y += p[0] * ((y - 275) * k * 0.8 + 3 * s(c, 2)); }),
+      part(ell(256, 145, 44, 18, 0.5), (o, c, x, _y, p) => { o.x += p[0] * (x - 256) * (0.1 * s(c, 6) + 0.3 * c.up); }), glow(all, c => 0.15 + 0.35 * s(c, 3) + 0.9 * c.up)];
+  })(),
+  // Schiaccianoci: baionetta che affonda, mascella che batte, passo di marcia, razzi
+  mini_nutcracker: [
+    joint((x, y) => limb([[196, 228], [172, 285], [122, 368], [62, 470]], 36, 16)(x, y)[0] * ss(192, 226, y), 205, 180, c => 4 * s(c, 2) + 12 * c.up - 4 * c.hit), joint((x, y) => limb([[405, 215], [426, 262], [426, 325]], 38, 17)(x, y)[0] * ss(180, 215, y), 392, 180, c => -3.5 * s(c, 2) - 5 * c.up + 3 * c.hit),
+    part(ell(303, 96, 60, 96, 0.22), (o, c, x, y, p) => { turn(o, p[0], x, y, 303, 180, 2.6 * s(c, 2, 0.5)); o.y += p[0] * (1.5 * s(c, 4) - 4 * c.up + 7 * c.hit); }), part(ell(303, 174, 26, 20, 0.7), (o, c, _x, _y, p) => { o.y += p[0] * (6 * Math.max(0, s(c, 4)) ** 3 + 6 * Math.max(c.up, c.hit)); }),
+    part((x, y) => limb([[250, 335], [236, 400], [218, 478]], 38, 10)(x, y)[0] * ss(318, 360, y), (o, c, _x, _y, p) => { o.y -= p[0] * 6 * Math.max(0, s(c, 4)); }), part((x, y) => limb([[352, 335], [366, 400], [384, 478]], 38, 10)(x, y)[0] * ss(318, 360, y), (o, c, _x, _y, p) => { o.y -= p[0] * 6 * Math.max(0, -s(c, 4)); }),
+    ...[222, 384].map((x0, i) => part((x, y) => ell(x0, 318, 20, 52, 0.4)(x, y) * ss(268, 300, y), (o, c, _x, y, p) => { o.y += p[0] * (y - 272) * (0.16 * s(c, 13, i * 2) + 0.18 * c.up + 0.3 * c.hit); o.g += p[0] * (0.3 * s(c, 11, i) + 0.6 * c.up); })),
+    breath(ell(303, 225, 95, 80, 0.4), 303, 260, 0.014), glow(all, c => 0.05 + 0.1 * s(c, 2) + 0.3 * c.up), glow(ell(303, 118, 36, 12, 0.6), c => 0.4 * s(c, 3) + 0.9 * c.up),
+  ],
+  // Pacco Divoratore: coperchio che si spalanca e morde, lingua che frusta, zampe meccaniche
+  mini_gift_mimic: (() => {
+    const lid = (x: number, y: number) => { const edge = 196 - (x - 118) * 0.27; return ss(edge + 12, edge - 20, y) * ss(80, 112, x) * ss(420, 385, x); };
+    const leg = (q: Pt[], ph: number) => part(limb(q, 28, 9), (o, c, x, y, p) => { turn(o, p[0] * p[1] ** 0.6, x, y, q[0][0], q[0][1], 6 * s(c, 4, ph)); o.y -= p[0] * p[1] * 7 * Math.max(0, s(c, 4, ph + 1.5)); });
+    return [
+      joint(lid, 116, 196, c => -3 - 3.5 * s(c, 2) - 9 * c.up + 5 * c.hit),
+      part(limb([[285, 196], [318, 206], [332, 242], [368, 264], [408, 238], [444, 208]], 25, 15), (o, c, _x, _y, p) => { const k = p[0] * p[1] ** 1.2 * (12 * sin(Math.PI * 1.5 * c.t - p[1] * 5) + 8 * c.up - 14 * c.hit); o.x += p[2] * k; o.y += p[3] * k; }),
+      leg([[92, 282], [54, 345], [30, 380], [46, 440]], 0), leg([[172, 300], [152, 360], [144, 420], [162, 496]], 2.1), leg([[428, 296], [460, 350], [482, 385], [462, 450]], 4.2),
+      part((x, y) => ss(205, 235, y) * ell(260, 290, 140, 105, 0.3)(x, y), (o, c, x, _y, p) => { o.y += p[0] * (3 * s(c, 2) + 5 * c.up - 4 * c.hit); o.x += p[0] * (x - 260) * (0.02 * s(c, 2) + 0.05 * c.up); }),
+      glow(ell(248, 166, 20, 14, 0.6), c => 0.4 * s(c, 3) + 1.1 * c.up), glow(ell(305, 160, 18, 14, 0.6), c => 0.4 * s(c, 3) + 1.1 * c.up), glow(all, (c, x, y) => 0.05 + 0.25 * sin(Math.PI * 1.5 * c.t + x * 0.03 + y * 0.02) + 0.35 * c.up),
+    ];
+  })(),
+  // Albero Oscuro: tronco che ondeggia, rami che si aprono, radici che strisciano, lucine a rincorsa
+  mini_dark_tree: [
+    part((_x, y) => ss(390, 50, y), (o, c, x, y, p) => { turn(o, p[0], x, y, 256, 370, 3.4 * s(c, 1) + 3 * c.hit * s(c, 9)); o.x += p[0] * (x - 256) * (0.1 * c.up - 0.07 * c.hit); }),
+    part((x, y) => [ss(150, 200, y) * ss(372, 340, y), Math.min(1.2, Math.abs(x - 256) / 110)], (o, c, x, y, p) => { const k = p[0] * p[1]; o.y += k * (7 * sin(Math.PI * c.t + y * 0.05 + (x < 256 ? 0 : 1.6)) - 15 * c.up + 11 * c.hit); o.x += k * (x < 256 ? -1 : 1) * (2 * s(c, 2) + 7 * c.up); }),
+    part((x, y) => [ss(345, 385, y), clamp((y - 350) / 140)], (o, c, x, y, p) => { o.x += p[0] * (16 * p[1] * sin(Math.PI * 1.5 * c.t - y * 0.04 + x * 0.012) + (x - 256) * (0.05 * s(c, 2) - 0.16 * c.up + 0.16 * c.hit)); o.y += p[0] * (5 * sin(Math.PI * 1.5 * c.t + x * 0.045) - (y - 350) * 0.12 * c.up); }),
+    part(ell(258, 65, 44, 46, 0.4), (o, c, x, y, p) => { turn(o, p[0], x, y, 258, 67, 14 * s(c, 1)); const k = 0.08 * s(c, 4) + 0.24 * c.up; o.x += p[0] * (x - 258) * k; o.y += p[0] * (y - 67) * k; o.g += p[0] * (0.3 * s(c, 4) + c.up); }),
+    eye(227, 218, 15, 13, 1), eye(300, 266, 16, 13, 4), eye(200, 309, 17, 14, 7), eye(305, 325, 18, 15, 2), eye(340, 316, 13, 12, 9),
+    glow((_x, y) => ss(120, 150, y) * ss(350, 330, y), (c, x, y) => 0.15 + 0.75 * sin(Math.PI * 1.5 * c.t * 1.33 - Math.floor(x / 27) * 1.9 - Math.floor(y / 45) * 1.3) + 0.4 * c.up),
+  ],
 };
+export const RIG_TYPES = Object.keys(RIGS) as EnemyType[];
+/** Eliche: centro, raggio e verso del braccio che le regge (disegnate in rotazione da bossGl.ts). */
+export const SPINS: Partial<Record<EnemyType, [number, number, number, number][]>> = { mini_sentinel: [[100, 100, 85, Math.PI / 4], [412, 100, 85, Math.PI * 0.75], [100, 405, 85, -Math.PI / 4], [412, 405, 85, -Math.PI * 0.75]] };
 
 /** Lato della rete: 56 caselle da 9 pixel circa, abbastanza fitta per occhi e catene. */
 export const GRID = 56, VERTS = (GRID + 1) ** 2;
 interface Bound { f: Part['f']; at: { i: number; x: number; y: number; p: number[] }[] }
 const bound = new Map<string, Bound[]>();
-function bind(type: EnemyType): Bound[] | null {
-  const old = bound.get(type); if (old) return old;
+/** `grow`: l'immagine col contorno luminoso e' piu' larga del disegno, ma le giunture restano dove sono. */
+const spot = (k: number, grow: number) => k * 512 / GRID * grow - (grow - 1) * 256;
+/** Prepara (una volta sola) quanto ogni punto della rete appartiene a ogni parte; `keep` salta i punti dove non c'e' niente di disegnato. */
+export function bindRig(type: EnemyType, grow = 1, keep?: Uint8Array): Bound[] | null {
+  const key = type + grow, old = bound.get(key); if (old) return old;
   const rig = RIGS[type]; if (!rig) return null;
-  const made = rig.map(q => ({ f: q.f, at: Array.from({ length: VERTS }, (_, i) => { const x = i % (GRID + 1) * 512 / GRID, y = Math.floor(i / (GRID + 1)) * 512 / GRID, w = q.at(x, y); return { i, x, y, p: typeof w === 'number' ? [w] : w }; }).filter(v => v.p[0] > 0.004) }));
-  bound.set(type, made); return made;
+  const made = rig.map(q => { const at: Bound['at'] = []; for (let i = 0; i < VERTS; i++) { if (keep && !keep[i]) continue; const x = spot(i % (GRID + 1), grow), y = spot(Math.floor(i / (GRID + 1)), grow), w = q.at(x, y), p = typeof w === 'number' ? [w] : w; if (p[0] > 0.004) at.push({ i, x, y, p }); } return { f: q.f, at }; });
+  bound.set(key, made); return made;
 }
 export const hasRig = (type: EnemyType): boolean => !!RIGS[type];
 
-/** Riempie `out` con x, y (coordinate dell'immagine) e luce di ogni punto della rete; `keep` salta i punti dove non c'e' niente di disegnato. */
-export function rigMesh(type: EnemyType, c: RigClock, out: Float32Array, keep?: Uint8Array): boolean {
-  const parts = bind(type); if (!parts) return false;
-  for (let i = 0; i < VERTS; i++) { out[i * 3] = i % (GRID + 1) * 512 / GRID; out[i * 3 + 1] = Math.floor(i / (GRID + 1)) * 512 / GRID; out[i * 3 + 2] = 0.12 * c.rage; }
+/** Riempie `out` con x, y (coordinate dell'immagine) e luce di ogni punto della rete. */
+export function rigMesh(type: EnemyType, c: RigClock, out: Float32Array, keep?: Uint8Array, grow = 1): boolean {
+  const parts = bindRig(type, grow, keep); if (!parts) return false;
+  for (let i = 0; i < VERTS; i++) { out[i * 3] = spot(i % (GRID + 1), grow); out[i * 3 + 1] = spot(Math.floor(i / (GRID + 1)), grow); out[i * 3 + 2] = 0.12 * c.rage; }
   const o: Out = { x: 0, y: 0, g: 0 };
-  for (const q of parts) for (const v of q.at) { if (keep && !keep[v.i]) continue; o.x = o.y = o.g = 0; q.f(o, c, v.x, v.y, v.p); const k = v.i * 3; out[k] += o.x; out[k + 1] += o.y; out[k + 2] += o.g; }
+  for (const q of parts) for (const v of q.at) { o.x = o.y = o.g = 0; q.f(o, c, v.x, v.y, v.p); const k = v.i * 3; out[k] += o.x; out[k + 1] += o.y; out[k + 2] += o.g; }
   return true;
 }
 
@@ -233,6 +312,7 @@ export function bossSignals(boss: Enemy, state: GameState): { up: number; hit: n
     const k = clamp(pose.t / pose.dur);
     if (pose.kind === 'swell' || pose.kind === 'shake') up = Math.max(up, k);
     else if (pose.kind === 'pulse' || pose.kind === 'stomp') up = Math.max(up, sin(k * Math.PI) * 0.7);
+    else if (pose.kind === 'chomp') { const m = Math.abs(sin(k * Math.PI * 4)); up = Math.max(up, m); hit = Math.max(hit, (1 - m) * 0.8); }
     else if (pose.kind === 'recoil' || pose.kind === 'squash' || pose.kind === 'swing' || pose.kind === 'lunge') hit = Math.max(hit, 1 - k);
   }
   if (dash) hit = Math.max(hit, 0.6);

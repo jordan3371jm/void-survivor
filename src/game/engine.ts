@@ -21,7 +21,7 @@ import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
 import { drawDangerVignette, drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
-import { bossClock, hasRig } from './bossRig';
+import { bossClock, hasRig, RIG_TYPES } from './bossRig';
 import { RIG_GROW, rigCost, rigFrame, warmBoss } from './bossGl';
 import { bossSubtitle, drawBossIntro, drawIntroText, type IntroBox } from './bossIntro';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
@@ -328,10 +328,11 @@ function drawEnemySprite(ctx: CanvasRenderingContext2D, enemy: Enemy, state: Gam
   if (pose) { ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.globalAlpha *= pose.alpha; }
   if (enemy.isBoss) { ctx.shadowColor = enemy.color; ctx.shadowBlur = 25; }
   const rim = RIM[enemy.type] ? rimmed(img, RIM[enemy.type]!) : null, rs = size * (1 + RIM_PAD * 2);
-  // boss: braccia, tentacoli, mantelli e occhi si muovono (bossRig.ts); senza grafica accelerata resta l'immagine fissa
-  const t0 = enemy.isBoss ? performance.now() : 0, live = enemy.isBoss && hasRig(enemy.type) ? rigFrame(enemy.type, img, bossClock(enemy, state), size * RIG_GROW * deviceScale(ctx), !!state.lowFx) : null, ls = size * RIG_GROW;
+  // boss e mini boss: braccia, tentacoli, mantelli e occhi si muovono (bossRig.ts); senza grafica accelerata resta l'immagine fissa
+  const moves = (enemy.isBoss || enemy.isMini) && hasRig(enemy.type), t0 = moves ? performance.now() : 0, ls = size * RIG_GROW;
+  const live = moves ? rigFrame(enemy.type, rim || img, bossClock(enemy, state), ls * deviceScale(ctx), !!state.lowFx, rim ? 1 + RIM_PAD * 2 : 1) : null;
   const body = () => { if (live) ctx.drawImage(live.c, 0, live.sy, live.px, live.px, -ls / 2, -ls / 2, ls, ls); else drawSprite(ctx, img, -size / 2, -size / 2, size, size); };
-  if (rim) drawSprite(ctx, rim, -rs / 2, -rs / 2, rs, rs); else body();
+  if (rim && !live) drawSprite(ctx, rim, -rs / 2, -rs / 2, rs, rs); else body();
   if (live) rigCost(performance.now() - t0);
   if (hitFlash(enemy)) {
     ctx.shadowBlur = 0;
@@ -368,12 +369,12 @@ function settle(d: Drawable): void {
 }
 
 /** Contorno luminoso e copie ridotte di ogni immagine, pronti prima che servano (altrimenti ogni nemico nuovo costava uno scatto). */
-export function spriteJobs(): { path: string; rim?: string; boss?: EnemyType }[] {
-  const seen = new Set<string>(), jobs: { path: string; rim?: string; boss?: EnemyType }[] = [];
+export function spriteJobs(): { path: string; rim?: string }[] {
+  const seen = new Set<string>(), jobs: { path: string; rim?: string }[] = [];
   for (const [type, d] of Object.entries(SPRITE_DEFS)) {
     if (!d || d.file.endsWith('.svg')) continue;
     const path = `${d.file.startsWith('boss_') ? 'bosses' : 'enemies'}/${d.file}.webp`, rim = RIM[type as EnemyType], key = path + (rim || '');
-    if (!seen.has(key)) { seen.add(key); jobs.push({ path, rim, ...(d.file.startsWith('boss_') ? { boss: type as EnemyType } : {}) }); }
+    if (!seen.has(key)) { seen.add(key); jobs.push({ path, rim }); }
   }
   return jobs.sort((a, b) => Number(a.path.startsWith('bosses')) - Number(b.path.startsWith('bosses')));
 }
@@ -381,11 +382,15 @@ export function spriteJobs(): { path: string; rim?: string; boss?: EnemyType }[]
 export async function warmSprites(idle: () => Promise<void>): Promise<number> {
   if (typeof Image === 'undefined' || typeof document === 'undefined') return 0;
   let done = 0;
-  for (const { path, rim, boss } of spriteJobs()) {
+  for (const { path, rim } of spriteJobs()) {
     loadImage(path); const img = spriteCache[path];
     try { await img.decode(); } catch { continue; } // non arrivata: si disegnera' quando c'e'
     await idle();
-    const full = (rim && rimmed(img, rim)) || img; settle(mipFor(full, 1)); if (rim) settle(full); if (boss) warmBoss(boss, img); done++;
+    const full = (rim && rimmed(img, rim)) || img; settle(mipFor(full, 1)); if (rim) settle(full); done++;
+  }
+  for (const type of RIG_TYPES) { // boss e mini boss: giunture e sagoma pronte prima che compaiano
+    const d = SPRITE_DEFS[type], img = d && spriteCache[`${d.file.startsWith('boss_') ? 'bosses' : 'enemies'}/${d.file}.webp`]; if (!img?.complete || !img.naturalWidth) continue;
+    await idle(); const rim = RIM[type] ? rimmed(img, RIM[type]!) : null; warmBoss(type, rim || img, rim ? 1 + RIM_PAD * 2 : 1);
   }
   return done;
 }

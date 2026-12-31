@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, renderGame, spawnEnemy, spriteJobs, updateGame } from '../engine';
-import { bossClock, bossSignals, GRID, hasRig, rigMesh, VERTS, type RigClock } from '../bossRig';
+import { createInitialState, renderGame, spawnEnemy, updateGame } from '../engine';
+import { bossClock, bossSignals, GRID, hasRig, rigMesh, RIG_TYPES, SPINS, VERTS, type RigClock } from '../bossRig';
 import { rigCost, rigFrame } from '../bossGl';
 import type { Enemy, EnemyType, GameState } from '../types';
 import { DT, fakeCtx, withSeed } from './helpers';
 import MASK from './bossMask.json'; // caselle dove l'immagine del boss non e' trasparente (56 righe di 56 bit)
 
-const BOSSES = spriteJobs().filter(j => j.boss).map(j => j.boss!);
+const BOSSES = RIG_TYPES, MINIS = BOSSES.filter(b => b.startsWith('mini_'));
 const mesh = (type: EnemyType, c: Partial<RigClock>) => { const out = new Float32Array(VERTS * 3); expect(rigMesh(type, { t: 0, up: 0, hit: 0, rage: 0, ...c }, out)).toBe(true); return out; };
 /** Punti della rete spostati di almeno `min` pixel fra due momenti. */
 const moved = (a: Float32Array, b: Float32Array, min: number) => { let n = 0; for (let i = 0; i < VERTS; i++) if (Math.hypot(a[i * 3] - b[i * 3], a[i * 3 + 1] - b[i * 3 + 1]) > min) n++; return n; };
@@ -14,11 +14,11 @@ const moved = (a: Float32Array, b: Float32Array, min: number) => { let n = 0; fo
 const seen = (type: string) => (MASK as Record<string, string[]>)[type].map(r => [r.slice(0, 7), r.slice(7)].map(h => parseInt(h, 16).toString(2).padStart(28, '0')).join(''));
 const flipped = (m: Float32Array, mask: string[]) => { let bad = 0; const n = GRID + 1, X = (i: number) => m[i * 3], Y = (i: number) => m[i * 3 + 1]; for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) { if (mask[y][x] !== '1') continue; const a = y * n + x, b = a + 1, c = a + n, d = c + 1; if ((X(b) - X(a)) * (Y(c) - Y(a)) - (Y(b) - Y(a)) * (X(c) - X(a)) <= 0 || (X(d) - X(b)) * (Y(c) - Y(b)) - (Y(d) - Y(b)) * (X(c) - X(b)) <= 0) bad++; } return bad; };
 function fight(type: EnemyType): { s: GameState; e: Enemy } {
-  const s = createInitialState('starter', 'normal'); s.player.abilities = []; s.crates = []; s.openingStep = 99; const e = spawnEnemy(s, type); e.isBoss = true; e.hp = e.maxHp = 1e7; e.pos = { x: 260, y: -40 }; s.enemies = [e]; return { s, e };
+  const s = createInitialState('starter', 'normal'); s.player.abilities = []; s.crates = []; s.openingStep = 99; const e = spawnEnemy(s, type); if (type.startsWith('mini_')) e.isMini = true; else e.isBoss = true; e.hp = e.maxHp = 1e7; e.pos = { x: 260, y: -40 }; s.enemies = [e]; return { s, e };
 }
 
 describe('boss animati', () => {
-  it('tutti gli 11 boss hanno le loro parti in movimento', () => { expect(BOSSES).toHaveLength(11); for (const b of BOSSES) expect(hasRig(b), b).toBe(true); });
+  it('tutti gli 11 boss e i 7 mini boss hanno le loro parti in movimento', () => { expect(BOSSES).toHaveLength(18); expect(MINIS).toHaveLength(7); expect(SPINS.mini_sentinel).toHaveLength(4); for (const b of BOSSES) expect(hasRig(b), b).toBe(true); });
   it('a riposo si muovono, durante la carica e il colpo cambiano in modo netto', () => {
     for (const b of BOSSES) {
       const rest = mesh(b, { t: 1.1 }); expect(moved(rest, mesh(b, { t: 2.6 }), 3), `${b} a riposo`).toBeGreaterThan(VERTS * 0.02);
@@ -50,6 +50,12 @@ describe('boss animati', () => {
   it('costa poco: la rete di un boss si calcola in una frazione di millisecondo', () => {
     const out = new Float32Array(VERTS * 3); for (const b of BOSSES) rigMesh(b, { t: 0, up: 0, hit: 0, rage: 0 }, out); const t0 = performance.now(); for (let i = 0; i < 440; i++) rigMesh(BOSSES[i % 11], { t: i / 60, up: 0.3, hit: 0, rage: 1 }, out);
     const ms = (performance.now() - t0) / 440; console.log('RETE ms', ms.toFixed(3)); expect(ms).toBeLessThan(3);
+  });
+  it('con il contorno luminoso, che allarga il disegno, le giunture restano al loro posto', () => {
+    // lo stesso punto del disegno deve muoversi allo stesso modo con o senza bordo intorno
+    const c = { t: 1.3, up: 0.7, hit: 0, rage: 0 }, a = new Float32Array(VERTS * 3), b = new Float32Array(VERTS * 3); rigMesh('mini_reaper', c, a); rigMesh('mini_reaper', c, b, undefined, 1.12);
+    const at = (m: Float32Array, x: number, y: number, grow: number) => { let best = 1e9, k = 0; for (let i = 0; i < VERTS; i++) { const px = (i % (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256, py = Math.floor(i / (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256, d = Math.hypot(px - x, py - y); if (d < best) { best = d; k = i; } } const px = (k % (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256, py = Math.floor(k / (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256; return [m[k * 3] - px, m[k * 3 + 1] - py]; };
+    for (const [x, y] of [[176, 60], [336, 60], [256, 380], [60, 340]]) { const p = at(a, x, y, 1), q = at(b, x, y, 1.12); expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeLessThan(4); }
   });
   it('dove costa troppo si spegne da solo, ma non per un singolo scatto', () => {
     const run = (ms: (i: number) => number, n = 300) => { for (let i = 0; i < n; i++) if (rigCost(ms(i))) return true; return false; };
