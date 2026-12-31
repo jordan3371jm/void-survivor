@@ -9,7 +9,7 @@ import { copies, powerLevel } from './progression';
 import { playShoot } from './audio';
 import { addFx } from './fx';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
-import { bolt, sawBlade } from './matterFx';
+import { bolt, sawBlade, sweepTrail } from './matterFx';
 
 export const NEW_WEAPONS: AbilityType[] = ['volt_arc', 'star_mines', 'siege_turret', 'solar_beacon', 'edge_saw'];
 
@@ -278,7 +278,7 @@ export function drawGadgetsTop(ctx: Ctx, state: GameState): void {
     for (let b = 0; b < g.beams; b++) {
       ctx.save(); ctx.rotate(g.beamAngle + b / g.beams * TAU);
       // scia: due spicchi sempre piu' deboli dietro al raggio, si capisce da che parte gira
-      if (!low) { const g = ctx.createRadialGradient(0, 0, 18, 0, 0, L * 0.98); g.addColorStop(0, rgba(c, 1)); g.addColorStop(0.75, rgba(c, 0.8)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; ctx.globalAlpha = 0.024; for (let k = 0; k < 9; k++) { ctx.beginPath(); ctx.moveTo(18, 0); ctx.arc(0, 0, L * 0.98, -0.36 * (1 - k / 9), 0); ctx.closePath(); ctx.fill(); } ctx.globalAlpha = 1; }
+      if (!low) { ctx.globalAlpha = 0.2; sweepTrail(ctx, L * 0.98, 0, 0.36, c); ctx.globalAlpha = 1; }
       const end = L + W, cone = (w0: number, w1: number, col: string, al: number) => { const g = ctx.createLinearGradient(0, 0, end, 0); g.addColorStop(0, rgba(col, al)); g.addColorStop(0.8, rgba(col, al)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(16, -w0); ctx.lineTo(end, -w1); ctx.lineTo(end, w1); ctx.lineTo(16, w0); ctx.closePath(); ctx.fill(); }; // in fondo si spegne, non finisce con una punta tagliata
       cone(W * 0.55, W * 1.3 * pulse, c, 0.13); cone(W * 0.45, W * 1.02 * pulse, c, 0.17); cone(W * 0.32, W * 0.72, shade(c, 0.25), 0.5); cone(W * 0.16, W * 0.3 * pulse, '#ffffff', 0.92); ctx.restore();
     }

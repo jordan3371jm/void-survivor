@@ -3,7 +3,7 @@
 import type { Drone, GameState, GravityWave, NebulaPool, Projectile, StormHitbox, Vector2 } from './types';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
 import { drawTurretShot } from './gadgets';
-import { bolt, chunk, fireTrail, rock } from './matterFx';
+import { bolt, chunk, fireTrail, rock, sweepTrail } from './matterFx';
 
 const TAU = Math.PI * 2;
 type Ctx = CanvasRenderingContext2D;
@@ -229,7 +229,7 @@ export function drawPool(ctx: Ctx, pool: NebulaPool, state: GameState): void {
     const evo = (pool as { evo?: boolean }).evo; // evolute: tante e una sull'altra, piu' leggere per non nascondere chi c'e' sotto
     ctx.globalAlpha = (evo ? 0.24 : 0.55) * fade; const g = ctx.createRadialGradient(x, y, 0, x, y, r + 1);
     g.addColorStop(0, rgba(shade(c, 0.25), 0.55)); g.addColorStop(0.6, rgba(shade(c, -0.25), 0.55)); g.addColorStop(1, rgba(shade(c, -0.6), 0.35));
-    ctx.fillStyle = g; blob(ctx, x, y, r, seed, time); ctx.fill(); ctx.strokeStyle = rgba(shade(c, 0.3), 0.7); ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = g; blob(ctx, x, y, r, seed, time); ctx.fill(); ctx.strokeStyle = rgba(shade(c, 0.3), 0.7 / Math.sqrt(Math.max(1, state.nebulaPools.length / 2))); ctx.lineWidth = 2; ctx.stroke(); // tante pozze: contorni piu' leggeri, o diventano una matassa di cerchi
     // bolle che salgono e scoppiano
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < (evo ? 2 : 5); i++) { const q = (time * (0.7 + 0.3 * noise(seed, i)) + noise(seed, i + 9)) % 1, a = noise(seed, i + 3) * TAU, d = r * 0.65 * noise(seed, i + 6), s = (2 + 5 * noise(seed, i + 12)) * (0.4 + q); ctx.globalAlpha = fade * (q < 0.8 ? 0.75 : (1 - q) * 3.5); ctx.strokeStyle = shade(c, 0.5); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d - q * 7, s, 0, TAU); ctx.stroke(); }
@@ -270,7 +270,7 @@ export function drawSwords(ctx: Ctx, state: GameState): void {
     const sx = p.x + cos * s.distance, sy = p.y + sin * s.distance, ex = sx - sin * s.length, ey = sy + cos * s.length;
     const R = Math.hypot(s.distance, s.length), tip = s.angle + Math.atan2(s.length, s.distance);
     ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = s.color; ctx.lineCap = 'butt';
-    for (let i = 0; i < 9; i++) { ctx.globalAlpha = 0.05; ctx.lineWidth = Math.max(4, (R - s.distance) * 0.9 + 4 - i); ctx.beginPath(); ctx.arc(p.x, p.y, (R + s.distance) / 2, tip - 0.8 * (1 - i / 9) ** 1.2, tip); ctx.stroke(); } // veli sovrapposti: la scia sfuma, non fa gradini
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(tip); ctx.globalAlpha = 0.42; sweepTrail(ctx, R + 2, s.distance / R * 0.95, 0.8, s.color); ctx.restore(); // una scia sola, sfumata
     ctx.lineCap = 'round'; ctx.globalAlpha = 0.3; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.globalAlpha = 0.95; ctx.lineWidth = 5.5; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.stroke();
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.strokeStyle = '#39404f'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(sx + sin * 9, sy - cos * 9); ctx.lineTo(sx, sy); ctx.stroke();
@@ -286,7 +286,7 @@ export function drawSatellites(ctx: Ctx, center: Vector2, o: { count: number; sp
   for (let i = 0; i < o.count; i++) {
     const a = time * o.speed + i * TAU / o.count;
     ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = c;
-    ctx.lineCap = 'butt'; ctx.globalAlpha = 0.085; for (let k = 0; k < 8; k++) { ctx.lineWidth = r * (0.35 + 0.07 * k); ctx.beginPath(); ctx.arc(x, y, D, a - 0.48 * (1 - k / 8), a); ctx.stroke(); }
+    ctx.lineCap = 'butt'; ctx.globalAlpha = 0.12; for (let k = 0; k < 5; k++) { ctx.lineWidth = r * (0.35 + 0.11 * k); ctx.beginPath(); ctx.arc(x, y, D, a - 0.48 * (1 - k / 5), a); ctx.stroke(); }
     ctx.globalAlpha = 0.8; ctx.save(); ctx.translate(x + Math.cos(a) * D, y + Math.sin(a) * D); drawGlow(ctx, 0, 0, r * 1.7, c, false);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.rotate(a);
     // pannelli

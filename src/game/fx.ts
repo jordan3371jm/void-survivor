@@ -68,7 +68,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, w:
   if (r <= 0 || a <= 0) return;
   // alone largo e tenue piu' bordo sottile: un'onda di luce, non un cerchio pieno
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.strokeStyle = color;
-  if (w > 7) { ctx.globalAlpha = a * 0.1; for (const q of [1.35, 1, 0.68]) { ctx.lineWidth = w * q; ctx.stroke(); } } else { ctx.globalAlpha = a * 0.28; ctx.lineWidth = Math.max(0.5, w); ctx.stroke(); }
+  if (w > 7) { ctx.globalAlpha = a * 0.07; for (const q of [1.5, 1.2, 0.95, 0.7, 0.48]) { ctx.lineWidth = w * q; ctx.stroke(); } } else { ctx.globalAlpha = a * 0.28; ctx.lineWidth = Math.max(0.5, w); ctx.stroke(); }
   ctx.globalAlpha = a; ctx.lineWidth = Math.max(0.5, w * 0.28); ctx.stroke();
 }
 

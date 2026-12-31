@@ -137,9 +137,9 @@ export function drawProbes(ctx: CanvasRenderingContext2D, state: GameState): voi
   for (const bl of blasts(state)) {
     const k = bl.t / 0.35; const st = STYLE[bl.type];
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (1 - k) * 0.5; drawGlow(ctx, bl.x, bl.y, bl.r * (0.7 + k * 0.6), st.core, false);
-    ctx.globalAlpha = Math.max(0, 1 - k * 2.2) * 0.8; drawGlow(ctx, bl.x, bl.y, bl.r * 0.5, st.core);
-    ctx.strokeStyle = st.core; ctx.globalAlpha = (1 - k) * 0.2; ctx.lineWidth = 9 * (1 - k) + 1; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.4 + k * 0.75), 0, TAU); ctx.stroke(); ctx.globalAlpha = (1 - k) * 0.6; ctx.lineWidth = 2.4 * (1 - k) + 0.8; ctx.stroke();
+    if (!state.lowFx) { ctx.globalAlpha = (1 - k) * 0.5; drawGlow(ctx, bl.x, bl.y, bl.r * (0.6 + k * 0.4), st.core, false); }
+    if (k < 0.45) { ctx.globalAlpha = (1 - k * 2.2) * 0.8; drawGlow(ctx, bl.x, bl.y, bl.r * 0.42, st.core); }
+    ctx.strokeStyle = st.core; ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.4 + k * 0.75), 0, TAU); ctx.globalAlpha = (1 - k) * 0.6; ctx.lineWidth = 2.4 * (1 - k) + 0.8; ctx.stroke();
     ctx.restore();
   }
   for (const b of bombs(state)) {

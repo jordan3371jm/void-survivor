@@ -973,6 +973,8 @@ svg { flex-shrink: 0; }
 .vs-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 6px; border-radius: 14px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line); }
 .vs-stats span { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .vs-stats b { font-family: var(--font-display); font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+/* telefono: quattro riquadri stretti, con "PUNTEGGIO" o un punteggio di sei cifre il testo usciva dal bordo */
+@media (max-width: 480px) { .vs-stats { gap: 6px; } .vs-stats > div { padding: 10px 2px; } .vs-stats span { font-size: 0.6rem; letter-spacing: 0; } .vs-stats b { font-size: 0.95rem; letter-spacing: -0.02em; } }
 @media (max-width: 380px) { .vs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .vs-rewards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .vs-claimed { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; color: var(--success); background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.4); font-weight: 800; }
@@ -1910,7 +1912,7 @@ svg { flex-shrink: 0; }
   .vs-modal--game:has(.vs-rewards) { gap: 6px; padding-top: 12px; padding-bottom: 12px; }
   .vs-modal--game:has(.vs-rewards) .vs-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
   .vs-modal--game:has(.vs-rewards) .vs-stats > div { padding: 5px 2px; }
-  .vs-modal--game:has(.vs-rewards) .vs-stats span { font-size: 0.56rem; letter-spacing: 0; }
+  .vs-modal--game:has(.vs-rewards) .vs-stats span { font-size: min(0.56rem, 2.5vw); letter-spacing: 0; }
   .vs-modal--game:has(.vs-rewards) .vs-stats b { font-size: 0.86rem; }
   .vs-modal--game:has(.vs-rewards) .vs-advice-text small { display: none; }
 }
@@ -2010,3 +2012,6 @@ svg { flex-shrink: 0; }
 @media (orientation: landscape) and (min-height: 521px) and (max-height: 620px) {
   .vs-modal--game:has(.vs-rewards) { gap: 6px; padding-top: 10px; padding-bottom: 10px; }
 }
+
+/* telefoni da 320 px: in polacco "Losuj ponownie" arrivava oltre il bordo del pulsante */
+@media (max-width: 340px) { .vs-levelup-actions .vs-btn { padding-inline: 8px; font-size: 0.8rem; } }

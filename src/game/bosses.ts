@@ -1739,7 +1739,11 @@ function drawRing(ctx: CanvasRenderingContext2D, h: BossHazard, time: number) {
   ctx.strokeStyle = h.color; ctx.lineCap = 'round';
   const step = TAU / h.gapCount;
   const each = (f: (a0: number, a1: number) => void) => { for (let g = 0; g < h.gapCount; g++) f(h.gapAngle + g * step + h.gapSize / 2, h.gapAngle + (g + 1) * step - h.gapSize / 2); };
-  each((a0, a1) => arcBand(ctx, h.x, h.y, h.radius, a0, a1, h.width, h.color));
+  if (h.style !== 'candy') each((a0, a1) => arcBand(ctx, h.x, h.y, h.radius, a0, a1, h.width, h.color));
+  else each((a0, a1) => { // rosso pieno sotto le strisce: con il cuore bianco delle altre onde diventava rosa
+    ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, a0, a1); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = h.color; ctx.globalAlpha = 0.07; for (const q of [2.3, 2, 1.7, 1.4]) { ctx.lineWidth = h.width * q; ctx.stroke(); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineWidth = h.width; ctx.strokeStyle = '#c4122a'; ctx.stroke(); ctx.lineWidth = h.width * 0.8; ctx.strokeStyle = '#ff2f45'; ctx.stroke();
+  });
   if (h.style === 'candy') {
     // onda a strisce bianche e rosse come un bastoncino di zucchero
     ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';

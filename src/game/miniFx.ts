@@ -2,6 +2,7 @@
 // Le immagini sono quelle dei nemici da cui derivano; qui si aggiunge cio' che li rende riconoscibili.
 import type { Enemy } from './types';
 import { drawGlow, noise, rgba, shade } from './glow';
+import { arcBand, crownArt } from './matterFx';
 
 const TAU = Math.PI * 2;
 type Ctx = CanvasRenderingContext2D;
@@ -23,7 +24,7 @@ const GEAR: Partial<Record<Enemy['type'], (ctx: Ctx, R: number, c: string, time:
     }
     ctx.rotate(time * 1.1);
     for (let i = 0; i < 3; i++) {
-      ctx.rotate(TAU / 3); ctx.fillStyle = '#232c3d'; ctx.strokeStyle = shade(c, 0.2); ctx.lineWidth = 2.2;
+      ctx.rotate(TAU / 3); const g = ctx.createLinearGradient(R * 1.24, 0, R * 1.52, 0); g.addColorStop(0, '#0f1522'); g.addColorStop(0.55, '#4b5b7c'); g.addColorStop(0.85, '#a9b9d8'); g.addColorStop(1, '#5a6a8c'); ctx.fillStyle = g; ctx.strokeStyle = shade(c, 0.2); ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.arc(0, 0, R * 1.52, -0.42, 0.42); ctx.arc(0, 0, R * 1.24, 0.34, -0.34, true); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = rgba(c, 0.9); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, R * 1.38, -0.2, 0.2); ctx.stroke();
     }
@@ -41,7 +42,7 @@ const GEAR: Partial<Record<Enemy['type'], (ctx: Ctx, R: number, c: string, time:
       return;
     }
     const open = 0.5 + 0.12 * Math.sin(time * 4); ctx.lineCap = 'round';
-    for (const s of [-1, 1]) { ctx.strokeStyle = rgba(c, 0.5); ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, R * 1.5, s > 0 ? open : -open - 0.55, s > 0 ? open + 0.55 : -open); ctx.stroke(); ctx.strokeStyle = '#fff0c4'; ctx.lineWidth = 3; ctx.stroke(); }
+    for (const s of [-1, 1]) { ctx.globalAlpha = 0.8; arcBand(ctx, 0, 0, R * 1.5, s > 0 ? open : -open - 0.55, s > 0 ? open + 0.55 : -open, 7, c); }
   },
   // Guardiano: nastri che ondeggiano dietro, corona sospesa e perle in orbita
   mini_warden(ctx, R, c, time, back, facing) {
@@ -54,8 +55,7 @@ const GEAR: Partial<Record<Enemy['type'], (ctx: Ctx, R: number, c: string, time:
     for (let i = 0; i < 5; i++) { const a = time * 1.5 + i / 5 * TAU; ctx.globalAlpha = 1; drawGlow(ctx, Math.cos(a) * R * 1.55, Math.sin(a) * R * 1.55, 11, c); }
     // la corona resta dritta sopra la testa
     ctx.globalCompositeOperation = 'source-over'; ctx.translate(0, -R * 1.45 + Math.sin(time * 2.4) * 3); const w = R * 0.62, h = R * 0.5;
-    ctx.fillStyle = '#ffd45c'; ctx.strokeStyle = '#7a4a10'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-w, h * 0.5); ctx.lineTo(-w * 1.05, -h * 0.35); ctx.lineTo(-w * 0.5, h * 0.05); ctx.lineTo(0, -h * 0.75); ctx.lineTo(w * 0.5, h * 0.05); ctx.lineTo(w * 1.05, -h * 0.35); ctx.lineTo(w, h * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = shade(c, 0.2); for (const x of [-0.55, 0, 0.55]) { ctx.beginPath(); ctx.arc(x * w, h * 0.24, R * 0.075, 0, TAU); ctx.fill(); }
+    crownArt(ctx, w, h, shade(c, 0.1));
   },
   // Mietitore: due falci di energia incrociate e nebbia rossa
   mini_reaper(ctx, R, c, time, back) {
@@ -66,7 +66,7 @@ const GEAR: Partial<Record<Enemy['type'], (ctx: Ctx, R: number, c: string, time:
     for (const s of [-1, 1]) {
       ctx.save(); ctx.scale(s, 1); ctx.rotate(0.5 + Math.sin(time * 1.6) * 0.07); ctx.globalCompositeOperation = 'source-over';
       ctx.strokeStyle = '#2b1a26'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, R * 1.7); ctx.lineTo(0, -R * 1.75); ctx.stroke(); ctx.strokeStyle = shade(c, -0.35); ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = rgba(c, 0.9); ctx.beginPath(); ctx.moveTo(0, -R * 1.8); ctx.quadraticCurveTo(R * 1.15, -R * 1.9, R * 1.55, -R * 0.75); ctx.quadraticCurveTo(R * 0.9, -R * 1.45, 0, -R * 1.42); ctx.closePath(); ctx.fill();
+      const g = ctx.createLinearGradient(0, -R * 1.9, 0, -R * 1.1); g.addColorStop(0, shade(c, 0.55)); g.addColorStop(0.45, c); g.addColorStop(1, shade(c, -0.6)); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -R * 1.8); ctx.quadraticCurveTo(R * 1.15, -R * 1.9, R * 1.55, -R * 0.75); ctx.quadraticCurveTo(R * 0.9, -R * 1.45, 0, -R * 1.42); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#ffe3ea'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -R * 1.8); ctx.quadraticCurveTo(R * 1.15, -R * 1.9, R * 1.55, -R * 0.75); ctx.stroke(); ctx.restore();
     }
   },

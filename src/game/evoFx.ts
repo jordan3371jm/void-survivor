@@ -157,7 +157,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     const sx = p.pos.x + Math.cos(sw.angle) * sw.distance, sy = p.pos.y + Math.sin(sw.angle) * sw.distance;
     const ex = sx + Math.cos(sw.angle + Math.PI / 2) * sw.length, ey = sy + Math.sin(sw.angle + Math.PI / 2) * sw.length;
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(61,255,110,0.1)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); for (const w of [20, 16, 12, 9]) { ctx.lineWidth = w; ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(61,255,110,0.18)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); for (const w of [18, 11]) { ctx.lineWidth = w; ctx.stroke(); }
     ctx.strokeStyle = '#3dff6e'; ctx.lineWidth = 6; ctx.stroke();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.restore();
@@ -167,8 +167,8 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
   if (sat) {
     const d = Math.min((70 + powerLevel(sat) * 10) * (1 + p.areaBonus), 200);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(120,214,255,0.07)'; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); for (const w of [30, 23, 17, 12, 7]) { ctx.lineWidth = w; ctx.stroke(); }
-    ctx.strokeStyle = '#9be7ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.pos.x, p.pos.y, d, d * 0.92, time * 0.5, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,214,255,0.12)'; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); for (const w of [24, 15, 8]) { ctx.lineWidth = w; ctx.stroke(); }
+    ctx.strokeStyle = '#9be7ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, d, 0, TAU); ctx.stroke(); // un cerchio esatto: schiacciato non passava sui satelliti
     ctx.restore();
   }
   // Orizzonte degli Eventi: disco nero con bordo di fuoco che ruota attorno alla nave
@@ -218,7 +218,7 @@ export function drawEvolvedOverlays(ctx: CanvasRenderingContext2D, state: GameSt
     } else if (!pool.kind) {
       ctx.globalAlpha = a * 0.5; ctx.fillStyle = '#c6ff3a';
       for (let i = 0; i < 2; i++) { const an = i * 1.7 + pool.id.length; const rr = R * 0.6 * ((time * 0.8 + i * 0.21) % 1); ctx.beginPath(); ctx.arc(x + Math.cos(an) * R * 0.5, y + Math.sin(an) * R * 0.5 - rr * 0.3, 2 + rr * 0.08, 0, TAU); ctx.fill(); }
-      ctx.strokeStyle = '#a6ff00'; ctx.lineWidth = 1.5; ctx.globalAlpha = a * 0.28; ctx.beginPath(); ctx.arc(x, y, R * 0.95, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#a6ff00'; ctx.lineWidth = 1.5; ctx.globalAlpha = a * 0.28 / Math.sqrt(Math.max(1, state.nebulaPools.length / 3)); ctx.beginPath(); ctx.arc(x, y, R * 0.95, 0, TAU); ctx.stroke();
     }
     ctx.restore();
   }

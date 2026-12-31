@@ -2,7 +2,7 @@
 // Gli attacchi di Natale restano in bosses.ts. Le aree colpite sono quelle di BossHazard: qui cambia solo l'aspetto.
 import type { BossHazard, HazardStyle } from './bosses';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
-import { burrow, crescent, drop, fireTrail, rock, spike, stinger, tentacle } from './matterFx';
+import { burrow, crescent, drop, fireTrail, rock, spike, spikeMine, stinger, tentacle } from './matterFx';
 import { blob } from './weaponFx';
 
 const TAU = Math.PI * 2;
@@ -74,14 +74,17 @@ function beamTelegraph(ctx: Ctx, h: BossHazard, time: number): void {
 function energyBeam(ctx: Ctx, L: number, w: number, color: string, time: number, fade: number, core: string, seed: number, taper = 0): void {
   ctx.globalCompositeOperation = 'lighter'; const T = Math.min(L / 2, taper), lens = (h: number) => { if (T <= 0) { ctx.fillRect(0, -h, L, h * 2); return; } ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(T * 0.4, -h, T, -h); ctx.lineTo(L - T, -h); ctx.quadraticCurveTo(L - T * 0.4, -h, L, 0); ctx.quadraticCurveTo(L - T * 0.4, h, L - T, h); ctx.lineTo(T, h); ctx.quadraticCurveTo(T * 0.4, h, 0, 0); ctx.closePath(); ctx.fill(); };
   const halo = ctx.createLinearGradient(0, -w, 0, w); halo.addColorStop(0, rgba(color, 0)); halo.addColorStop(0.5, rgba(color, 0.55 * fade)); halo.addColorStop(1, rgba(color, 0));
-  ctx.fillStyle = halo; lens(w);
+  ctx.fillStyle = halo; ctx.fillRect(T, -w, L - T * 2, w * 2);
+  if (T > 0) for (const end of [0, 1]) { // alle estremita' l'alone si chiude a goccia, con la stessa sfumatura dei lati
+    ctx.save(); ctx.translate(end ? L - T : T, 0); ctx.scale((end ? T : -T) / w, 1); const cap = ctx.createRadialGradient(0, 0, 0, 0, 0, w); cap.addColorStop(0, rgba(color, 0.55 * fade)); cap.addColorStop(1, rgba(color, 0)); ctx.fillStyle = cap; ctx.fillRect(0, -w, w, w * 2); ctx.restore();
+  }
   const step = 46, n = Math.ceil(L / step), edge = (k: number, s: number) => (T > 0 ? Math.min(1, Math.min(k * step, L - Math.min(L, k * step)) / T) ** 0.6 : 1) * w * 0.5 * (0.9 + 0.1 * Math.sin(k * 1.9 + time * 26 * s + seed) + 0.05 * Math.sin(k * 4.3 - time * 41));
   const g = ctx.createLinearGradient(0, -w / 2, 0, w / 2); g.addColorStop(0, rgba(color, 0.25 * fade)); g.addColorStop(0.22, rgba(color, 0.95 * fade)); g.addColorStop(0.5, rgba(shade(color, 0.45), fade)); g.addColorStop(0.78, rgba(color, 0.95 * fade)); g.addColorStop(1, rgba(color, 0.25 * fade));
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, T > 0 ? 0 : -w * 0.3);
   for (let k = 1; k <= n; k++) ctx.lineTo(Math.min(L, k * step), -edge(k, 1));
   for (let k = n; k >= 1; k--) ctx.lineTo(Math.min(L, k * step), edge(k, -1));
   ctx.lineTo(0, T > 0 ? 0 : w * 0.3); ctx.closePath(); ctx.fill();
-  ctx.globalAlpha = fade; ctx.fillStyle = core; const c = w * (0.13 + 0.03 * Math.sin(time * 60)); lens(c);
+  ctx.globalAlpha = fade; ctx.fillStyle = core; const c = w * (0.13 + 0.03 * Math.sin(time * 60)) * Math.min(1, fade * 1.15) ** 1.5; lens(c); // spegnendosi il nucleo si assottiglia: sbiadito in tutta la larghezza era una striscia beige
 }
 
 /** Raggi e linee. Ritorna false per gli stili di Natale, disegnati altrove. */
@@ -157,8 +160,7 @@ function thrown(ctx: Ctx, h: BossHazard, prog: number, time: number): void {
   const x = h.fromX! + (h.x - h.fromX!) * prog, y = h.fromY! + (h.y - h.fromY!) * prog - Math.sin(prog * Math.PI) * 130, r = Math.max(10, h.radius * 0.24);
   ctx.globalAlpha = 0.3; ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.ellipse(h.fromX! + (h.x - h.fromX!) * prog, h.fromY! + (h.y - h.fromY!) * prog, r, r * 0.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   if (h.style === 'star') { // mina con la spia che lampeggia sempre piu' in fretta
-    ctx.fillStyle = '#3a2a18'; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + time * 5, q = i % 2 ? r * 0.75 : r * 1.25; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } ctx.closePath(); ctx.fill(); ctx.strokeStyle = h.color; ctx.lineWidth = 2; ctx.stroke();
-    if (Math.sin(prog * prog * 60) > 0) { ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, x, y, r * 1.6, '#ff5a2e'); ctx.globalCompositeOperation = 'source-over'; }
+    ctx.save(); ctx.translate(x, y); ctx.rotate(time * 5); spikeMine(ctx, r, h.color, Math.sin(prog * prog * 60) > 0); ctx.restore();
   } else drop(ctx, x, y, r * 1.2, h.color, seedOf(h), time, Math.atan2(h.y - h.fromY! - Math.cos(prog * Math.PI) * Math.PI * 130, h.x - h.fromX!));
 }
 
@@ -215,7 +217,7 @@ export function drawStyledCircle(ctx: Ctx, h: BossHazard, time: number): boolean
     ctx.save(); ctx.translate(x, y + r * 0.3); ctx.rotate(-Math.PI / 2 + (noise(seed, 1) - 0.5) * 0.7); burrow(ctx, r * 0.9, c); tentacle(ctx, r * 2.5 * Math.sin(Math.min(1, k * 1.25 + 0.25) * Math.PI * 0.72), r * 0.7, c, time * 8 + seed, r * 0.16, noise(seed, 2) > 0.5 ? 0.9 : -0.9); ctx.restore();
   } else if (h.style === 'tail') {
     // coda che sferza tutto intorno
-    const st = seed + e * TAU * 1.1; ctx.save(); ctx.translate(x, y); ctx.globalAlpha = Math.min(1, a * 1.4); crescent(ctx, r * 0.98, st - Math.min(2.7, 0.3 + e * 4), st, c); ctx.restore();
+    const st = seed + e * TAU * 1.1; ctx.save(); ctx.translate(x, y); ctx.globalAlpha = Math.min(1, a * 1.4); crescent(ctx, r * 0.98, st - Math.min(2.7, 0.3 + e * 4), st, c, 0.27); ctx.restore();
     wave(r, 4 * a, c, a); ctx.globalAlpha = a * 0.35; drawGlow(ctx, x, y, r * 1.05, c, false);
   } else if (h.style === 'sting') {
     // spuntone velenoso
@@ -257,10 +259,10 @@ export function drawStyledWell(ctx: Ctx, h: BossHazard, time: number): boolean {
   g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.17, rgba(shade(c, -0.85), 0.9)); g.addColorStop(0.42, rgba(c, 0.24)); g.addColorStop(1, rgba(c, 0));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'lighter';
   // bracci larghi che si assottigliano verso il centro
-  for (let arm = 0; arm < 4; arm++) for (const [w, al] of [[15, 0.16], [8, 0.18], [3, 0.6]]) {
+  for (let arm = 0; arm < 4; arm++) for (const [w, al] of [[12, 0.24], [3, 0.6]]) {
     const q = arm % 2 ? shade(c, 0.4) : c, fadeOut = ctx.createRadialGradient(x, y, 46, x, y, R); fadeOut.addColorStop(0, rgba(q, 1)); fadeOut.addColorStop(0.55, rgba(q, 0.7)); fadeOut.addColorStop(1, rgba(q, 0));
     ctx.globalAlpha = life * al; ctx.strokeStyle = fadeOut; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.beginPath();
-    for (let i = 0; i <= 60; i++) { const t = i / 60, r = (R - 40) * (1 - t) ** 1.25 + 46, a = arm * TAU / 4 + t * 3.8 + time * 2.4; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.stroke();
+    for (let i = 0; i <= 40; i++) { const t = i / 40, r = (R - 40) * (1 - t) ** 1.25 + 46, a = arm * TAU / 4 + t * 3.8 + time * 2.4; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.stroke();
   }
   ctx.fillStyle = '#ffffff'; for (let i = 0; i < 16; i++) { const q = 1 - ((time * 0.7 + noise(seed, i)) % 1), a = noise(seed, i + 20) * TAU + (1 - q) * 5 + time, r = 46 + (R - 46) * q; ctx.globalAlpha = life * (1 - q * 0.8); ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.6 + 1.6 * (1 - q), 0, TAU); ctx.fill(); }
   if (hole) {

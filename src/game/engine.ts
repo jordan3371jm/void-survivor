@@ -2141,7 +2141,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     if (!tr || tr.length < 2 || proj.type === 'lightning_bolt' || proj.type === 'meteor_proj' || !inView(proj.pos.x, proj.pos.y, 120)) continue; // saette e meteore hanno gia' la loro coda
     const w = Math.max(2, Math.min(proj.radius, 14));
     // scia affusolata: un'unica forma che si allarga dalla coda fino al proiettile
-    ctx.fillStyle = proj.color; ctx.globalAlpha = proj.fromPlayer ? 0.42 : 0.34;
+    ctx.fillStyle = proj.type === 'asteroid_frag' && proj.evolved ? '#9fdcff' : proj.color; ctx.globalAlpha = proj.fromPlayer ? 0.42 : 0.34; // le rocce evolute sono di ghiaccio: scia gelida, non marrone
     const n = tr.length; let px = proj.pos.x - tr[n - 1].x, py = proj.pos.y - tr[n - 1].y;
     ctx.beginPath(); ctx.moveTo(tr[0].x, tr[0].y);
     const back: number[] = [];
@@ -2539,7 +2539,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   const topY = xpY + xpH + 8 * s;
 
   // --- Vita (in alto a sinistra, sotto la barra) ---
-  const panelW = Math.min((compact ? 150 : 230) * s, width * 0.4);
+  const panelW = Math.min((compact ? 150 : 230) * s, width * 0.4, width / 2 - (compact ? 46 : 60) * s - m); // sui telefoni stretti non deve toccare il tempo
   const panelH = (compact ? 26 : 28) * s;
   hudPanel(ctx, m, topY, panelW, panelH, panelH / 2, 'rgba(255, 90, 120, 0.3)');
   // cuore
@@ -2583,7 +2583,7 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
   const tY = topY, tH = tH0;
 
   // --- Uccisioni e monete (in alto a destra, prima del pulsante pausa) ---
-  const pauseSpace = 58 * s;
+  const pauseSpace = 64 * s;
   const rx = width - m - pauseSpace;
   ctx.font = `800 ${(compact ? 11 : 12.5) * s}px ${HUD_FONT}`; ctx.textAlign = 'right'; ctx.lineWidth = 3;
   const statRow = (text: string, y: number, color: string, icon: 'skull' | 'coin') => {
@@ -2622,13 +2622,13 @@ function renderUI(ctx: CanvasRenderingContext2D, state: GameState, width: number
       const bw = Math.min(520 * s, width - 2 * m - (width < 768 ? 120 : 0)); // su telefono lascia libero il pulsante AUTO
       const bh = 12 * s;
       const bX = (width - bw) / 2;
-      const bY = tY + tH + 16 * s;
+      const bY = tY + tH + 20 * s;
       const name = (state.currentBossType && (christmasName(state.currentBossType, lang) || appBossName(state.currentBossType, lang)) || 'BOSS').toUpperCase();
       ctx.textAlign = 'center'; ctx.font = `800 ${11 * s}px ${HUD_FONT}`;
       // targhetta scura dietro al nome: con il boss (o i suoi raggi) proprio li' sotto non si leggeva
-      const label = `! ${name} !`, lw = Math.min(width - 2 * m, ctx.measureText(label).width + 20 * s); hudRoundRect(ctx, width / 2 - lw / 2, bY - 18.5 * s, lw, 13 * s, 6.5 * s); ctx.fillStyle = 'rgba(8, 10, 26, 0.72)'; ctx.fill();
+      const label = `! ${name} !`, lw = Math.min(width - 2 * m, ctx.measureText(label).width + 20 * s); hudRoundRect(ctx, width / 2 - lw / 2, bY - 18 * s, lw, 13.5 * s, 6.7 * s); ctx.fillStyle = 'rgba(8, 10, 26, 0.72)'; ctx.fill();
       ctx.fillStyle = Math.sin(state.time * 5) > 0 ? '#ff5577' : '#ffb4c2';
-      ctx.fillText(label, width / 2, bY - 9 * s);
+      ctx.fillText(label, width / 2, bY - 11 * s);
       hudRoundRect(ctx, bX - 3, bY - 3, bw + 6, bh + 6, (bh + 6) / 2);
       ctx.fillStyle = 'rgba(8, 10, 26, 0.75)'; ctx.fill();
       ctx.strokeStyle = 'rgba(255, 45, 85, 0.5)'; ctx.lineWidth = 1; ctx.stroke();

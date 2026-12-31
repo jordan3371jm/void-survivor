@@ -148,11 +148,11 @@ export function jackBox(ctx: Ctx, s: number, color: string, pop: number, bounce:
 }
 
 /** Lama a mezzaluna che spazza il ventaglio da `from` a `tip` (radianti) sul raggio `R`: spessa verso la punta, sfumata in coda e all'interno. */
-export function crescent(ctx: Ctx, R: number, from: number, tip: number, color: string): void {
+export function crescent(ctx: Ctx, R: number, from: number, tip: number, color: string, depth = 0.5): void {
   if (tip - from < 0.02) return; const a0 = ctx.globalAlpha, n = 28; ctx.save(); ctx.globalCompositeOperation = 'lighter';
   // tanti veli quasi trasparenti: la lama sfuma verso l'interno senza fasce
   for (let j = 0; j < 30; j++) {
-    const z = j / 29, inner = 0.5 + 0.45 * z, s = from + (tip - from) * 0.62 * z ** 1.3; ctx.globalAlpha = a0 * (0.045 + 0.08 * z * z); ctx.fillStyle = z < 0.75 ? shade(color, z * 0.6) : '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, R, s, tip);
+    const z = j / 29, inner = 1 - depth * (1 - 0.9 * z), s = from + (tip - from) * 0.62 * z ** 1.3; ctx.globalAlpha = a0 * (0.045 + 0.08 * z * z); ctx.fillStyle = z < 0.75 ? shade(color, z * 0.6) : '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, R, s, tip);
     for (let i = n; i >= 0; i--) { const t = i / n, q = s + (tip - s) * t, r = R * (1 - (1 - inner) * Math.sin(Math.PI * t ** 1.5)); ctx.lineTo(Math.cos(q) * r, Math.sin(q) * r); }
     ctx.closePath(); ctx.fill();
   }
@@ -184,7 +184,7 @@ export function jaw(ctx: Ctx, R: number, side: number, gum: string): void {
 
 /** Tentacolo lungo l'asse x: corpo carnoso che ondeggia, si assottiglia in punta, luce sopra, ombra e ventose sotto. `soft` = tratto iniziale che sfuma (esce dal corpo del boss). */
 export function tentacle(ctx: Ctx, L: number, W: number, color: string, wave: number, amp: number, curl = 0, soft = 0): void {
-  if (L < 4) return; const n = Math.max(12, Math.min(80, Math.ceil(L / 20))), X: number[] = [], Y: number[] = [], H: number[] = [], long = Math.min(1, L / 500);
+  if (L < 4) return; const n = Math.max(12, Math.min(40, Math.ceil(L / 36))), X: number[] = [], Y: number[] = [], H: number[] = [], long = Math.min(1, L / 500);
   for (let i = 0; i <= n; i++) {
     const t = i / n, x = L * t, calm = Math.min(1, x / (W * 2.5)); X.push(L * (t - curl * t * t * 0.35));
     Y.push((Math.sin(wave + (curl ? t * 5.2 : x * 0.0125 + t * 1.4)) * amp + Math.sin(wave * 0.6 + x * 0.031) * amp * 0.35) * calm + curl * L * 0.42 * t * t * t); H.push(W * 0.5 * (1 - (0.45 + 0.13 * (1 - long)) * t - (0.5 - 0.13 * (1 - long)) * t ** 5));
@@ -198,9 +198,9 @@ export function tentacle(ctx: Ctx, L: number, W: number, color: string, wave: nu
     for (let i = n - 1; i > 0; i--) ctx.quadraticCurveTo(X[i], Y[i] + H[i] * d + g, (X[i] + X[i - 1]) / 2, (Y[i] + Y[i - 1] + (H[i] + H[i - 1]) * d) / 2 + g);
     ctx.lineTo(X[0], Y[0] + H[0] * d + g); if (soft <= 0 && u === -1 && d === 1) ctx.quadraticCurveTo(X[0] - W * 0.3, Y[0], X[0], Y[0] - H[0] - g); ctx.closePath();
   };
-  ctx.save(); const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.3; ctx.fillStyle = paint(color, 0.5); band(-1, 1, W * 0.16); ctx.fill(); ctx.globalAlpha = a0;
+  ctx.save(); const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.08; ctx.fillStyle = paint(color); for (const q of [0.26, 0.17, 0.08]) { band(-1, 1, W * q); ctx.fill(); } ctx.globalAlpha = a0; // alone che sfuma
   ctx.fillStyle = paint(shade(color, -0.86)); band(-1, 1, 2.5); ctx.fill();
-  for (const [u, d, c] of [[-1, 1, -0.62], [-0.95, 0.72, -0.46], [-0.9, 0.42, -0.28], [-0.84, 0.12, -0.08], [-0.76, -0.16, 0.12], [-0.68, -0.38, 0.38]] as const) { ctx.fillStyle = paint(shade(color, c)); band(u, d); ctx.fill(); }
+  for (const [u, d, c] of [[-1, 1, -0.6], [-0.93, 0.62, -0.38], [-0.86, 0.2, -0.12], [-0.74, -0.3, 0.26]] as const) { ctx.fillStyle = paint(shade(color, c)); band(u, d); ctx.fill(); }
   // ventose: seguono la curva, piu' piccole verso la punta
   const S: [number, number, number][] = []; for (let x = Math.max(soft, W * 0.45), i = 0; x < L * 0.97; ) { const f = x / L * n; i = Math.min(n - 1, Math.floor(f)); const q = f - i, h = H[i] + (H[i + 1] - H[i]) * q; if (h < 2) break; S.push([X[i] + (X[i + 1] - X[i]) * q, Y[i] + (Y[i + 1] - Y[i]) * q + h * 0.56, h * 0.3]); x += Math.max(9, h * 0.95); }
   for (const [k, c] of [[1, shade(color, 0.55)], [0.62, shade(color, -0.35)], [0.34, shade(color, -0.85)]] as const) { ctx.fillStyle = c; ctx.beginPath(); for (const [x, y, r] of S) { ctx.moveTo(x + r * k * 1.15, y); ctx.ellipse(x, y, r * k * 1.15, r * k * 0.85, 0, 0, TAU); } ctx.fill(); }
@@ -285,4 +285,35 @@ export function sawBlade(ctx: Ctx, r: number, color: string): void {
 /** Goccia di materia organica che schizza da un nemico colpito: lucida sopra, scura sotto. */
 export function glob(ctx: Ctx, r: number, color: string): void {
   stamp(ctx, `glob${color}`, r * 1.1, (c, u) => { const R = u / 1.1, g = c.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.05, 0, 0, R); g.addColorStop(0, shade(color, 0.6)); g.addColorStop(0.4, color); g.addColorStop(1, shade(color, -0.55)); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.ellipse(-R * 0.35, -R * 0.45, R * 0.22, R * 0.12, -0.7, 0, TAU); c.fill(); }, 48);
+}
+
+/** Mina spinata di metallo con la spia al centro; `lit` accende la spia. */
+export function spikeMine(ctx: Ctx, r: number, color: string, lit: boolean): void {
+  stamp(ctx, `mine${color}`, r * 1.35, (c, u) => {
+    const R = u / 1.35, g = c.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.05, 0, 0, R * 0.85); g.addColorStop(0, '#c9b48e'); g.addColorStop(0.4, '#6d5434'); g.addColorStop(1, '#1f1409');
+    for (let i = 0; i < 8; i++) { c.save(); c.rotate(i / 8 * TAU); const s = c.createLinearGradient(0, -R * 0.2, 0, R * 0.2); s.addColorStop(0, '#fff0cc'); s.addColorStop(0.5, shade(color, -0.1)); s.addColorStop(1, '#3a2408'); c.fillStyle = s; c.beginPath(); c.moveTo(R * 0.6, -R * 0.2); c.lineTo(R * 1.3, 0); c.lineTo(R * 0.6, R * 0.2); c.closePath(); c.fill(); c.restore(); }
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.78, 0, TAU); c.fill(); c.strokeStyle = shade(color, -0.25); c.lineWidth = R * 0.08; c.stroke(); c.fillStyle = '#120a04'; c.beginPath(); c.arc(0, 0, R * 0.3, 0, TAU); c.fill(); c.fillStyle = '#8a2a12'; c.beginPath(); c.arc(0, 0, R * 0.21, 0, TAU); c.fill();
+  });
+  if (lit) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, 0, 0, r * 0.95, '#ff5a2e'); ctx.restore(); }
+}
+
+/** Corona d'oro con gemme: `w` mezza larghezza, `h` altezza. */
+export function crownArt(ctx: Ctx, w: number, h: number, gemColor: string): void {
+  stamp(ctx, `crown${gemColor}`, w * 1.25, (c, u) => {
+    const W = u / 1.25, H = W * h / w, g = c.createLinearGradient(-W, 0, W, 0); g.addColorStop(0, '#8a5208'); g.addColorStop(0.2, '#ffd45c'); g.addColorStop(0.38, '#fff6c8'); g.addColorStop(0.6, '#f0ac2a'); g.addColorStop(1, '#7a4506');
+    c.lineJoin = 'round'; c.fillStyle = '#6a3c06'; c.beginPath(); c.ellipse(0, H * 0.42, W * 0.98, H * 0.2, 0, 0, TAU); c.fill(); // interno
+    c.fillStyle = g; c.beginPath(); c.moveTo(-W, H * 0.45); c.lineTo(-W * 1.05, -H * 0.4); c.quadraticCurveTo(-W * 0.72, -H * 0.02, -W * 0.5, H * 0.02); c.quadraticCurveTo(-W * 0.2, -H * 0.2, 0, -H * 0.8); c.quadraticCurveTo(W * 0.2, -H * 0.2, W * 0.5, H * 0.02); c.quadraticCurveTo(W * 0.72, -H * 0.02, W * 1.05, -H * 0.4); c.lineTo(W, H * 0.45); c.quadraticCurveTo(0, H * 0.82, -W, H * 0.45); c.closePath(); c.fill(); c.strokeStyle = '#5a3204'; c.lineWidth = W * 0.045; c.stroke();
+    c.strokeStyle = 'rgba(255,250,215,0.85)'; c.lineWidth = W * 0.05; c.beginPath(); c.moveTo(-W * 0.94, H * 0.2); c.quadraticCurveTo(0, H * 0.52, W * 0.94, H * 0.2); c.stroke();
+    const jewel = (x: number, y: number, r: number, col: string) => { const j = c.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r); j.addColorStop(0, '#ffffff'); j.addColorStop(0.4, col); j.addColorStop(1, shade(col, -0.6)); c.fillStyle = j; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+    for (const x of [-0.6, 0, 0.6]) jewel(x * W, H * (x ? 0.42 : 0.5), W * 0.12, gemColor); jewel(-W * 1.05, -H * 0.42, W * 0.09, '#fff2b0'); jewel(W * 1.05, -H * 0.42, W * 0.09, '#fff2b0'); jewel(0, -H * 0.82, W * 0.11, '#fff2b0');
+  });
+}
+
+/** Scia di qualcosa che gira intorno all'origine: settore di raggio `R` che va dal verso x all'indietro per `span` radianti, dal raggio interno `hole` (0-1). Viva davanti, spenta in coda, senza gradini. */
+export function sweepTrail(ctx: Ctx, R: number, hole: number, span: number, color: string): void {
+  const h = Math.round(hole * 20) / 20;
+  stamp(ctx, `sweep${color}${h}${span}`, R, (c, u) => {
+    const n = 48, g = c.createRadialGradient(0, 0, u * h, 0, 0, u); g.addColorStop(0, rgba(color, h > 0 ? 0 : 1)); if (h > 0) g.addColorStop(0.12, rgba(color, 1)); g.addColorStop(0.8, rgba(color, 0.85)); g.addColorStop(1, rgba(color, 0)); c.fillStyle = g;
+    c.globalAlpha = 0.05; for (let i = 0; i < n; i++) { const a = -span * (1 - i / n) ** 1.4; c.beginPath(); c.arc(0, 0, u, a, 0); c.arc(0, 0, u * h, 0, a, true); c.closePath(); c.fill(); } // settori sovrapposti che partono tutti dal davanti: niente giunture
+  }, 512);
 }
