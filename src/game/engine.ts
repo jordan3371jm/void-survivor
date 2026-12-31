@@ -21,8 +21,8 @@ import { updateCrates, drawCrates } from './crates';
 import { addFx, burstColor, drawFx, matterOf, updateFx } from './fx';
 import { drawDangerVignette, drawGlow, resetGlowCache } from './glow';
 import { drawBaseProjectile, drawDrones, drawGravityField, drawGravityWaves, drawPool, drawSatellites, drawShield, drawStormZone, drawSwords } from './weaponFx';
-import { bossClock, hasRig, RIG_TYPES } from './bossRig';
-import { RIG_GROW, rigCost, rigFrame, warmBoss } from './bossGl';
+import { bossClock, dyingBody, hasRig, RIG_TYPES } from './bossRig';
+import { RIG_GROW, rigCost, rigFrame, rigNewFrame, warmBoss } from './bossGl';
 import { bossSubtitle, drawBossIntro, drawIntroText, type IntroBox } from './bossIntro';
 import { CHRISTMAS_BOSSES, CHRISTMAS_MINIS, christmasEnemyPool, christmasName, christmasSubtitle, isChristmasType } from './christmas';
 import { drawMiniGear } from './miniFx';
@@ -402,6 +402,7 @@ export async function warmSprites(idle: () => Promise<void>): Promise<number> {
 export async function prepareRun(state: GameState, width: number, height: number, dpr: number, lang: string, maxWait = 1000): Promise<void> {
   if (typeof Image === 'undefined' || typeof document === 'undefined') return;
   const files = [state.gameMode === 'christmas' ? 'stage/xmas_nebula.webp' : 'bg_nebula.webp', `ships/${assetName(state.player.currentShip)}.webp`];
+  if (state.gameMode === 'boss_rush') files.push(`bosses/${SPRITE_DEFS[BOSS_ORDER[0]]!.file}.webp`); // qui il boss arriva subito: niente disegno di riserva
   const ready = files.map(f => { loadImage(f); return spriteCache[f].decode().catch(() => {}); });
   await Promise.race([Promise.all(ready), new Promise(r => setTimeout(r, maxWait))]);
   const c = makeCanvas(width * dpr, height * dpr), cx = c?.getContext('2d'); if (!c || !cx) return;
@@ -1474,7 +1475,7 @@ function updateEnding(state: GameState, dt: number): void {
 /** Esplosione di un nemico: grande per i mini boss, con il corpo che va in pezzi per i boss. */
 function deathFx(state: GameState, e: Enemy): void {
   const o = { color: burstColor(e.type, e.color), matter: matterOf(e.type), size: e.radius * 1.15, angle: (e.pos.x + e.pos.y) % 6.28 };
-  if (e.isBoss) addFx(state, 'bossdeath', e.pos.x, e.pos.y, { ...o, size: e.radius, enemyType: e.type });
+  if (e.isBoss) addFx(state, 'bossdeath', e.pos.x, e.pos.y, { ...o, size: e.radius, enemyType: e.type, bodyId: e.id });
   else if (e.isMini) { addFx(state, 'burst', e.pos.x, e.pos.y, { ...o, size: e.radius * 1.8, dur: 0.8 }); addFx(state, 'ring', e.pos.x, e.pos.y, { ...o, size: e.radius * 5, dur: 0.6 }); }
   else addFx(state, 'burst', e.pos.x, e.pos.y, o);
 }
@@ -1888,7 +1889,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, state: GameState, widt
 }
 
 function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width: number, height: number, lang: string, showDamageNumbers: boolean): void {
-  setLowFx(ctx, !!state.lowFx);
+  setLowFx(ctx, !!state.lowFx); rigNewFrame();
   const { player, camera } = state;
   const scaleFactor = getWorldZoom(width);
   const isMobile = scaleFactor !== 1;
@@ -2179,7 +2180,7 @@ function renderGameFrame(ctx: CanvasRenderingContext2D, state: GameState, width:
     ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y); ctx.lineTo(p.pos.x - p.vel.x * 0.045 + 0.01, p.pos.y - p.vel.y * 0.045); ctx.stroke();
   }
   ctx.restore();
-  drawFx(ctx, state, 'top', inView, f => drawEnemySprite(ctx, { id: 'fx', type: f.enemyType, pos: { x: f.x, y: f.y }, radius: f.size, color: f.color, isBoss: true, hp: 1 } as Enemy, state));
+  drawFx(ctx, state, 'top', inView, f => drawEnemySprite(ctx, dyingBody(f), state));
   if (showDamageNumbers) {
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const dmgNum of state.damageNumbers) {

@@ -61,7 +61,7 @@ const RIGS: Partial<Record<EnemyType, Part[]>> = {
       part(ell(256, 125, 95, 105, 0.5), (o, c, x, y, p) => { o.x += p[0] * (x - 256) * (0.05 * s(c, 2) + 0.1 * c.up - 0.05 * c.hit); o.y += p[0] * (y - 215) * (-0.045 * s(c, 2) - 0.08 * c.up + 0.06 * c.hit); }),
       part(ell(256, 235, 30, 30, 0.5), (o, c, _x, _y, p) => { o.x += p[0] * 7 * s(c, 1); o.y += p[0] * 3 * s(c, 2); }),
       part(ell(256, 235, 15, 24, 0.5), (o, c, x, _y, p) => { o.x += p[0] * (x - 256) * (-0.05 + 0.3 * s(c, 2) - 0.25 * c.up); }),
-      glow(all, (c, x, y) => 0.25 + 0.55 * sin(TAU * 0.75 * c.t - Math.hypot(x - 256, y - 235) * 0.05) + 0.5 * c.up),
+      glow(all, (c, x, y) => 0.12 + 0.5 * sin(TAU * 0.75 * c.t - Math.hypot(x - 256, y - 235) * 0.05) + 0.5 * c.up),
     ];
   })(),
   // Signore degli Abissi: ali che battono, tentacoli del volto, sguardo che si accende
@@ -302,6 +302,7 @@ interface Zone { owner?: string; t: number; telegraph: number; harmless?: boolea
 interface Moves { ai?: { pose?: { kind: string; t: number; dur: number } | null; dash?: unknown } }
 /** Carica e colpo letti dalle zone di pericolo e dalle pose del boss (solo lettura). */
 export function bossSignals(boss: Enemy, state: GameState): { up: number; hit: number } {
+  if ((boss as { dying?: boolean }).dying) return { up: 1, hit: 0 }; // colpito a morte: si contrae finche' non esplode
   let up = 0, hit = 0;
   for (const h of ((state as { bossHazards?: Zone[] }).bossHazards || [])) {
     if (h.owner !== boss.id || h.harmless) continue;
@@ -318,6 +319,10 @@ export function bossSignals(boss: Enemy, state: GameState): { up: number; hit: n
   if (dash) hit = Math.max(hit, 0.6);
   return { up: clamp(up), hit: clamp(hit) };
 }
+/** Il corpo del boss mentre esplode: stesso nome del boss vivo, cosi' l'animazione continua da dov'era. */
+export function dyingBody(f: { bodyId?: string; enemyType?: EnemyType; x: number; y: number; size: number; color: string }): Enemy {
+  return { id: f.bodyId || 'fx', type: f.enemyType, pos: { x: f.x, y: f.y }, radius: f.size, color: f.color, isBoss: true, hp: 1, dying: true } as unknown as Enemy;
+}
 /** Orologio del boss: scorre con il gioco (fermo in pausa), corre un po' di piu' quando e' infuriato e ammorbidisce carica e colpo. */
 export function bossClock(boss: Enemy, state: GameState): RigClock {
   let c = clocks.get(boss.id);
@@ -325,6 +330,6 @@ export function bossClock(boss: Enemy, state: GameState): RigClock {
   const dt = Math.min(0.1, state.time - c.last); if (dt <= 0) return c;
   const { up, hit } = bossSignals(boss, state), rage = (boss as { enraged?: boolean }).enraged ? 1 : 0;
   c.last = state.time; c.rage += (rage - c.rage) * Math.min(1, dt * 3); c.t += dt * (1 + 0.35 * c.rage + 0.3 * c.up);
-  c.hit += (hit - c.hit) * Math.min(1, dt * (hit > c.hit ? 32 : 9)); const load = up * (1 - c.hit); c.up += (load - c.up) * Math.min(1, dt * (load > c.up ? 9 : 16));
+  c.hit += (hit - c.hit) * Math.min(1, dt * (hit > c.hit ? 15 : 8)); const load = up * (1 - c.hit); c.up += (load - c.up) * Math.min(1, dt * (load > c.up ? 9 : 11));
   return c;
 }

@@ -21,7 +21,7 @@ vec4 pick(vec2 q){return texture2DLodEXT(t,q,n-1.);}
 #else
 vec4 pick(vec2 q){return texture2D(t,q);}
 #endif
-void main(){vec4 c=texture2D(t,v);
+void main(){vec4 c=texture2D(t,v,-.25);
 if(n>.5)for(int i=0;i<4;i++){vec4 k=d[i];vec2 q=v-k.xy;float R=length(q);vec2 m=vec2(cos(k.w),sin(k.w));float al=dot(q,m),ac=abs(q.x*m.y-q.y*m.x);
 if(R<k.z&&R>.032&&!(al>.02&&ac<.062)){float th=atan(q.y,q.x)-k.w-3.14159265+a*(mod(float(i),2.)*2.-1.);vec4 w=vec4(0.);
 for(int j=0;j<4;j++){float o=mod(th+float(j)*.11+.7853982,1.5707963)-.7853982+k.w+3.14159265;w+=pick(k.xy+R*vec2(cos(o),sin(o)));}c=w*.25;}}
@@ -31,9 +31,12 @@ export type RigImage = HTMLImageElement | HTMLCanvasElement;
 
 /** Un boss gia' pronto: immagine, sole caselle della rete dove c'e' qualcosa di disegnato e i loro punti. */
 interface Skin { tex: WebGLTexture; idx: WebGLBuffer; count: number; keep: Uint8Array; side: number }
-interface Scene { c: HTMLCanvasElement; gl: WebGLRenderingContext; pos: WebGLBuffer; pr: WebGLProgram; skins: Map<EnemyType, Skin> }
+interface Scene { c: HTMLCanvasElement; gl: WebGLRenderingContext; pos: WebGLBuffer; u: Record<'n' | 'd' | 'a', WebGLUniformLocation | null>; lod: boolean; skins: Map<EnemyType, Skin> }
 let scene: Scene | null | undefined;
-const mesh = new Float32Array(VERTS * 3), last = { type: '' as EnemyType | '', t: 0 };
+const mesh = new Float32Array(VERTS * 3), last = { type: '' as EnemyType | '', t: 0, tick: -1, up: 0, hit: 0, px: 0 };
+let tick = 0;
+/** Da chiamare all'inizio di ogni fotogramma del gioco. */
+export const rigNewFrame = (): void => { tick++; };
 
 function build(): Scene | null {
   if (off || typeof document === 'undefined') return null;
@@ -41,7 +44,7 @@ function build(): Scene | null {
   // niente grafica finta al processore: sarebbe piu' lenta dell'immagine fissa
   const gl = c.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true }) as WebGLRenderingContext | null;
   if (!gl) return null;
-  gl.getExtension('EXT_shader_texture_lod'); // per le eliche: senza, restano ferme
+  const lod = !!gl.getExtension('EXT_shader_texture_lod'); // per le eliche: senza, restano ferme
   const shader = (kind: number, src: string) => { const s = gl.createShader(kind)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const pr = gl.createProgram()!; gl.attachShader(pr, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
@@ -54,7 +57,7 @@ function build(): Scene | null {
   // scheda grafica persa (telefono con poca memoria): si torna all'immagine fissa e si riprova quando il browser la restituisce
   c.addEventListener('webglcontextlost', e => { e.preventDefault(); if (scene?.c === c) scene = null; });
   c.addEventListener('webglcontextrestored', () => { if (!scene) scene = undefined; });
-  return { c, gl, pos, pr, skins: new Map() };
+  const at = (k: string) => gl.getUniformLocation(pr, k); return { c, gl, pos, lod, u: { n: at('n'), d: at('d'), a: at('a') }, skins: new Map() };
 }
 
 /** Le copie ridotte servono immagini con il lato potenza di due: le altre si riportano a 512. */
@@ -119,15 +122,20 @@ export interface RigFrame { c: HTMLCanvasElement; sy: number; px: number }
 export function rigFrame(type: EnemyType, img: RigImage, clock: RigClock, wanted: number, light = false, grow = 1): RigFrame | null {
   if (scene === undefined) { try { scene = build(); } catch { scene = null; } }
   const s = scene; if (!s || s.gl.isContextLost()) return null;
+  // tanti pixel quanti se ne vedranno: ogni ridimensionamento in piu' toglierebbe nitidezza
+  const px = Math.max(64, Math.min(SIDE, Math.round(wanted)));
+  // scie degli scatti e lampo del colpo: lo stesso corpo nello stesso fotogramma e' gia' pronto
+  if (last.tick === tick && last.type === type && last.t === clock.t && last.up === clock.up && last.hit === clock.hit && last.px === px) return { c: s.c, sy: SIDE - px, px };
   try {
     // modalita' leggera: la rete si ricalcola 30 volte al secondo invece di 60
     const same = light && last.type === type && Math.abs(clock.t - last.t) < 0.03;
     const k = skin(s, type, img, grow); if (!k || (!same && !rigMesh(type, clock, mesh, k.keep, grow))) return null;
     if (!same) { last.type = type; last.t = clock.t; }
-    const { gl } = s, px = Math.max(64, Math.min(SIDE, Math.ceil(wanted / 16) * 16));
-    const spin = gl.getExtension('EXT_shader_texture_lod') && SPINS[type]; gl.uniform1f(gl.getUniformLocation(s.pr, 'n'), spin ? 1 + Math.max(0, Math.log2(k.side * 1.25 / px)) : 0); // n - 1 = quanto e' ridotta l'immagine
-    if (spin) { gl.uniform4fv(gl.getUniformLocation(s.pr, 'd'), spin.flatMap(([x, y, rad, arm]) => [((x - 256) / grow + 256) / 512, ((y - 256) / grow + 256) / 512, rad / grow / 512, arm])); gl.uniform1f(gl.getUniformLocation(s.pr, 'a'), (clock.t * 17) % (Math.PI * 2)); }
+    const { gl } = s;
+    const spin = s.lod && SPINS[type]; gl.uniform1f(s.u.n, spin ? 1 + Math.max(0, Math.log2(k.side * 1.25 / px)) : 0); // n - 1 = quanto e' ridotta l'immagine
+    if (spin) { gl.uniform4fv(s.u.d, spin.flatMap(([x, y, rad, arm]) => [((x - 256) / grow + 256) / 512, ((y - 256) / grow + 256) / 512, rad / grow / 512, arm])); gl.uniform1f(s.u.a, (clock.t * 17) % (Math.PI * 2)); }
     gl.viewport(0, 0, px, px); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindBuffer(gl.ARRAY_BUFFER, s.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh); gl.drawElements(gl.TRIANGLES, k.count, gl.UNSIGNED_SHORT, 0);
+    last.tick = tick; last.up = clock.up; last.hit = clock.hit; last.px = px;
     return { c: s.c, sy: SIDE - px, px };
   } catch { scene = null; return null; }
 }

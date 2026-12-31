@@ -492,8 +492,9 @@ export interface Fx {
   /** fissa la forma irregolare di schegge e scintille */
   seed: number;
   matter?: Matter;
-  /** morte di un boss: quale corpo disegnare */
+  /** morte di un boss: quale corpo disegnare e di chi era (l'animazione continua da dov'era) */
   enemyType?: EnemyType;
+  bodyId?: string;
 }
 export interface PendingSwarm { at: number; a: number; n: number; }
 export interface Pickup {

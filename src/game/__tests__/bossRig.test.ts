@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, renderGame, spawnEnemy, updateGame } from '../engine';
-import { bossClock, bossSignals, GRID, hasRig, rigMesh, RIG_TYPES, SPINS, VERTS, type RigClock } from '../bossRig';
+import { bossClock, bossSignals, dyingBody, GRID, hasRig, rigMesh, RIG_TYPES, SPINS, VERTS, type RigClock } from '../bossRig';
 import { rigCost, rigFrame } from '../bossGl';
 import type { Enemy, EnemyType, GameState } from '../types';
 import { DT, fakeCtx, withSeed } from './helpers';
@@ -56,6 +56,19 @@ describe('boss animati', () => {
     const c = { t: 1.3, up: 0.7, hit: 0, rage: 0 }, a = new Float32Array(VERTS * 3), b = new Float32Array(VERTS * 3); rigMesh('mini_reaper', c, a); rigMesh('mini_reaper', c, b, undefined, 1.12);
     const at = (m: Float32Array, x: number, y: number, grow: number) => { let best = 1e9, k = 0; for (let i = 0; i < VERTS; i++) { const px = (i % (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256, py = Math.floor(i / (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256, d = Math.hypot(px - x, py - y); if (d < best) { best = d; k = i; } } const px = (k % (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256, py = Math.floor(k / (GRID + 1)) * 512 / GRID * grow - (grow - 1) * 256; return [m[k * 3] - px, m[k * 3 + 1] - py]; };
     for (const [x, y] of [[176, 60], [336, 60], [256, 380], [60, 340]]) { const p = at(a, x, y, 1), q = at(b, x, y, 1.12); expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeLessThan(4); }
+  });
+  it('nessun movimento a scatto: fra due fotogrammi nessun punto visibile salta', () => {
+    for (const b of BOSSES) for (const speed of [1, 2]) withSeed(3, () => {
+      const { s, e } = fight(b), mask = seen(b), vis = Array.from({ length: VERTS }, (_, i) => i).filter(i => mask[Math.min(GRID - 1, Math.floor(i / (GRID + 1)))][Math.min(GRID - 1, i % (GRID + 1))] === '1'); s.speedMultiplier = speed;
+      let was: Float32Array | null = null, worst = 0; const now = new Float32Array(VERTS * 3);
+      for (let i = 0; i < 60 * 10; i++) { s.player.hp = s.player.maxHp = 1e6; s.enemies = [e]; s.waveTimer = 20; updateGame(s, DT); rigMesh(b, bossClock(e, s), now); if (was) for (const v of vis) worst = Math.max(worst, Math.hypot(now[v * 3] - was[v * 3], now[v * 3 + 1] - was[v * 3 + 1])); was = now.slice(); }
+      expect(worst, `${b} x${speed}`).toBeLessThan(20); // su 512: meno del 4% dell'immagine
+    });
+  });
+  it('quando muore il corpo continua da dov\'era e si contrae, senza tornare di colpo in posa', () => {
+    const { s, e } = fight('boss_cthulhu'); for (let i = 0; i < 240; i++) { s.player.hp = s.player.maxHp = 1e6; s.enemies = [e]; s.waveTimer = 20; updateGame(s, DT); bossClock(e, s); }
+    const before = { ...bossClock(e, s) }; e.hp = 0; updateGame(s, DT); const f = s.fx!.find(q => q.kind === 'bossdeath')!; expect(f.bodyId).toBe(e.id);
+    const body = dyingBody(f); let c = bossClock(body, s); expect(Math.abs(c.t - before.t)).toBeLessThan(0.1); expect(Math.abs(c.up - before.up)).toBeLessThan(0.35); for (let i = 0; i < 30; i++) { s.time += DT; c = bossClock(body, s); } expect(c.up).toBeGreaterThan(0.9);
   });
   it('dove costa troppo si spegne da solo, ma non per un singolo scatto', () => {
     const run = (ms: (i: number) => number, n = 300) => { for (let i = 0; i < n; i++) if (rigCost(ms(i))) return true; return false; };

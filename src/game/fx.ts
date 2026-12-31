@@ -133,8 +133,10 @@ function drawBossDeath(ctx: CanvasRenderingContext2D, f: Fx, low: boolean, drawB
     for (let i = 0; i < rays; i++) {
       const on = Math.max(0, Math.min(1, k * rays * 0.9 - i * 0.7)); if (on <= 0) continue;
       const a = noise(f.seed, i) * TAU + t * 0.35, L = R * (1 + 1.6 * on), w = 0.05 + 0.07 * noise(f.seed, i + 7);
-      ctx.globalAlpha = 0.55 * on; ctx.fillStyle = i % 2 ? '#ffffff' : f.color;
-      ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + Math.cos(a - w) * L, f.y + Math.sin(a - w) * L); ctx.lineTo(f.x + Math.cos(a + w) * L, f.y + Math.sin(a + w) * L); ctx.closePath(); ctx.fill();
+      // luce che esce dal corpo e si perde: due veli sfumati, non una barra piena
+      const c = i % 2 ? '#ffffff' : f.color, g = ctx.createRadialGradient(f.x, f.y, R * 0.12, f.x, f.y, L); g.addColorStop(0, rgba(c, 0.8)); g.addColorStop(0.35, rgba(c, 0.4)); g.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = g; ctx.globalAlpha = 0.5 * on;
+      for (const q of low ? [0.8] : [1.25, 0.55]) { ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + Math.cos(a - w * q) * L, f.y + Math.sin(a - w * q) * L); ctx.lineTo(f.x + Math.cos(a + w * q) * L, f.y + Math.sin(a + w * q) * L); ctx.closePath(); ctx.fill(); }
     }
     // piccoli scoppi sul corpo
     for (let i = 0; i < 7; i++) {

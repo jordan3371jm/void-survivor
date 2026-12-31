@@ -7,6 +7,7 @@ import type { Enemy, EnemyType, GameState, Vector2 } from './types';
 import { blameBoss, newId, spawnEnemy, spawnParticles, shieldPulse, getWorldZoom } from './engine';
 import { addFx, burstColor } from './fx';
 import { isChristmasType } from './christmas';
+import { drawGlow, noise } from './glow';
 import { drawRingDetail, drawStyledBeam, drawStyledCircle, drawStyledCone, drawStyledWell } from './bossFx';
 import { playShoot } from './audio';
 import type { ProjShape } from './types';
@@ -1551,10 +1552,9 @@ function drawXmasTelegraph(ctx: CanvasRenderingContext2D, h: BossHazard, time: n
   }
   if (h.style === 'smoke') {
     // fumo che esce dal camino: sbuffi grigi che girano e si addensano
-    ctx.fillStyle = '#d8d8d8';
-    for (let k = 0; k < 8; k++) {
-      const a = k / 8 * TAU + time * 2; const rr = r * (0.3 + 0.5 * ((k * 0.37 + time * 0.5) % 1));
-      ctx.globalAlpha = 0.25 + 0.35 * prog; ctx.beginPath(); ctx.arc(x + Math.cos(a) * rr, y + Math.sin(a) * rr - prog * 10, 12 + 10 * prog, 0, TAU); ctx.fill();
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * TAU + time * 2, q = (k * 0.37 + time * 0.5) % 1, rr = r * (0.2 + 0.6 * q);
+      ctx.globalAlpha = (0.3 + 0.4 * prog) * Math.sin(Math.min(1, q * 1.15) * Math.PI) ** 0.5; drawGlow(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr - prog * 10, (22 + 18 * prog) * (0.8 + 0.5 * noise(3, k)), '#cfd3da', false);
     }
     ctx.globalAlpha = 0.9; ctx.fillStyle = '#7a2a1a'; ctx.strokeStyle = '#3a1208'; ctx.lineWidth = 2;
     const w = 34 * prog; ctx.fillRect(x - w, y - w * 0.5, w * 2, w); ctx.strokeRect(x - w, y - w * 0.5, w * 2, w);
@@ -1646,10 +1646,9 @@ function drawXmasImpact(ctx: CanvasRenderingContext2D, h: BossHazard, time: numb
   }
   if (h.style === 'smoke' || h.style === 'land') {
     // nuvola di fuliggine o polvere che si allarga
-    ctx.fillStyle = h.style === 'smoke' ? '#9a9a9a' : '#ffffff';
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10 * TAU; const rr = r * (0.4 + 0.8 * k);
-      ctx.globalAlpha = 0.5 * (1 - k); ctx.beginPath(); ctx.arc(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.6, 16 + 14 * k, 0, TAU); ctx.fill();
+    for (let i = 0; i < 16; i++) { // nuvolette sfumate di misure diverse, non dischi piatti
+      const a = i / 16 * TAU + noise(7, i) * 0.4, rr = r * (0.4 + 0.8 * k) * (0.8 + 0.4 * noise(8, i));
+      ctx.globalAlpha = 0.55 * (1 - k); drawGlow(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.6, (28 + 26 * k) * (0.7 + 0.6 * noise(9, i)), h.style === 'smoke' ? '#a3a6ad' : '#e9f3ff', false);
     }
     ctx.globalAlpha = 0.7 * (1 - k); ctx.strokeStyle = h.style === 'smoke' ? '#ff2d3d' : '#bff0ff'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(x, y, r * (0.6 + 0.6 * k), r * (0.35 + 0.35 * k), 0, 0, TAU); ctx.stroke();
@@ -1926,8 +1925,9 @@ export function drawBossPoseFx(ctx: CanvasRenderingContext2D, boss: Enemy, time:
   } else if (p.kind === 'vanish' || p.kind === 'appear') {
     // sbuffi di fumo e neve (Natale) o di energia del colore del boss
     const e = p.kind === 'vanish' ? k : 1 - k; const xmas = isChristmasType(boss.type);
-    ctx.fillStyle = xmas ? '#e8e8e8' : burstColor(boss.type, boss.color); if (!xmas) ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + time; const r = R * (0.5 + 0.7 * e); ctx.globalAlpha = (xmas ? 0.55 : 0.22) * Math.sin(e * Math.PI); ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r * 0.7, R * 0.22 * (0.6 + e), 0, TAU); ctx.fill(); }
+    const tone = xmas ? '#dfe6f2' : burstColor(boss.type, boss.color); if (!xmas) ctx.globalCompositeOperation = 'lighter';
+    // nuvolette sfumate di misure diverse, non dischi piatti tutti uguali
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + time * 0.8, w = 0.75 + 0.5 * Math.abs(Math.sin(i * 2.4)), r = R * (0.45 + 0.75 * e) * (0.85 + 0.3 * Math.abs(Math.cos(i * 1.7))); ctx.globalAlpha = (xmas ? 0.5 : 0.3) * Math.sin(e * Math.PI); drawGlow(ctx, Math.cos(a) * r, Math.sin(a) * r * 0.7, R * 0.42 * (0.6 + e) * w, tone, false); }
   } else if (p.kind === 'swell') {
     // aria gelida risucchiata verso il boss
     ctx.strokeStyle = boss.type === 'boss_frost_titan' ? '#dff6ff' : isChristmasType(boss.type) ? '#ffd76b' : burstColor(boss.type, boss.color); ctx.lineWidth = 2; ctx.lineCap = 'round';
