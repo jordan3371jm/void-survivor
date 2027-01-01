@@ -25,7 +25,8 @@ const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 describe('primi due minuti della modalita\' normale', () => {
   const runs = [1, 2, 3, 4].map(k => play('normal', 180, k));
   it('dopo 5 secondi si e\' gia\' nel vivo: almeno 5 nemici visti o abbattuti', () => { for (const r of runs) expect(r.seen5).toBeGreaterThanOrEqual(5); });
-  it('nel primo minuto si abbattono almeno 200 nemici (prima erano 140)', () => { expect(mean(runs.map(r => r.kills[0]))).toBeGreaterThan(200); });
+  // 24 partite: con 4 sole il risultato ballava tra 190 e 220 a seconda delle armi uscite
+  it('nel primo minuto si abbattono almeno 200 nemici (prima erano 140)', () => { expect(mean(Array.from({ length: 24 }, (_, i) => play('normal', 60, i + 1).kills[0]))).toBeGreaterThan(200); });
   it('mini boss e scrigno arrivano entro il primo minuto', () => {
     for (const r of runs) { expect(r.mini).toBeGreaterThan(30); expect(r.mini).toBeLessThan(40); }
     expect(mean(runs.map(r => r.chest))).toBeLessThan(62); expect(Math.min(...runs.map(r => r.chest))).toBeGreaterThan(0);

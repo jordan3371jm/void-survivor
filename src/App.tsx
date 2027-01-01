@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import type { GameState, LevelUpChoice, AbilityType, ChestReward } from './game/types';
 import { EVOLUTIONS } from './game/progression';
 import { getEvolutionName } from './game/evolutions';
@@ -148,6 +148,9 @@ export default function App() {
 
   // Tema chiaro/scuro: attributo su <html> (il CSS fa il resto; "auto" segue il dispositivo)
   const theme = store.settings.theme || 'dark';
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('vs-playing', screen === 'playing');
+  }, [screen]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
@@ -361,7 +364,9 @@ export default function App() {
   // Precarica il motore di gioco quando il browser e' libero: "Inizia" parte subito.
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    const load = () => { void import('./game/engine').then((engine) => { gameEngineRef.current = engine; }).catch(() => {}); };
+    // un lavoro alla volta nei momenti liberi: i contorni dei nemici sono pronti prima che compaiano
+    const idle = () => new Promise<void>((done) => { if (w.requestIdleCallback) w.requestIdleCallback(() => done(), { timeout: 4000 }); else window.setTimeout(done, 150); });
+    const load = () => { void import('./game/engine').then((engine) => { gameEngineRef.current = engine; return engine.warmSprites(idle); }).catch(() => {}); };
     if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 3000 });
     else window.setTimeout(load, 1500);
   }, []);
@@ -449,14 +454,14 @@ export default function App() {
   // Sui telefoni poco potenti (pochi core o poca memoria) la modalita' leggera parte gia' attiva.
   const qualityRef = useRef(newQuality(isWeakDevice()));
 
+  // Nitido sugli schermi ad alta densita', ma con un tetto di pixel per non rallentare i telefoni
+  const pixelRatio = (w: number, h: number) => Math.max(1, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixelCap(qualityRef.current.level) / Math.max(1, w * h))));
   const resizeCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const w = canvas.clientWidth || window.innerWidth || 800;
     const h = canvas.clientHeight || window.innerHeight || 600;
-    // Nitido sugli schermi ad alta densita', ma con un tetto di pixel per non rallentare i telefoni
-    const maxDpr = Math.sqrt(pixelCap(qualityRef.current.level) / Math.max(1, w * h));
-    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, maxDpr));
+    const dpr = pixelRatio(w, h);
     const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
     if (canvas.width !== bw) canvas.width = bw;
     if (canvas.height !== bh) canvas.height = bh;
@@ -630,6 +635,12 @@ export default function App() {
       engine.applyShipBonus(newState); // dopo negozio e 300 di vita: vale in tutte le modalita'
       newState.speedMultiplier = s.settings.speedMultiplier || 1;
       newState.metFoes = [...(s.seenFoes || [])] as typeof newState.metFoes;
+
+      // sfondo e primo fotogramma si preparano mentre si vede ancora il menu: la partita si apre gia' disegnata
+      const w = window.innerWidth || 800, h = window.innerHeight || 600;
+      const slow = window.setTimeout(() => setIsStartingGame(true), 200); // rete lenta: si vede che la partita sta arrivando
+      await engine.prepareRun(newState, w, h, pixelRatio(w, h), s.settings.language).catch(() => {});
+      window.clearTimeout(slow); setIsStartingGame(false);
 
       lastModeRef.current = mode; lastSectorRef.current = sector;
       runIdRef.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

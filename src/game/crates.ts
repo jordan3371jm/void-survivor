@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import type { Crate, GameState, Pickup } from './types';
 import { spawnPickup } from './progression';
+import { giftBox, plate } from './matterFx';
 import { stageImage } from './stage';
 
 let cid = 0;
@@ -104,7 +105,8 @@ export function drawCrates(ctx: CanvasRenderingContext2D, state: GameState): voi
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 46, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
     if (im) ctx.drawImage(im, x - 27, y - 30, 54, 54);
-    else { ctx.fillStyle = c.kind === 'gift' ? '#e11d48' : '#94a3b8'; ctx.fillRect(x - 16, y - 16, 32, 32); }
+    else if (c.kind === 'gift') { ctx.save(); ctx.translate(x, y - 2); giftBox(ctx, 38, '#e11d48'); ctx.restore(); } // immagine non ancora arrivata: un pacco vero, non un quadrato
+    else { const m = ctx.createLinearGradient(x - 20, y - 20, x + 20, y + 20); m.addColorStop(0, '#dbe4f3'); m.addColorStop(0.5, '#7f8ca6'); m.addColorStop(1, '#3a4358'); ctx.fillStyle = m; plate(ctx, x - 20, y - 20, 40, 36, 6); ctx.fill(); ctx.strokeStyle = '#5ee7ff'; ctx.lineWidth = 2; ctx.stroke(); }
     if (c.hit > 0) {
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = c.hit / 0.12 * 0.7;
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y - 3, 24, 0, Math.PI * 2); ctx.fill();

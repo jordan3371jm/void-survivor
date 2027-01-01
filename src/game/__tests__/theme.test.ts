@@ -24,3 +24,14 @@ describe('tema chiaro', () => {
     }
   });
 });
+
+describe('passaggi tra le schermate, fotogramma per fotogramma', () => {
+  const rule = (selector: string) => { const i = css.indexOf(`\n${selector} {`); return i < 0 ? '' : css.slice(css.indexOf('{', i), css.indexOf('}', i)); };
+  it('sfuma solo il contenuto: lo sfondo della schermata non sparisce mai', () => {
+    expect(rule('.vs-screen')).not.toContain('animation'); expect(rule('.vs-screen > *')).toContain('vs-fade-in');
+  });
+  it('in partita la pagina dietro al gioco e\' scura anche col tema chiaro: nessun lampo bianco', () => {
+    expect(rule('html.vs-playing, html.vs-playing body')).toMatch(/background:\s*#05060f/);
+    const app = readFileSync('src/App.tsx', 'utf8'); expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*document\.documentElement\.classList\.toggle\('vs-playing', screen === 'playing'\)/);
+  });
+});

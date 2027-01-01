@@ -9,6 +9,7 @@ import { copies, powerLevel } from './progression';
 import { playShoot } from './audio';
 import { addFx } from './fx';
 import { boltPath, drawGlow, noise, rgba, shade } from './glow';
+import { bolt, sawBlade, sweepTrail } from './matterFx';
 
 export const NEW_WEAPONS: AbilityType[] = ['volt_arc', 'star_mines', 'siege_turret', 'solar_beacon', 'edge_saw'];
 
@@ -187,8 +188,8 @@ function updateBeacon(state: GameState, a: Ability, g: Gadgets, dt: number): voi
     for (const e of state.enemies) {
       const dx = e.pos.x - p.pos.x, dy = e.pos.y - p.pos.y, along = dx * c + dy * s;
       if (along < 0 || along > g.beamLen + e.radius || Math.abs(dy * c - dx * s) > g.beamHalf + e.radius || !ready(e)) continue;
-      if (state.time - (g.beamHits.get(e.id) ?? -9) < again) continue;
-      g.beamHits.set(e.id, state.time); strike(state, e, dmg, a.color, 'solar_beacon'); addFx(state, 'hit', e.pos.x, e.pos.y, { color: a.color, size: 11, angle: q });
+      if (state.waveTimer - (g.beamHits.get(e.id) ?? -9) < again) continue;
+      g.beamHits.set(e.id, state.waveTimer); strike(state, e, dmg, a.color, 'solar_beacon'); addFx(state, 'hit', e.pos.x, e.pos.y, { color: a.color, size: 11, angle: q });
     }
     // Alba Gemella: i raggi bruciano i proiettili nemici che incontrano (non le armi pesanti dei boss)
     if (a.evolved) for (const pr of state.projectiles) {
@@ -277,22 +278,17 @@ export function drawGadgetsTop(ctx: Ctx, state: GameState): void {
     for (let b = 0; b < g.beams; b++) {
       ctx.save(); ctx.rotate(g.beamAngle + b / g.beams * TAU);
       // scia: due spicchi sempre piu' deboli dietro al raggio, si capisce da che parte gira
-      if (!low) for (let k = 2; k > 0; k--) { ctx.fillStyle = rgba(c, 0.10 / k); ctx.beginPath(); ctx.moveTo(18, 0); ctx.arc(0, 0, L * 0.94, -0.17 * k, 0); ctx.closePath(); ctx.fill(); }
-      const cone = (w0: number, w1: number, color: string) => { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(16, -w0); ctx.lineTo(L, -w1); ctx.lineTo(L + w1, 0); ctx.lineTo(L, w1); ctx.lineTo(16, w0); ctx.closePath(); ctx.fill(); };
-      cone(W * 0.5, W * 1.25 * pulse, rgba(c, 0.26)); cone(W * 0.32, W * 0.72, rgba(shade(c, 0.25), 0.55)); cone(W * 0.16, W * 0.3 * pulse, 'rgba(255,255,255,0.92)');
-      drawGlow(ctx, L, 0, W * 2, c); ctx.restore();
+      if (!low) { ctx.globalAlpha = 0.2; sweepTrail(ctx, L * 0.98, 0, 0.36, c); ctx.globalAlpha = 1; }
+      const end = L + W, cone = (w0: number, w1: number, col: string, al: number) => { const g = ctx.createLinearGradient(0, 0, end, 0); g.addColorStop(0, rgba(col, al)); g.addColorStop(0.8, rgba(col, al)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(16, -w0); ctx.lineTo(end, -w1); ctx.lineTo(end, w1); ctx.lineTo(16, w0); ctx.closePath(); ctx.fill(); }; // in fondo si spegne, non finisce con una punta tagliata
+      cone(W * 0.55, W * 1.3 * pulse, c, 0.13); cone(W * 0.45, W * 1.02 * pulse, c, 0.17); cone(W * 0.32, W * 0.72, shade(c, 0.25), 0.5); cone(W * 0.16, W * 0.3 * pulse, '#ffffff', 0.92); ctx.restore();
     }
     drawGlow(ctx, 0, 0, 34, c, false); ctx.restore();
   }
   for (const w of g.saws) {
     const out = Math.min(1, (w.life - w.t) * 4), v = Math.atan2(w.vy, w.vx), r = w.r;
     ctx.save(); ctx.globalAlpha = out; ctx.translate(w.x, w.y);
-    if (!low) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.rotate(v); ctx.fillStyle = rgba(w.color, 0.2); ctx.beginPath(); ctx.moveTo(0, -r * 0.9); ctx.lineTo(-r * 3.4, 0); ctx.lineTo(0, r * 0.9); ctx.closePath(); ctx.fill(); ctx.restore(); }
-    ctx.rotate(w.spin); ctx.beginPath();
-    for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; ctx.lineTo(Math.cos(q) * r * 0.78, Math.sin(q) * r * 0.78); ctx.lineTo(Math.cos(q + 0.36) * r * 1.14, Math.sin(q + 0.36) * r * 1.14); }
-    ctx.closePath(); ctx.fillStyle = '#c3cbdd'; ctx.fill(); ctx.strokeStyle = '#3a4157'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#4d566f'; ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, TAU); ctx.fill(); ctx.strokeStyle = w.color; ctx.lineWidth = 2.4; ctx.stroke();
-    ctx.fillStyle = '#1b2031'; for (let i = 0; i < 4; i++) { const q = i / 4 * TAU; ctx.beginPath(); ctx.arc(Math.cos(q) * r * 0.38, Math.sin(q) * r * 0.38, r * 0.1, 0, TAU); ctx.fill(); }
+    if (!low) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.rotate(v); const g = ctx.createLinearGradient(-r * 3.6, 0, 0, 0); g.addColorStop(0, rgba(w.color, 0)); g.addColorStop(1, rgba(w.color, 0.5)); ctx.fillStyle = g; for (const q of [0.95, 0.62, 0.32]) { ctx.globalAlpha = out * 0.42; ctx.beginPath(); ctx.moveTo(0, -r * q); ctx.quadraticCurveTo(-r * 1.6, -r * q * 0.7, -r * 3.6, 0); ctx.quadraticCurveTo(-r * 1.6, r * q * 0.7, 0, r * q); ctx.closePath(); ctx.fill(); } ctx.restore(); }
+    ctx.rotate(w.spin); sawBlade(ctx, r, w.color);
     ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, 0, 0, r * 0.4, w.color); ctx.restore();
   }
   if (g.arcs.length) {
@@ -314,7 +310,6 @@ export function drawGadgetsTop(ctx: Ctx, state: GameState): void {
 
 /** Colpo della torretta: dardo corto e luminoso. */
 export function drawTurretShot(ctx: Ctx, x: number, y: number, rot: number, r: number, color: string): void {
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.rotate(rot); drawGlow(ctx, 0, 0, r * 2.1, color); ctx.lineCap = 'round';
-  ctx.strokeStyle = color; ctx.lineWidth = r * 0.95; ctx.beginPath(); ctx.moveTo(-r * 2.4, 0); ctx.lineTo(r * 0.8, 0); ctx.stroke();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.42; ctx.beginPath(); ctx.moveTo(-r * 1.4, 0); ctx.lineTo(r, 0); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.rotate(rot); drawGlow(ctx, 0, 0, r * 2.1, color);
+  bolt(ctx, r * 3.4, r * 1.7, r * 0.95, color); ctx.restore();
 }
